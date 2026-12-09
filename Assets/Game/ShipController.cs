@@ -1,0 +1,783 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using RelativisticTrader.Core;
+
+public enum PointAssist { Off, Prograde, Retrograde, Target }
+
+/// <summary>
+/// Flies the ship. Reads the keys, turns them into thrust and rotation, and steps the physics core
+/// in the ship's own proper time. All the relativity lives in ShipState; this script only feeds it.
+///
+/// Ship axes: +x is right, +y is up, and forward is -z (a right-handed frame).
+/// Pitch, yaw and roll are rotations about the ship's own axes.
+/// </summary>
+[RequireComponent(typeof(SkyView))]
+[RequireComponent(typeof(FlightHud))]
+public class ShipController : MonoBehaviour
+{
+    public const double AuInLightYears = 1.5812507409819728e-5;
+
+    // Time-rate presets: how many seconds of ship time pass per real second.
+    private static readonly string[] RateLabels =
+    {
+        "1:1 (real time)", "x10", "x100", "x1000",
+        "1 s = 1 hour", "1 s = 1 day", "1 s = 1 week", "1 s = 1 month", "1 s = 1 year"
+    };
+    private static readonly double[] RateSeconds =
+    {
+        1.0, 10.0, 100.0, 1000.0,
+        3600.0, 86400.0, 604800.0, 2629800.0, 31557600.0
+    };
+
+    [Header("Data")]
+    [Tooltip("Universe Seed: Decides which stations exist, what they are and how their markets wander. 0 is the original world. Change it before pressing Play.")]
+    public int universeSeed = 0;
+    [Tooltip("Star Data: Drag Assets/Data/stars.bytes here. In the editor it is found automatically if left empty.")]
+    public TextAsset starData;
+
+    [Header("Ship")]
+    [Tooltip("Max Acceleration G: Acceleration at full throttle, in g.")]
+    public float maxAccelerationG = 10f;
+    [Tooltip("Allow Reverse Thrust: Off: the main drive only pushes forward, so you brake by flipping the ship round.")]
+    public bool allowReverseThrust = false;
+    [Tooltip("Turn Rate Degrees Per Second")]
+    public float turnRateDegreesPerSecond = 40f;
+    [Tooltip("Invert Pitch")]
+    public bool invertPitch = false;
+    [Tooltip("Throttle Change Per Second")]
+    public float throttleChangePerSecond = 0.5f;
+    [Tooltip("Start Distance Au: Where the ship starts, in AU from Sol.")]
+    public float startDistanceAu = 1f;
+
+    [Header("Time")]
+    [Tooltip("Time Rate Index: Index into the time-rate presets. 0 is 1:1 real time. Press , and . to change it in play.")]
+    public int timeRateIndex = 0;
+
+    [Header("Calendar")]
+    [Tooltip("Start Year: The calendar year the game starts in. Star positions are catalogued for the year 2000, so for now this only changes the label.")]
+    public int startYear = 2000;
+
+    [Header("Assists")]
+    [Tooltip("Assist Gain: How hard the pointing assist turns the ship. Higher is snappier.")]
+    public float assistGain = 3f;
+    [Tooltip("Auto Brake Max Throttle: Auto-brake is deliberately cautious: it never uses more than this fraction of full throttle.")]
+    [Range(0.1f, 1f)] public float autoBrakeMaxThrottle = 0.6f;
+    [Tooltip("Auto Brake Align Degrees: Auto-brake only burns once the nose is within this many degrees of retrograde.")]
+    public float autoBrakeAlignDegrees = 5f;
+    [Tooltip("Auto Stop Speed Meters Per Second: Auto-brake counts the ship as stopped once its speed falls below this, in metres per second.")]
+    public float autoStopSpeedMetersPerSecond = 1f;
+
+    [Tooltip("Max Gamma: Top speed, as the Lorentz factor gamma. The drive stops accelerating past this. It also keeps the numbers sane.")]
+    public float maxGamma = 10000f;
+
+    [Header("Autopilot")]
+    [Tooltip("Autopilot Throttle: The throttle the autopilot uses for its long burns, 0 to 1. The brake burn is set from where the ship really is, so it can go higher.")]
+    [Range(0.1f, 1f)] public float autopilotThrottle = 0.6f;
+    [Tooltip("Autopilot Top Rate: The fastest time-rate preset the autopilot may use while a burn is locked in. 8 is the top one (1 s = 1 year). The player's time keys can hold it lower.")]
+    public int autopilotTopRate = 8;
+    [Tooltip("Autopilot Min Real Seconds: The autopilot picks the fastest preset that still leaves at least this many real seconds of the burn, so it steps the rate down as the end of a burn nears.")]
+    public float autopilotMinRealSeconds = 1.5f;
+    [Tooltip("Autopilot Align Degrees: A turn counts as finished, and the burn is locked in, when the nose is this many degrees from the wanted direction. Smaller is more accurate and takes a moment longer.")]
+    public float autopilotAlignDegrees = 0.001f;
+    [Tooltip("Autopilot Max Turn Seconds: A turn that has not settled within this many seconds is accepted as it is, so a turn can never hang the autopilot.")]
+    public float autopilotMaxTurnSeconds = 20f;
+    [Tooltip("Autopilot Opening Stop Meters Per Second: Before the main leg the autopilot does not bother to stop a ship moving slower than this, in metres per second.")]
+    public float autopilotOpeningStopMetersPerSecond = 100f;
+    [Tooltip("Autopilot Min Burn Seconds: The shortest burn the autopilot plans for a small correction, in seconds of ship time.")]
+    public float autopilotMinBurnSeconds = 2f;
+    [Tooltip("Real Time When Autopilot Ends: When the autopilot finishes, drop the time rate back to real time (1:1).")]
+    public bool realTimeWhenAutopilotEnds = true;
+    [Tooltip("Star Standoff Au: When the target is a star, the autopilot stops this many AU from it.")]
+    public float starStandoffAu = 1f;
+
+    [Header("Trading")]
+    [Tooltip("Starting Credits")]
+    public float startingCredits = 1000f;
+    [Tooltip("Hold Capacity")]
+    public int holdCapacity = 100;
+    [Tooltip("Station Stock Per Hold: A station's normal stock of a good is about this many times the hold size. Producers hold more and consumers less.")]
+    public float stationStockPerHold = 10f;
+    [Tooltip("Stock Half Life Years: How long it takes half of the effect of a trade on a station's stock to fade, in years of the station's own clock.")]
+    public float stockHalfLifeYears = 5f;
+    [Tooltip("Price Impact: How strongly a station's stock moves its price. Price is multiplied by (stock / normal stock) to the power minus this. 0 turns it off.")]
+    public float priceImpact = 0.5f;
+
+    [Header("Stations")]
+    [Tooltip("Station List Range Ly: Stations join the target list (the [ and ] keys) when the ship is within this many light-years of them.")]
+    public float stationListRangeLy = 1f;
+    [Tooltip("Settlement Speed C: Settlement spreads out from Sol at this fraction of the speed of light, so a station d light-years away is founded about d / this years into the game. 0.1 is 10 years per light-year.")]
+    public float settlementSpeedC = 0.1f;
+    [Tooltip("Shipyard Chance: The chance that a generated station is a shipyard. 0.01 is one in a hundred.")]
+    public float shipyardChance = 0.01f;
+    [Tooltip("Contact Range Au: A station is in contact when the ship is within this many AU of it...")]
+    public float contactRangeAu = 0.05f;
+    [Tooltip("Contact Speed Meters Per Second: ...and moving slower than this relative to it, in metres per second.")]
+    public float contactSpeedMetersPerSecond = 1000f;
+
+    public ShipState Ship { get; private set; }
+    public StarCatalogue Stars { get; private set; }
+    public StationCatalogue Stations { get; private set; }
+    public float Throttle { get; private set; }
+    public double AccelerationG { get; private set; }
+    public PointAssist Assist { get; private set; }
+    public bool AutoBrake { get; private set; }
+    /// <summary>True when auto-brake is bringing the ship to rest relative to the target, not relative to the galaxy.</summary>
+    public bool AutoBrakeToTarget { get; private set; }
+    /// <summary>Angle between the nose and the assist target in degrees, or -1 when no assist is active.</summary>
+    public double AssistAngleDegrees { get; private set; }
+
+    /// <summary>Index of the targeted star in the catalogue, or -1.</summary>
+    public int TargetIndex { get; private set; }
+    /// <summary>Index of the targeted station, or -1. Only one of the star and station targets is set at a time.</summary>
+    public int TargetStationIndex { get; private set; }
+    public bool HasTarget { get { return Stars != null && (TargetStationIndex >= 0 || (TargetIndex >= 0 && TargetIndex < Stars.Count)); } }
+    public bool TargetIsStation { get { return TargetStationIndex >= 0; } }
+    /// <summary>The target as a moving point. For a station this is a point carried along with its host star.</summary>
+    public Star Target { get { return TargetStationIndex >= 0 ? Stations.Body(TargetStationIndex) : Stars[TargetIndex]; } }
+    public string TargetName { get { return TargetStationIndex >= 0 ? Stations[TargetStationIndex].Name : StarName(TargetIndex); } }
+
+    /// <summary>True while the go-to autopilot is flying the ship.</summary>
+    public bool AutopilotOn { get; private set; }
+    /// <summary>What the autopilot is doing right now: TURNING, BURNING, BRAKING or HOLDING.</summary>
+    public string AutopilotPhase { get; private set; }
+    /// <summary>How many seconds of ship time pass per real second right now. Lower than the chosen time rate when the autopilot is slowing the clock.</summary>
+    public double ShipSecondsPerSecond { get; private set; }
+    /// <summary>Ship time until the autopilot expects to arrive, in years. Zero when it is not flying.</summary>
+    public double AutopilotShipYearsLeft { get { return _director == null || Ship == null ? 0.0 : Math.Max(0.0, _director.EtaProperTime - Ship.ProperTime); } }
+    /// <summary>The target's own clock at the expected arrival, in years. Zero when the autopilot is not flying.</summary>
+    public double AutopilotArrivalLocalYears { get { return _director == null || !HasTarget ? 0.0 : StarClock.Reading(Target, _director.EtaGalaxyTime, Target.PositionAt(_director.EtaGalaxyTime)); } }
+    /// <summary>Galaxy years until the expected arrival. Zero when the autopilot is not flying.</summary>
+    public double AutopilotGalaxyYearsLeft { get { return _director == null || Ship == null ? 0.0 : Math.Max(0.0, _director.EtaGalaxyTime - Ship.Time); } }
+
+    public string StatusMessage { get; private set; }
+    public float StatusUntil { get; private set; }
+
+    public double ShipYearsPerSecond { get { return RateSeconds[timeRateIndex] / Units.SecondsPerYear; } }
+    public string TimeRateLabel { get { return RateLabels[timeRateIndex]; } }
+
+    private static readonly Vec4 GalaxyFrame = new Vec4(1.0, 0.0, 0.0, 0.0);
+
+    private void Awake()
+    {
+        Camera cam = Camera.main;
+        if (cam != null)
+        {
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+        }
+
+        LoadStars();
+        ResetShip();
+    }
+
+    private void LoadStars()
+    {
+        TextAsset asset = starData;
+#if UNITY_EDITOR
+        if (asset == null)
+            asset = UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Data/stars.bytes");
+#endif
+        if (asset == null)
+        {
+            Debug.LogError("ShipController: no star data. Assign stars.bytes to the Star Data field.");
+            return;
+        }
+        Stars = StarCatalogue.Load(asset.bytes);
+        Market.WorldSeed = universeSeed;
+        Stations = StationCatalogue.CreateWithProceduralStations(Stars, settlementSpeedC, shipyardChance);
+        _knownStations.Clear();
+        _knownSet.Clear();
+        _forgotten.Clear();
+        _knownReady = false;
+    }
+
+    public CargoHold Hold { get; private set; }
+    public StationInventory Inventory { get; private set; }
+
+    public void ResetShip()
+    {
+        Hold = new CargoHold(startingCredits, holdCapacity);
+        Inventory = new StationInventory(holdCapacity, stationStockPerHold, stockHalfLifeYears, priceImpact);
+        _knownStations.Clear();
+        _knownSet.Clear();
+        _forgotten.Clear();
+        _knownReady = false;
+        Ship = new ShipState(new Vec3(startDistanceAu * AuInLightYears, 0.0, 0.0), 0.0, Vec3.Zero);
+        Throttle = 0f;
+        AccelerationG = 0.0;
+        Assist = PointAssist.Off;
+        AutoBrake = false;
+        AutoBrakeToTarget = false;
+        AssistAngleDegrees = -1.0;
+        TargetIndex = -1;
+        TargetStationIndex = -1;
+        AutopilotOn = false;
+        AutopilotPhase = null;
+        _director = null;
+    }
+
+    public void SetStatus(string message) { SetStatus(message, 5f); }
+
+    public void SetStatus(string message, float seconds)
+    {
+        StatusMessage = message;
+        StatusUntil = Time.time + seconds;
+    }
+
+    // ---------------- targeting ----------------
+
+    /// <summary>The star's name for display. Every star has one, with a catalogue designation as the fallback.</summary>
+    public string StarName(int index)
+    {
+        Star s = Stars[index];
+        return s.Name != null ? s.Name : "HYG " + s.HygId;
+    }
+
+    public void SetTarget(int starIndex)
+    {
+        if (Stars == null || starIndex < 0 || starIndex >= Stars.Count) return;
+        bool changed = TargetStationIndex >= 0 || starIndex != TargetIndex;
+        if (changed && AutopilotOn) { StopAutopilot(); Throttle = 0f; AccelerationG = 0f; SetStatus("Autopilot cancelled: new target."); }
+        TargetIndex = starIndex;
+        TargetStationIndex = -1;
+        int found = 0;
+        if (Stations != null)
+        {
+            if (!_knownReady) ResetKnownStations();
+            foreach (int st in (Ship != null ? Stations.StationsAt(starIndex, Ship.Time) : Stations.StationsAt(starIndex))) { _forgotten.Remove(st); Learn(st); found++; }
+        }
+        if (changed) SetStatus("TARGET: " + StarName(starIndex) + (found > 0 ? "   (" + found + (found == 1 ? " station" : " stations") + " listed in comms)" : "   (no stations)"));
+    }
+
+    public void SetStationTarget(int stationIndex)
+    {
+        if (Stations == null || stationIndex < 0 || stationIndex >= Stations.Count) return;
+        bool changed = stationIndex != TargetStationIndex;
+        if (changed && AutopilotOn) { StopAutopilot(); Throttle = 0f; AccelerationG = 0f; SetStatus("Autopilot cancelled: new target."); }
+        TargetStationIndex = stationIndex;
+        TargetIndex = -1;
+        if (changed) SetStatus("TARGET: " + Stations[stationIndex].Name);
+    }
+
+    public void ClearTarget()
+    {
+        if (!HasTarget) return;
+        TargetIndex = -1;
+        TargetStationIndex = -1;
+        SetStatus("Target cleared.");
+    }
+
+    /// <summary>The stations within the list range of the ship, nearest first.</summary>
+    public List<int> StationsInRange()
+    {
+        var found = new List<int>();
+        if (Stations == null || Ship == null) return found;
+
+        Stations.WithinRange(Ship, stationListRangeLy, found);
+        var dist = new Dictionary<int, double>();
+        foreach (int i in found) dist[i] = Stations.Distance(i, Ship);
+        found.Sort((a, b) => dist[a].CompareTo(dist[b]));
+        return found;
+    }
+
+    /// <summary>The nearest station, whatever the range. False if there are no stations.</summary>
+    public bool NearestStation(out int index, out double distanceLy)
+    {
+        index = -1;
+        distanceLy = double.MaxValue;
+        if (Stations == null || Ship == null) return false;
+        return Stations.Nearest(Ship, out index, out distanceLy);
+    }
+
+    // The stations the player has found out about. They are the ones listed for subscription in the comms panel. Earth Station
+    // and the Proxima outpost are known from the start. Others join when the ship comes within the list range of them or when
+    // their star is targeted, and stay known after that.
+    private readonly List<int> _knownStations = new List<int>();
+    private readonly HashSet<int> _knownSet = new HashSet<int>();
+    private float _knownCheckTime = -1f;
+    private readonly List<int> _scratch = new List<int>();
+
+    public IList<int> KnownStations { get { return _knownStations; } }
+
+    // Stations the player removed from the list. They are not found again just by flying past, only by targeting their star.
+    private readonly HashSet<int> _forgotten = new HashSet<int>();
+
+    private void Learn(int stationIndex)
+    {
+        if (_knownSet.Add(stationIndex)) _knownStations.Add(stationIndex);
+    }
+
+    /// <summary>Remove a station from the comms list.</summary>
+    public void ForgetStation(int stationIndex)
+    {
+        if (_knownSet.Remove(stationIndex)) _knownStations.Remove(stationIndex);
+        _forgotten.Add(stationIndex);
+    }
+
+    private bool _knownReady;
+
+    private void ResetKnownStations()
+    {
+        _knownReady = true;
+        _knownStations.Clear();
+        _knownSet.Clear();
+        _forgotten.Clear();
+        if (Stations == null) return;
+        for (int i = 0; i < Stations.Count; i++) if (Stations[i].FoundedYears <= 0.0) Learn(i);   // the hand-made stations, there from the start
+        _knownCheckTime = -1f;
+    }
+
+    private void UpdateKnownStations()
+    {
+        if (Stations == null || Ship == null) return;
+        if (!_knownReady) ResetKnownStations();
+        if (Time.unscaledTime - _knownCheckTime < 0.25f) return;
+        _knownCheckTime = Time.unscaledTime;
+        Stations.WithinRange(Ship, stationListRangeLy, _scratch);
+        foreach (int i in _scratch) if (!_forgotten.Contains(i)) Learn(i);
+    }
+
+    /// <summary>Ship speed relative to a station, in metres per second.</summary>
+    public double StationRelativeSpeed(int stationIndex)
+    {
+        Vec4 reference = Targeting.FourVelocity(Stations.Body(stationIndex).Velocity);
+        return Targeting.RelativeSpeed(Ship, reference) * Units.MetersPerSecondPerC;
+    }
+
+    /// <summary>True when the ship is close enough to a station, and slow enough relative to it, to trade.</summary>
+    public bool InContact(int stationIndex)
+    {
+        double d = Targeting.Distance(Ship, Stations.Body(stationIndex));
+        return d <= contactRangeAu * AuInLightYears && StationRelativeSpeed(stationIndex) <= contactSpeedMetersPerSecond;
+    }
+
+    // The cycle list: stations in range (nearest first), then the named stars (nearest first).
+    // A star is stored as its index, a station as -1 - its index.
+    private void CycleTarget(int direction)
+    {
+        if (Stars == null) return;
+
+        var entries = new List<int>();
+        foreach (int s in StationsInRange()) entries.Add(-1 - s);
+        foreach (int s in Stars.ProperNamed) entries.Add(s);
+        if (entries.Count == 0) return;
+
+        int current = -1;
+        if (HasTarget)
+        {
+            int code = TargetStationIndex >= 0 ? -1 - TargetStationIndex : TargetIndex;
+            current = entries.IndexOf(code);
+        }
+
+        int next;
+        if (current < 0) next = direction > 0 ? 0 : entries.Count - 1;
+        else next = (current + direction + entries.Count) % entries.Count;
+
+        int pick = entries[next];
+        if (pick < 0) SetStationTarget(-1 - pick); else SetTarget(pick);
+    }
+
+    // ---------------- assists ----------------
+
+    // The reference auto-brake is stopping relative to: the target if the brake was started on it, else the galaxy.
+    /// <summary>
+    /// The rest frame of the cosmic microwave background, as a four-velocity in the galaxy frame. The Sun moves at about
+    /// 370 km/s relative to the CMB, toward RA 11h12m, Dec -7 degrees (the dipole), so the CMB moves the other way.
+    /// </summary>
+    public static readonly Vec4 CmbFrame = MakeCmbFrame();
+
+    private static Vec4 MakeCmbFrame()
+    {
+        double beta = 369820.0 / 299792458.0;
+        double ra = 167.942 * Math.PI / 180.0, dec = -6.944 * Math.PI / 180.0;
+        Vec3 towardDipole = new Vec3(Math.Cos(dec) * Math.Cos(ra), Math.Cos(dec) * Math.Sin(ra), Math.Sin(dec));
+        return Targeting.FourVelocity(towardDipole * (-beta));
+    }
+
+    /// <summary>What prograde and retrograde are measured against: the target if there is one, otherwise the CMB.</summary>
+    public Vec4 MotionReference { get { return HasTarget ? Targeting.FourVelocity(Target.Velocity) : CmbFrame; } }
+
+    /// <summary>The name of that reference, for the HUD.</summary>
+    public string MotionReferenceName { get { return HasTarget ? TargetName : "CMB"; } }
+
+    /// <summary>The name of the reference the pointing assist is using right now (auto-brake has its own).</summary>
+    public string PointingReferenceName { get { return AutoBrake ? (AutoBrakeToTarget && HasTarget ? TargetName : "Sol") : MotionReferenceName; } }
+
+    private Vec4 BrakeReference()
+    {
+        return AutoBrakeToTarget && HasTarget ? Targeting.FourVelocity(Target.Velocity) : GalaxyFrame;
+    }
+
+    private FlightDirector _director;
+    private int _autoRateCap;   // the player can hold the autopilot's time rate down with the time keys
+
+    private DirectorSettings AutopilotSettings()
+    {
+        return new DirectorSettings
+        {
+            FullAcceleration = maxAccelerationG * Units.OneG,
+            Throttle = autopilotThrottle,
+            StandoffLy = TargetIsStation ? 0.3 * contactRangeAu * AuInLightYears : starStandoffAu * AuInLightYears,
+            StopSpeed = autoStopSpeedMetersPerSecond / Units.MetersPerSecondPerC,
+            OpeningStopSpeed = autopilotOpeningStopMetersPerSecond / Units.MetersPerSecondPerC,
+            TurnRadiansPerSecond = turnRateDegreesPerSecond * Math.PI / 180.0,
+            TurnGain = assistGain,
+            AlignRadians = autopilotAlignDegrees * Math.PI / 180.0,
+            MaxGamma = maxGamma,
+            MinBurnSeconds = autopilotMinBurnSeconds,
+            MaxTurnSeconds = autopilotMaxTurnSeconds
+        };
+    }
+
+    // The time-rate preset for a locked-in burn: the fastest one that still leaves at least a second or two of real time before
+    // the burn ends. So it jumps to the fastest rate for a long burn and steps down through the presets as the end comes up.
+    private int AutopilotRateIndex(double yearsLeft)
+    {
+        double seconds = yearsLeft * Units.SecondsPerYear;
+        int best = 0;
+        int top = Mathf.Clamp(autopilotTopRate, 0, RateSeconds.Length - 1);
+        for (int i = 0; i <= top; i++)
+            if (RateSeconds[i] * autopilotMinRealSeconds <= seconds) best = i;
+        return best;
+    }
+
+    private static string PhaseText(DirectorPhase p)
+    {
+        switch (p)
+        {
+            case DirectorPhase.StopTurn: return "TURNING TO STOP";
+            case DirectorPhase.StopBurn: return "STOPPING (locked in)";
+            case DirectorPhase.AimTurn: return "AIMING AT TARGET";
+            case DirectorPhase.AccelBurn: return "BURNING (locked in)";
+            case DirectorPhase.Cruise: return "CRUISING (locked in)";
+            case DirectorPhase.FlipTurn: return "FLIPPING";
+            case DirectorPhase.BrakeBurn: return "BRAKING (locked in)";
+            default: return "HOLDING";
+        }
+    }
+
+    // One frame of the autopilot. Turns run in real time so they can be watched. A locked-in burn or cruise runs at the fastest
+    // time-rate preset the player could have picked, and that is the player's own time control, so the HUD agrees with it.
+    private void RunAutopilot(float dt)
+    {
+        int index = _director.NeedsRealTime ? 0 : Mathf.Min(AutopilotRateIndex(_director.PhaseYearsLeft), _autoRateCap);
+        timeRateIndex = index;
+        double dTau = dt * ShipYearsPerSecond;
+
+        double used = _director.Advance(Ship, Target, dTau);
+        Throttle = (float)_director.Throttle;
+        AccelerationG = _director.Throttle * maxAccelerationG;
+        ShipSecondsPerSecond = RateSeconds[timeRateIndex];   // the preset itself, not a per-frame measurement that wobbles when a burn ends mid-frame
+        AutopilotPhase = PhaseText(_director.Phase);
+
+        if (_director.Announcement != null)
+        {
+            SetStatus(_director.Announcement, 9f);
+            _director.Announcement = null;
+        }
+        if (_director.Finished) FinishAutopilot();
+    }
+
+    private void FinishAutopilot()
+    {
+        bool arrived = _director.Phase == DirectorPhase.Done;
+        string name = TargetName;
+        bool contact = arrived && TargetIsStation && InContact(TargetStationIndex);
+        double dist = Targeting.Distance(Ship, Target);
+        double rel = Targeting.RelativeSpeed(Ship, Targeting.FourVelocity(Target.Velocity)) * Units.MetersPerSecondPerC / 1000.0;
+        StopAutopilot();
+        Assist = PointAssist.Off;
+        Throttle = 0f;
+        AccelerationG = 0f;
+        AssistAngleDegrees = -1.0;
+        if (realTimeWhenAutopilotEnds) timeRateIndex = 0;
+        if (arrived) SetStatus(contact ? "ARRIVED at " + name + ". In contact, ready to trade." : "ARRIVED: at rest near " + name + ".");
+        else SetStatus("Autopilot finished, not quite at rest. " + name + ": " + FlightHud.Distance(dist) + " away, " + rel.ToString("G4") + " km/s relative.");
+    }
+
+    private void StopAutopilot()
+    {
+        if (AutopilotOn && realTimeWhenAutopilotEnds) timeRateIndex = 0;
+        AutopilotOn = false;
+        AutopilotPhase = null;
+        _director = null;
+        if (Assist == PointAssist.Target) Assist = PointAssist.Off;
+    }
+
+    private static string Fmt(double years)
+    {
+        double sec = years * Units.SecondsPerYear;
+        if (sec < 120.0) return sec.ToString("G3") + " s";
+        if (sec < 7200.0) return (sec / 60.0).ToString("G3") + " min";
+        if (sec < 172800.0) return (sec / 3600.0).ToString("G3") + " hours";
+        return (sec / 86400.0).ToString("G3") + " days";
+    }
+
+    private static double RapidityOf(double speed)
+    {
+        if (speed < 1e-6) return speed;
+        return 0.5 * Math.Log((1.0 + speed) / (1.0 - speed));
+    }
+
+    private void StopAutoBrake()
+    {
+        AutoBrake = false;
+        AutoBrakeToTarget = false;
+    }
+
+    private void Update()
+    {
+        if (Ship == null) return;
+
+        if (ShipInput.Pressed(Ctl.ResetShip)) ResetShip();
+        if (AutopilotOn)
+        {
+            // The player's time keys hold the autopilot's rate down, or let it go faster again.
+            if (ShipInput.Pressed(Ctl.TimeSlower)) _autoRateCap = Mathf.Max(0, Mathf.Min(_autoRateCap, timeRateIndex) - 1);
+            if (ShipInput.Pressed(Ctl.TimeFaster)) _autoRateCap = Mathf.Min(Mathf.Clamp(autopilotTopRate, 0, RateSeconds.Length - 1), _autoRateCap + 1);
+        }
+        else
+        {
+            if (ShipInput.Pressed(Ctl.TimeFaster)) timeRateIndex++;
+            if (ShipInput.Pressed(Ctl.TimeSlower)) timeRateIndex--;
+        }
+        timeRateIndex = Mathf.Clamp(timeRateIndex, 0, RateSeconds.Length - 1);
+
+        UpdateKnownStations();
+
+        if (ShipInput.Pressed(Ctl.TargetNext)) CycleTarget(1);
+        if (ShipInput.Pressed(Ctl.TargetPrevious)) CycleTarget(-1);
+        if (ShipInput.Pressed(Ctl.TargetClear)) ClearTarget();
+
+        float dt = Time.deltaTime;
+        double timeScale = ShipYearsPerSecond;
+        double dTau = dt * timeScale;
+
+        // ---- assist toggles; manual turning or throttle takes the controls back ----
+        bool manualTurn = ShipInput.Held(Ctl.PitchDown) || ShipInput.Held(Ctl.PitchUp)
+                       || ShipInput.Held(Ctl.YawLeft) || ShipInput.Held(Ctl.YawRight)
+                       || ShipInput.Held(Ctl.RollLeft) || ShipInput.Held(Ctl.RollRight);
+        bool manualThrottle = ShipInput.Held(Ctl.ThrottleUp) || ShipInput.Held(Ctl.ThrottleDown)
+                           || ShipInput.Pressed(Ctl.ThrottleZero);
+
+        if (ShipInput.Pressed(Ctl.PointPrograde))
+        {
+            StopAutopilot();
+            Assist = Assist == PointAssist.Prograde ? PointAssist.Off : PointAssist.Prograde;
+            StopAutoBrake();
+        }
+        if (ShipInput.Pressed(Ctl.PointRetrograde))
+        {
+            StopAutopilot();
+            Assist = Assist == PointAssist.Retrograde ? PointAssist.Off : PointAssist.Retrograde;
+            StopAutoBrake();
+        }
+        if (ShipInput.Pressed(Ctl.Autopilot))
+        {
+            if (AutopilotOn)
+            {
+                StopAutopilot(); Throttle = 0f;
+                SetStatus("Autopilot cancelled.");
+            }
+            else if (!HasTarget) SetStatus("No target. Click a star or press T first.");
+            else
+            {
+                StopAutoBrake();
+                var director = new FlightDirector(AutopilotSettings());
+                director.Begin(Ship, Target);
+                if (director.Phase == DirectorPhase.Done) SetStatus("Already at rest next to " + TargetName + ".");
+                else if (director.Phase == DirectorPhase.Failed) SetStatus(director.FailureReason ?? "The autopilot could not plan this flight.");
+                else
+                {
+                    _director = director;
+                    _autoRateCap = Mathf.Clamp(autopilotTopRate, 0, RateSeconds.Length - 1);
+                    AutopilotOn = true;
+                    AutopilotPhase = PhaseText(director.Phase);
+                    Assist = PointAssist.Off;
+                    SetStatus("Target acquired, starting transfer.", 4f);
+                }
+            }
+        }
+        if (ShipInput.Pressed(Ctl.AutoBrake))
+        {
+            StopAutopilot();
+            if (AutoBrake && !AutoBrakeToTarget)
+            {
+                StopAutoBrake(); Assist = PointAssist.Off; Throttle = 0f;
+                SetStatus("Auto-brake cancelled.");
+            }
+            else
+            {
+                AutoBrake = true; AutoBrakeToTarget = false; Assist = PointAssist.Retrograde;
+                SetStatus("AUTO-BRAKE ON: turning retrograde, then burning to rest.");
+            }
+        }
+        if (ShipInput.Pressed(Ctl.BrakeToTarget))
+        {
+            StopAutopilot();
+            if (AutoBrake && AutoBrakeToTarget)
+            {
+                StopAutoBrake(); Assist = PointAssist.Off; Throttle = 0f;
+                SetStatus("Auto-brake cancelled.");
+            }
+            else if (!HasTarget) SetStatus("No target. Click a star or press T first.");
+            else
+            {
+                AutoBrake = true; AutoBrakeToTarget = true; Assist = PointAssist.Retrograde;
+                SetStatus("AUTO-BRAKE ON: braking to rest relative to " + TargetName + ".");
+            }
+        }
+        if (AutoBrake && AutoBrakeToTarget && !HasTarget)
+        {
+            StopAutoBrake(); Assist = PointAssist.Off; Throttle = 0f;
+            SetStatus("Auto-brake cancelled: the target was cleared.");
+        }
+        if (AutopilotOn && !HasTarget)
+        {
+            StopAutopilot(); Throttle = 0f;
+            SetStatus("Autopilot cancelled: the target was cleared.");
+        }
+        if (manualTurn)
+        {
+            if (AutopilotOn) SetStatus("Autopilot cancelled: you used a turn key.");
+            else if (AutoBrake) SetStatus("Auto-brake cancelled: you used a turn key.");
+            else if (Assist != PointAssist.Off) SetStatus("Pointing assist off: you used a turn key.");
+            StopAutopilot();
+            Assist = PointAssist.Off;
+            StopAutoBrake();
+        }
+        if (manualThrottle && (AutoBrake || AutopilotOn))
+        {
+            SetStatus(AutopilotOn ? "Autopilot cancelled: you used the throttle." : "Auto-brake cancelled: you used the throttle.");
+            StopAutopilot();
+            StopAutoBrake();
+        }
+        if (Assist == PointAssist.Target && !AutopilotOn) Assist = PointAssist.Off;
+
+        if (AutoBrake) Assist = PointAssist.Retrograde;
+
+        ShipSecondsPerSecond = dt > 0f ? (dTau * Units.SecondsPerYear) / dt : 0.0;
+        AssistAngleDegrees = -1.0;
+        if (AutopilotOn && _director != null) { RunAutopilot(dt); return; }
+
+        // ---- where the assist wants the nose to point ----
+        Vec3 target = Vec3.Zero;
+        double angleDeg = 0.0;
+        bool haveTarget = false;
+        AssistAngleDegrees = -1.0;
+        if (Assist != PointAssist.Off)
+        {
+            haveTarget = TryAssistTarget(out target, out angleDeg);
+            if (haveTarget) AssistAngleDegrees = angleDeg;
+        }
+
+        // ---- auto-brake: flip, then burn at a cautious throttle until stopped ----
+        if (AutoBrake)
+        {
+            // How fast the ship is moving relative to whatever it is braking against, as seen in the ship frame.
+            double relativeSpeed = Targeting.RelativeSpeed(Ship, BrakeReference());
+
+            if (relativeSpeed * Units.MetersPerSecondPerC < autoStopSpeedMetersPerSecond)
+            {
+                bool toTarget = AutoBrakeToTarget;
+                string name = toTarget && HasTarget ? TargetName : null;
+                StopAutoBrake();
+                Assist = PointAssist.Off;
+                Throttle = 0f;
+                AssistAngleDegrees = -1.0;
+                SetStatus(name != null ? "AT REST relative to " + name + ". Ready for local flight." : "AT REST. Ready for local flight.");
+            }
+            else if (haveTarget && angleDeg < autoBrakeAlignDegrees)
+            {
+                // Rapidity adds up along a straight line, so asking for exactly the rapidity that is left
+                // finishes the stop cleanly on the last step.
+                double aFull = maxAccelerationG * Units.OneG;
+                double cmd = Math.Min(autoBrakeMaxThrottle, RapidityOf(relativeSpeed) / (aFull * dTau));
+                Throttle = (float)cmd;
+            }
+            else
+            {
+                Throttle = 0f;
+            }
+        }
+        else
+        {
+            // Throttle is a level that stays where you leave it.
+            if (ShipInput.Held(Ctl.ThrottleUp)) Throttle += throttleChangePerSecond * dt;
+            if (ShipInput.Held(Ctl.ThrottleDown)) Throttle -= throttleChangePerSecond * dt;
+            if (ShipInput.Pressed(Ctl.ThrottleZero)) Throttle = 0f;
+        }
+        Throttle = Mathf.Clamp(Throttle, allowReverseThrust ? -1f : 0f, 1f);
+
+        // ---- rotation: manual keys, or the pointing assist ----
+        // Turn rates are felt per real second, so convert to radians per year of ship time.
+        Vec3 omega = Vec3.Zero;
+        if (manualTurn)
+        {
+            double rate = (turnRateDegreesPerSecond * Mathf.Deg2Rad) / timeScale;
+            float pitch = ShipInput.Axis(Ctl.PitchDown, Ctl.PitchUp) * (invertPitch ? -1f : 1f);
+            float yaw = ShipInput.Axis(Ctl.YawRight, Ctl.YawLeft);
+            float roll = ShipInput.Axis(Ctl.RollLeft, Ctl.RollRight);
+            omega = new Vec3(pitch * rate, yaw * rate, -roll * rate);
+        }
+        else if (haveTarget)
+        {
+            // Turn about the axis that carries the nose (0, 0, -1) toward the target.
+            double angle = angleDeg * Math.PI / 180.0;
+            Vec3 axis = new Vec3(target.Y, -target.X, 0.0);
+            double al = axis.Length;
+            axis = al < 1e-9 ? new Vec3(0.0, 1.0, 0.0) : axis / al;
+            double rateReal = Math.Min(turnRateDegreesPerSecond * Math.PI / 180.0, assistGain * angle);
+            omega = axis * (rateReal / timeScale);
+        }
+
+        double accel = Throttle * maxAccelerationG * Units.OneG;
+        float shownThrottle = Mathf.Abs(Throttle);
+
+        // Top speed. Past this gamma the drive will not push the ship any faster (thrust that slows it is still allowed).
+        // Without a limit the ship's state eventually overflows, and the clocks and the sky go to NaN.
+        if (accel > 0.0 && Ship.Gamma >= maxGamma)
+        {
+            Vec3 gm = Ship.ToShipFrame(GalaxyFrame).Space;
+            double gl = gm.Length;
+            if (gl > 0.0 && gm.Z > 0.0)   // forward is -z, so this means the nose is pointing along the direction of travel
+            {
+                accel = 0.0;
+                shownThrottle = 0f;
+                SetStatus("DRIVE LIMITER: top speed reached (gamma " + maxGamma.ToString("G4") + "). Flip and brake to slow down.");
+            }
+        }
+        Vec3 thrust = new Vec3(0.0, 0.0, -accel);   // forward is -z
+
+        AccelerationG = shownThrottle * maxAccelerationG;
+        Ship.Step(thrust, omega, dTau);
+    }
+
+    // The direction the assist wants, in ship axes, and how far the nose is from it.
+    private bool TryAssistTarget(out Vec3 target, out double angleDeg)
+    {
+        target = Vec3.Zero;
+        angleDeg = 0.0;
+
+        if (Assist == PointAssist.Target)
+        {
+            return false;   // the autopilot follows its plan and does not use the pointing assist
+        }
+        else
+        {
+            // The reference's velocity as the ship sees it points opposite to where the ship is heading relative to it.
+            Vec4 reference = AutoBrake ? BrakeReference() : MotionReference;
+            Vec3 gm = Ship.ToShipFrame(reference).Space;
+            double gl = gm.Length;
+            if (gl < 1e-12) return false;   // no relative motion, so no prograde or retrograde
+
+            Vec3 prograde = gm * (-1.0 / gl);
+            target = Assist == PointAssist.Retrograde ? -prograde : prograde;
+        }
+
+        double cosA = Math.Max(-1.0, Math.Min(1.0, -target.Z));   // the nose is (0, 0, -1)
+        angleDeg = Math.Acos(cosA) * 180.0 / Math.PI;
+        return true;
+    }
+}
