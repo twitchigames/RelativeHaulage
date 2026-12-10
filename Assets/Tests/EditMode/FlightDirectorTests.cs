@@ -48,6 +48,37 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void TheLastActionIsToTurnAndFaceTheTarget()
+        {
+            var ship = new ShipState(Vec3.Zero, 0.0);
+            var target = new Star(1, new Vec3(3.4, 2.1, -1.4), Vec3.Zero, 0f, 0.65f, false, false, null);
+            FlightDirector d = Fly(ship, target);
+            Assert.That(d.Phase, Is.EqualTo(DirectorPhase.Done));
+            Vec3 look;
+            Assert.That(Targeting.DirectionInShip(ship, target, out look), Is.True);
+            double angle = Math.Acos(Math.Max(-1.0, Math.Min(1.0, -look.Z)));
+            Assert.That(angle, Is.LessThanOrEqualTo(Settings().AlignRadians * 1.5));
+        }
+
+        [Test]
+        public void ItDoesNotFinishWhileStillTurningToFaceTheTarget()
+        {
+            var ship = new ShipState(Vec3.Zero, 0.0);
+            var target = new Star(1, new Vec3(3.4, 2.1, -1.4), Vec3.Zero, 0f, 0.65f, false, false, null);
+            var director = new FlightDirector(Settings());
+            director.Begin(ship, target);
+            double frame = 1.0 / 60.0 / Units.SecondsPerYear;
+            bool sawFaceTurn = false;
+            for (int guard = 0; guard < 400000 && !director.Finished; guard++)
+            {
+                if (director.Phase == DirectorPhase.FaceTurn) { sawFaceTurn = true; Assert.That(director.NeedsRealTime, Is.True); }
+                double dTau = director.NeedsRealTime ? frame : (director.PhaseYearsLeft > 0.0 ? director.PhaseYearsLeft : frame);
+                director.Advance(ship, target, dTau);
+            }
+            Assert.That(sawFaceTurn, Is.True);
+        }
+
+        [Test]
         public void FliesToAMovingTargetAndMatchesItsVelocity()
         {
             var ship = new ShipState(Vec3.Zero, 0.0);

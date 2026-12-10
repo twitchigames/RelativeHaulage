@@ -557,6 +557,7 @@ public class ShipController : MonoBehaviour
             case DirectorPhase.Cruise: return "CRUISING (locked in)";
             case DirectorPhase.FlipTurn: return "FLIPPING";
             case DirectorPhase.BrakeBurn: return "BRAKING (locked in)";
+            case DirectorPhase.FaceTurn: return "TURNING TO FACE TARGET";
             default: return "HOLDING";
         }
     }

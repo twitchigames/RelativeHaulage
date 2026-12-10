@@ -28,7 +28,7 @@ namespace RelativisticTrader.Core
         public double MaxTurnSeconds;
     }
 
-    public enum DirectorPhase { StopTurn, StopBurn, AimTurn, AccelBurn, Cruise, FlipTurn, BrakeBurn, Done, Failed }
+    public enum DirectorPhase { StopTurn, StopBurn, AimTurn, AccelBurn, Cruise, FlipTurn, BrakeBurn, FaceTurn, Done, Failed }
 
     /// <summary>
     /// A go-to autopilot made of a few plain steps, each of which either turns the ship or holds a locked-in burn:
@@ -40,6 +40,7 @@ namespace RelativisticTrader.Core
     ///   5. Flip: turn round, drive off.
     ///   6. Brake: the throttle is set from where the ship really is, so that it stops at the mark.
     ///   7. Trim: if the ship is not at rest at the mark, go round again. The error shrinks a lot each time.
+    ///   8. Face: once the ship is at rest, turn to look at the target. That is the last thing the autopilot does.
     ///
     /// Turns need the player's eye, so the game plays them in real time. Burns and cruises are locked in and can be
     /// played at any time rate. The director only says which kind each phase is, and steps the ship as it is told.
@@ -71,7 +72,7 @@ namespace RelativisticTrader.Core
         /// <summary>True for the phases where the ship turns, which the game plays in real time.</summary>
         public bool NeedsRealTime
         {
-            get { return Phase == DirectorPhase.StopTurn || Phase == DirectorPhase.AimTurn || Phase == DirectorPhase.FlipTurn; }
+            get { return Phase == DirectorPhase.StopTurn || Phase == DirectorPhase.AimTurn || Phase == DirectorPhase.FlipTurn || Phase == DirectorPhase.FaceTurn; }
         }
 
         private double _cruiseYears;
@@ -100,6 +101,7 @@ namespace RelativisticTrader.Core
                 case DirectorPhase.StopTurn:
                 case DirectorPhase.AimTurn:
                 case DirectorPhase.FlipTurn:
+                case DirectorPhase.FaceTurn:
                     return AdvanceTurn(ship, target, dTau);
                 case DirectorPhase.StopBurn:
                 case DirectorPhase.AccelBurn:
@@ -119,7 +121,17 @@ namespace RelativisticTrader.Core
             double dist = Targeting.Distance(ship, target);
             double rel = Targeting.RelativeSpeed(ship, Targeting.FourVelocity(target.Velocity));
 
-            if (dist <= 1.5 * _s.StandoffLy && rel < _s.StopSpeed) { Phase = DirectorPhase.Done; return; }
+            if (dist <= 1.5 * _s.StandoffLy && rel < _s.StopSpeed)
+            {
+                // At rest at the mark. The last thing to do is turn and look at the target, if the nose is not already on it.
+                Vec3 look;
+                bool facing = true;
+                if (Targeting.DirectionInShip(ship, target, out look))
+                    facing = Math.Acos(Math.Max(-1.0, Math.Min(1.0, -look.Z))) <= _s.AlignRadians;
+                _turnSeconds = 0.0;
+                Phase = facing ? DirectorPhase.Done : DirectorPhase.FaceTurn;
+                return;
+            }
             if (++_evaluations > MaxEvaluations)
             {
                 Phase = DirectorPhase.Failed;
@@ -152,7 +164,7 @@ namespace RelativisticTrader.Core
         private bool Want(ShipState ship, Star target, out Vec3 want)
         {
             want = Vec3.Zero;
-            if (Phase == DirectorPhase.AimTurn) return Targeting.DirectionInShip(ship, target, out want);
+            if (Phase == DirectorPhase.AimTurn || Phase == DirectorPhase.FaceTurn) return Targeting.DirectionInShip(ship, target, out want);
 
             // The thrust direction that cuts the speed relative to the target: toward where the target seems to be moving.
             Vec3 gm = ship.ToShipFrame(Targeting.FourVelocity(target.Velocity)).Space;
@@ -187,6 +199,7 @@ namespace RelativisticTrader.Core
 
         private void OnAligned(ShipState ship, Star target)
         {
+            if (Phase == DirectorPhase.FaceTurn) { _turnSeconds = 0.0; Phase = DirectorPhase.Done; return; }
             double a = _s.Throttle * _s.FullAcceleration;
             double dist = Targeting.Distance(ship, target);
             double rel = Targeting.RelativeSpeed(ship, Targeting.FourVelocity(target.Velocity));
