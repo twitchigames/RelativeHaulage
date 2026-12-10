@@ -35,14 +35,6 @@ public class FlightHud : MonoBehaviour
         return (au * 149597870.7).ToString("G4") + " km";
     }
 
-    // A Doppler factor and what it makes the 2.725 K background look like.
-    private static string CmbText(double d)
-    {
-        double t = Spectrum.CmbTemperatureK * d;
-        string temp = t >= 1000.0 ? (t / 1000.0).ToString("G3") + " kK" : t >= 1.0 ? t.ToString("G3") + " K" : (t * 1000.0).ToString("G3") + " mK";
-        return "x" + d.ToString("G3") + " (" + temp + ")";
-    }
-
     private string Pointing()
     {
         if (_ship.AutopilotOn)
@@ -80,27 +72,12 @@ public class FlightHud : MonoBehaviour
         string clockName;
         Star clockStar = ClockStar(s, out clockName);
         double local = StarClock.Reading(clockStar, s);
-        double gap = local - s.ProperTime;
 
         _sb.Length = 0;
         _sb.AppendLine("SHIP CLOCK    " + GameCalendar.FormatDate(GameCalendar.FromYears(s.ProperTime, _ship.startYear)));
         _sb.AppendLine("LOCAL DATE    " + GameCalendar.FormatDate(GameCalendar.FromYears(local, _ship.startYear)) + "   (" + clockName + " clock)");
-        double lag;
-        double seen = StarClock.Observed(clockStar, s, out lag);
-        _sb.AppendLine("SEEN DATE     " + GameCalendar.FormatDate(GameCalendar.FromYears(seen, _ship.startYear)) + "   (" + clockName + " clock as received, light lag " + GameCalendar.FormatDuration(lag) + ")");
-        _sb.AppendLine("TIME GAP      " + GameCalendar.FormatDuration(gap) + "   (" + clockName + " minus ship)");
-        _sb.AppendLine("              year:month:day:hour:minute:second");
         _sb.AppendLine();
         _sb.AppendLine("SPEED vs SOL  " + s.Speed.ToString("F8") + " c   (" + (s.Speed * 299792.458).ToString("G5") + " km/s)");
-        double cmbSpeed = Targeting.RelativeSpeed(s, ShipController.CmbFrame);
-        _sb.AppendLine("SPEED vs CMB  " + cmbSpeed.ToString("F8") + " c   (" + (cmbSpeed * 299792.458).ToString("G5") + " km/s)");
-        {
-            // The CMB Doppler factor ahead, to the side and behind, for checking the glow against the formula
-            // D = 1 / (gamma (1 - beta cos)). gamma + gamma beta is the factor ahead.
-            Vec4 cmbInShip = s.ToShipFrame(ShipController.CmbFrame);
-            double g = cmbInShip.T, gb = cmbInShip.Space.Length;
-            _sb.AppendLine("CMB SKY       ahead " + CmbText(g + gb) + "   side " + CmbText(1.0 / g) + "   behind " + CmbText(1.0 / (g + gb)));
-        }
         _sb.AppendLine("GAMMA         " + s.Gamma.ToString("G6") + (s.Gamma > 10.0 ? "   (" + System.Math.Log10(2.0 * s.Gamma * s.Gamma).ToString("F2") + " nines)" : ""));
         {
             ShieldEffect shield = _ship.GetComponent<ShieldEffect>();
@@ -137,13 +114,6 @@ public class FlightHud : MonoBehaviour
         _sb.AppendLine("FROM SOL      " + Distance(s.Position.Length));
         _sb.AppendLine("NEAREST       " + NearestStar(s));
         _sb.AppendLine("STATION       " + StationLine());
-        if (_ship.Hold != null)
-        {
-            double now = s.ProperTime;
-            _sb.AppendLine("CARGO         food " + _ship.Hold.FoodFresh(now) + (_ship.Hold.FoodSpoiled(now) > 0 ? " (+" + _ship.Hold.FoodSpoiled(now) + " spoiled)" : "")
-                           + "   isotopes " + _ship.Hold.Isotopes + "   machinery " + _ship.Hold.Count(Good.Machinery, now) + "   electronics " + _ship.Hold.Count(Good.Electronics, now) + "   hold " + _ship.Hold.Used + "/" + _ship.Hold.Capacity
-                           + "   credits " + _ship.Hold.Credits.ToString("F0"));
-        }
         _sb.AppendLine("TARGET        " + TargetLine(s));
         ClosingLines(s);
         _sb.AppendLine("TIME RATE     " + _ship.TimeRateLabel + "   (, . to change)"
@@ -157,7 +127,7 @@ public class FlightHud : MonoBehaviour
         if (!string.IsNullOrEmpty(_ship.StatusMessage) && Time.time < _ship.StatusUntil)
             GUI.Label(new Rect(0f, Screen.height * 0.72f, Screen.width, 30f), _ship.StatusMessage, _statusStyle);
 
-        GUI.Label(new Rect(14f, Screen.height - 30f, Screen.width - 28f, 24f), "F1 help and controls   C comms   Z spectrum filter   R reset", _helpStyle);
+        GUI.Label(new Rect(14f, Screen.height - 30f, Screen.width - 28f, 24f), "F1 help and controls   C comms   Z spectrum filter", _helpStyle);
     }
 
     private static string ShipTimeText(double seconds)

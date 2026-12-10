@@ -9,7 +9,7 @@ public enum Ctl
     PitchDown, PitchUp, YawLeft, YawRight, RollLeft, RollRight,
     ThrottleUp, ThrottleDown, ThrottleZero,
     PointPrograde, PointRetrograde, AutoBrake,
-    TimeSlower, TimeFaster, ResetShip,
+    TimeSlower, TimeFaster,
     TargetAtNose, TargetNext, TargetPrevious, TargetClear,
     FilterToggle, FilterReset, Autopilot, BrakeToTarget, Comms,
     RearView, Help, Mute
@@ -37,7 +37,6 @@ public static class ShipInput
             case Ctl.AutoBrake: return Key.G;
             case Ctl.TimeSlower: return Key.Comma;
             case Ctl.TimeFaster: return Key.Period;
-            case Ctl.ResetShip: return Key.R;
             case Ctl.TargetAtNose: return Key.T;
             case Ctl.TargetNext: return Key.RightBracket;
             case Ctl.TargetPrevious: return Key.LeftBracket;
@@ -49,7 +48,7 @@ public static class ShipInput
             case Ctl.BrakeToTarget: return Key.H;
             case Ctl.RearView: return Key.V;
             case Ctl.Help: return Key.F1;
-            case Ctl.Mute: return Key.M;
+            case Ctl.Mute: return Key.F2;
             default: return Key.Space;
         }
     }
@@ -78,7 +77,6 @@ public static class ShipInput
             case Ctl.AutoBrake: return KeyCode.G;
             case Ctl.TimeSlower: return KeyCode.Comma;
             case Ctl.TimeFaster: return KeyCode.Period;
-            case Ctl.ResetShip: return KeyCode.R;
             case Ctl.TargetAtNose: return KeyCode.T;
             case Ctl.TargetNext: return KeyCode.RightBracket;
             case Ctl.TargetPrevious: return KeyCode.LeftBracket;
@@ -90,7 +88,7 @@ public static class ShipInput
             case Ctl.BrakeToTarget: return KeyCode.H;
             case Ctl.RearView: return KeyCode.V;
             case Ctl.Help: return KeyCode.F1;
-            case Ctl.Mute: return KeyCode.M;
+            case Ctl.Mute: return KeyCode.F2;
             default: return KeyCode.Space;
         }
     }

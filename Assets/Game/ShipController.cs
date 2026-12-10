@@ -635,7 +635,6 @@ public class ShipController : MonoBehaviour
     {
         if (Ship == null) return;
 
-        if (ShipInput.Pressed(Ctl.ResetShip)) ResetShip();
         if (AutopilotOn)
         {
             // The player's time keys hold the autopilot's rate down, or let it go faster again.

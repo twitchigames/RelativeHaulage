@@ -3,7 +3,7 @@ using RelativisticTrader.Core;
 
 /// <summary>
 /// The ship's sound, made up in code so no audio files are needed. A low rumble for the drive that follows the thrust,
-/// and short electronic pings for particles striking the shield. Mute with M. All volumes are in the inspector.
+/// and short electronic pings for particles striking the shield. Mute with F2. All volumes are in the inspector.
 /// </summary>
 public class ShipAudio : MonoBehaviour
 {

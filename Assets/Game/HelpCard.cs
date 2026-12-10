@@ -85,7 +85,7 @@ public class HelpCard : MonoBehaviour
         GUILayout.Label("<b>Time</b>   , slower   . faster   (the autopilot manages this itself)", _body);
         GUILayout.Label("<b>Target</b>   double-click a star   T star at the nose   [ ] cycle   Y clear\n              N autopilot to target   H brake to target", _body);
         GUILayout.Label("<b>Look</b>   hold V to look back   Z spectrum filter   U reset the filter window", _body);
-        GUILayout.Label("<b>Other</b>   C comms and trading   R reset the ship   M mute   F1 this card", _body);
+        GUILayout.Label("<b>Other</b>   C comms and trading   F2 mute   F1 this card", _body);
         GUILayout.Space(6f);
         GUILayout.Label("Time does not stop while this card is open.", _small);
         GUILayout.EndVertical();
