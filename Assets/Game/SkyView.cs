@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using RelativisticTrader.Core;
 
@@ -80,6 +81,21 @@ public class SkyView : MonoBehaviour
     private int[] _candidates = new int[0];
     private Dot[] _dots = new Dot[0];
     private int _dotCount;
+
+    [Header("Station icons")]
+    [Tooltip("Show Station Icons: Draws each nearby station as a turning Platonic solid: a tetrahedron for a mine, a cube for a trade post, an octahedron for industry, a dodecahedron for a farm and an icosahedron for a shipyard.")]
+    public bool showStationIcons = true;
+    [Tooltip("Station Icon Range Au: Stations are drawn when the ship is within this many AU of them.")]
+    public float stationIconRangeAu = 5000f;
+    [Tooltip("Station Size Km: How big a station is, as the width of the icon's bounding sphere in kilometres. The icon is drawn at its true angular size, so it only grows large when the ship is close.")]
+    public float stationSizeKm = 100f;
+    [Tooltip("Station Icon Min Pixels: The smallest the icon is drawn, however far away, so a distant station is still a marker you can see.")]
+    public float stationIconMinPixels = 9f;
+    [Tooltip("Station Icon Max Pixels: The largest the icon is drawn, however close.")]
+    public float stationIconMaxPixels = 400f;
+    private readonly StationIcons _stationIcons = new StationIcons();
+    private readonly List<int> _iconCandidates = new List<int>();
+    private float _iconRefreshAt;
 
     [Header("CMB glow")]
     [Tooltip("Cmb Glow Decades: Makes the cosmic microwave background glow brighter (positive) or fainter (negative), in factors of ten. 0 is the physical scale; 1.5 is about 30 times brighter.")]
@@ -220,6 +236,7 @@ public class SkyView : MonoBehaviour
         _showPrograde = _showRetrograde = false;
         _glowOn = false;
         _ringsDrawn = 0;
+        _stationIcons.Clear();
         _targetMode = TargetMode.None;
 
         ShipState ship = _ship.Ship;
@@ -327,6 +344,7 @@ public class SkyView : MonoBehaviour
         }
 
         UpdateTargetMarker(ship, w, h, f);
+        UpdateStationIcons(ship, w, h, f);
         UpdateGlow(ship, w, h, f);
 
         // Markers for the direction we are travelling and its opposite, as the ship sees them, measured against the
@@ -451,6 +469,41 @@ public class SkyView : MonoBehaviour
 
     // Work out where the target marker goes. It sits on the star's apparent position, so it matches the sky.
     // If that is off screen, it becomes an arrow on the screen edge pointing the way to turn.
+    // The stations near enough to draw, each placed where the ship sees it. The nearby list is refreshed a few times a
+    // second, because searching every station each frame is not needed.
+    private void UpdateStationIcons(ShipState ship, float w, float h, float f)
+    {
+        if (!showStationIcons || _ship.Stations == null) return;
+        double rangeLy = stationIconRangeAu * StationCatalogue.AuInLightYears;
+
+        if (Time.unscaledTime >= _iconRefreshAt)
+        {
+            _iconRefreshAt = Time.unscaledTime + 0.25f;
+            _ship.Stations.WithinRange(ship, rangeLy * 2.0, _iconCandidates);
+        }
+
+        for (int k = 0; k < _iconCandidates.Count; k++)
+        {
+            int i = _iconCandidates[k];
+            if (!_ship.Stations.IsFounded(i, ship.Time)) continue;
+            Star body = _ship.Stations.Body(i);
+            Vec3 dir; double doppler, dist;
+            if (!Optics.TryApparentView(ship, body, out dir, out doppler, out dist)) continue;
+            double d = Targeting.Distance(ship, body);
+            if (d > rangeLy) continue;
+
+            float sx, sy;
+            if (!Project(dir.X, dir.Y, dir.Z, w, h, f, out sx, out sy)) continue;
+
+            // The true angular size, including the way aberration enlarges things ahead and shrinks them behind.
+            double radiusLy = 0.5 * stationSizeKm * 1000.0 / Units.MetersPerLightYear;
+            float radius = Mathf.Clamp(0.5f * DiscDiameter(radiusLy, Math.Max(dist, radiusLy * 1.0001), doppler, f),
+                                       stationIconMinPixels, stationIconMaxPixels);
+            Station st = _ship.Stations[i];
+            _stationIcons.Add(new Vector2(sx, sy), radius, PlatonicSolid.ForStation(Market.EconomyOf(i), st.Shipyard), st.Name, i);
+        }
+    }
+
     private void UpdateTargetMarker(ShipState ship, float w, float h, float f)
     {
         if (!_ship.HasTarget) return;
@@ -616,6 +669,8 @@ public class SkyView : MonoBehaviour
             GUI.color = d.Colour;
             GUI.DrawTexture(new Rect(d.X - d.Size * 0.5f, d.Y - d.Size * 0.5f, d.Size, d.Size), d.Disc ? _discTexture : tex);
         }
+        _stationIcons.Draw(_softDisc, DrawLabel);
+
         // Inside a star, its surface fills the sky and hides everything behind it.
         if (_insideStar)
         {
