@@ -88,19 +88,5 @@ namespace RelativisticTrader.Core
             double sq = total * total - closing * closing;
             sideways = sq > 0.0 ? System.Math.Sqrt(sq) : 0.0;
         }
-
-        /// <summary>
-        /// How fast the gap to the star is closing, as a fraction of c in the galaxy frame.
-        /// Positive means approaching, negative means the ship and the star are moving apart.
-        /// </summary>
-        public static double ClosingSpeed(ShipState ship, Star star)
-        {
-            Vec3 fromStar = ship.Position - star.PositionAt(ship.Time);
-            double d = fromStar.Length;
-            if (d <= 0.0) return 0.0;
-
-            Vec3 away = fromStar / d;
-            return -away.Dot(ship.Velocity - star.Velocity);
-        }
     }
 }

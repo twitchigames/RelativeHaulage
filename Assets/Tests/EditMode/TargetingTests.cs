@@ -25,38 +25,63 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
-        public void ClosingSpeed_IsZeroWhenNothingMoves()
+        public void RelativeMotion_IsZeroWhenNothingMoves()
         {
-            var ship = new ShipState();
-            Assert.That(Targeting.ClosingSpeed(ship, StarAt(5, 0, 0)), Is.EqualTo(0.0).Within(1e-12));
+            double total, closing, sideways;
+            Targeting.RelativeMotion(new ShipState(), StarAt(5, 0, 0), out total, out closing, out sideways);
+            Assert.That(total, Is.EqualTo(0.0).Within(1e-12));
+            Assert.That(closing, Is.EqualTo(0.0).Within(1e-12));
+            Assert.That(sideways, Is.EqualTo(0.0).Within(1e-12));
         }
 
         [Test]
-        public void ClosingSpeed_IsPositiveWhenTheShipFliesTowardTheStar()
+        public void RelativeMotion_FlyingStraightAtTheStarIsAllClosing()
         {
+            double total, closing, sideways;
             var ship = new ShipState(Vec3.Zero, 0.0, new Vec3(0.1, 0, 0));
-            Assert.That(Targeting.ClosingSpeed(ship, StarAt(5, 0, 0)), Is.EqualTo(0.1).Within(1e-9));
+            Targeting.RelativeMotion(ship, StarAt(5, 0, 0), out total, out closing, out sideways);
+            Assert.That(total, Is.EqualTo(0.1).Within(1e-9));
+            Assert.That(closing, Is.EqualTo(0.1).Within(1e-9));
+            Assert.That(sideways, Is.EqualTo(0.0).Within(1e-6));
         }
 
         [Test]
-        public void ClosingSpeed_IsPositiveWhenTheStarComesTowardTheShip()
+        public void RelativeMotion_MovingAwayIsNegativeClosing()
         {
-            var ship = new ShipState();
-            Assert.That(Targeting.ClosingSpeed(ship, StarAt(5, 0, 0, -0.1, 0, 0)), Is.EqualTo(0.1).Within(1e-12));
+            double total, closing, sideways;
+            var ship = new ShipState(Vec3.Zero, 0.0, new Vec3(-0.1, 0, 0));
+            Targeting.RelativeMotion(ship, StarAt(5, 0, 0), out total, out closing, out sideways);
+            Assert.That(closing, Is.EqualTo(-0.1).Within(1e-9));
         }
 
         [Test]
-        public void ClosingSpeed_IsNegativeWhenTheyMoveApart()
+        public void RelativeMotion_PassingTheStarIsAllSideways()
         {
-            var ship = new ShipState();
-            Assert.That(Targeting.ClosingSpeed(ship, StarAt(5, 0, 0, 0.1, 0, 0)), Is.EqualTo(-0.1).Within(1e-12));
-        }
-
-        [Test]
-        public void ClosingSpeed_IgnoresSidewaysMotion()
-        {
+            double total, closing, sideways;
             var ship = new ShipState(Vec3.Zero, 0.0, new Vec3(0, 0.1, 0));
-            Assert.That(Targeting.ClosingSpeed(ship, StarAt(5, 0, 0)), Is.EqualTo(0.0).Within(1e-12));
+            Targeting.RelativeMotion(ship, StarAt(5, 0, 0), out total, out closing, out sideways);
+            Assert.That(total, Is.EqualTo(0.1).Within(1e-9));
+            Assert.That(closing, Is.EqualTo(0.0).Within(1e-9));
+            Assert.That(sideways, Is.EqualTo(0.1).Within(1e-9));
+        }
+
+        [Test]
+        public void RelativeMotion_ComponentsAddInQuadrature()
+        {
+            double total, closing, sideways;
+            var ship = new ShipState(Vec3.Zero, 0.0, new Vec3(0.3, 0.2, 0.1));
+            Targeting.RelativeMotion(ship, StarAt(5, 1, 0), out total, out closing, out sideways);
+            Assert.That(closing * closing + sideways * sideways, Is.EqualTo(total * total).Within(1e-9));
+            Assert.That(sideways, Is.GreaterThan(0.0));
+        }
+
+        [Test]
+        public void RelativeMotion_MatchesTheStarsOwnVelocityWhenTheShipMatchesIt()
+        {
+            double total, closing, sideways;
+            var ship = new ShipState(Vec3.Zero, 0.0, new Vec3(0.02, 0.01, 0));
+            Targeting.RelativeMotion(ship, StarAt(5, 0, 0, 0.02, 0.01, 0), out total, out closing, out sideways);
+            Assert.That(total, Is.EqualTo(0.0).Within(1e-9));
         }
 
         [Test]
