@@ -71,6 +71,28 @@ public class ShipController : MonoBehaviour
     [Tooltip("Max Gamma: A numeric ceiling on the Lorentz factor gamma, only there to keep the numbers sane. The real limit on speed is power: the shield's draw (see the Power section).")]
     public float maxGamma = 10000f;
 
+    [Header("Factions")]
+    [Tooltip("Faction Count: How many factions there are by the end of the horizon. Three exist at the start and the rest split off over time. Some may have died by then.")]
+    public int factionCount = 24;
+    [Tooltip("Faction Horizon Years: Years of galaxy time over which the later factions are born.")]
+    public float factionHorizonYears = 1500f;
+    [Tooltip("Faction Rival Start Ly: How far from Sol the two rival starting factions begin, in light-years.")]
+    public float factionRivalStartLy = 12f;
+    [Tooltip("Faction Split Share: A new faction starts with this fraction of its parent's strength.")]
+    [Range(0.05f, 1f)] public float factionSplitShare = 0.3f;
+    [Tooltip("Sol Faction Tilt: The Sol faction's strength is multiplied by this, so its territory is harder to take. 1 is no tilt.")]
+    public float solFactionTilt = 1.15f;
+    [Tooltip("Faction Death Chance: The chance that a faction dies out some time after it is born.")]
+    [Range(0f, 1f)] public float factionDeathChance = 0.25f;
+    [Tooltip("Contested Margin: A station is on a contested border (a war zone) when the leading faction's pull beats the runner-up's by less than this fraction.")]
+    [Range(0.01f, 0.5f)] public float contestedMargin = 0.12f;
+    [Tooltip("Max Price Effect: The most a faction's standing can move prices, as a fraction. 0.03 is three per cent.")]
+    [Range(0f, 0.2f)] public float maxPriceEffect = 0.03f;
+    [Tooltip("Relation Scale: How much standing it takes to get most of the price effect.")]
+    public float relationScale = 10f;
+    [Tooltip("Test Relation: A temporary test aid, added to the standing with every faction until missions exist. Try -20 and +20 to see the price effect.")]
+    public float testRelation = 0f;
+
     [Header("Power")]
     [Tooltip("Reactor Watts: Reactor output when new, in watts.")]
     public double reactorWatts = 1e9;
@@ -130,6 +152,8 @@ public class ShipController : MonoBehaviour
     public float settlementSpeedC = 0.1f;
     [Tooltip("Shipyard Chance: The chance that a generated station is a shipyard. 0.01 is one in a hundred.")]
     public float shipyardChance = 0.01f;
+    [Tooltip("Station Standoff Km: The autopilot stops this far from a station, in kilometres.")]
+    public float stationStandoffKm = 10000f;
     [Tooltip("Contact Range Au: A station is in contact when the ship is within this many AU of it...")]
     public float contactRangeAu = 0.05f;
     [Tooltip("Contact Speed Meters Per Second: ...and moving slower than this relative to it, in metres per second.")]
@@ -210,11 +234,31 @@ public class ShipController : MonoBehaviour
         _knownSet.Clear();
         _forgotten.Clear();
         _knownReady = false;
+
+        var fs = new FactionSettings
+        {
+            FactionCount = factionCount,
+            HorizonYears = factionHorizonYears,
+            RivalStartLy = factionRivalStartLy,
+            SettlementSpeedC = settlementSpeedC,
+            SplitShare = factionSplitShare,
+            SolTilt = solFactionTilt,
+            DeathChance = factionDeathChance,
+            ContestedMargin = contestedMargin
+        };
+        Factions = new FactionMap(universeSeed, Stars[StarCatalogue.SolIndex].Position, fs);
+        Ownership = new StationOwnership(Factions, Stars, Stations);
     }
 
     public CargoHold Hold { get; private set; }
     public StationInventory Inventory { get; private set; }
     public PowerSystem Power { get; private set; }
+    public FactionMap Factions { get; private set; }
+    public StationOwnership Ownership { get; private set; }
+    public FactionRelations Relations { get; private set; }
+
+    /// <summary>The player's standing with a faction, including the temporary test value.</summary>
+    public double StandingWith(int faction) { return Relations == null || faction < 0 ? 0.0 : Relations.Get(faction) + testRelation; }
     private PowerState _lastPowerState;
 
     private PowerSettings PowerSettingsFromInspector()
@@ -255,6 +299,7 @@ public class ShipController : MonoBehaviour
     public void ResetShip()
     {
         Power = new PowerSystem(PowerSettingsFromInspector());
+        Relations = new FactionRelations(maxPriceEffect, relationScale);
         _lastPowerState = PowerState.Normal;
         Hold = new CargoHold(startingCredits, holdCapacity);
         Inventory = new StationInventory(holdCapacity, stationStockPerHold, stockHalfLifeYears, priceImpact);
@@ -477,7 +522,7 @@ public class ShipController : MonoBehaviour
         {
             FullAcceleration = maxAccelerationG * Units.OneG,
             Throttle = autopilotThrottle,
-            StandoffLy = TargetIsStation ? 0.3 * contactRangeAu * AuInLightYears : starStandoffAu * AuInLightYears,
+            StandoffLy = TargetIsStation ? stationStandoffKm * 1000.0 / Units.MetersPerLightYear : starStandoffAu * AuInLightYears,
             StopSpeed = autoStopSpeedMetersPerSecond / Units.MetersPerSecondPerC,
             OpeningStopSpeed = autopilotOpeningStopMetersPerSecond / Units.MetersPerSecondPerC,
             TurnRadiansPerSecond = turnRateDegreesPerSecond * Math.PI / 180.0,

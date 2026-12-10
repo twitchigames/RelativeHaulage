@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using RelativisticTrader.Core;
@@ -82,6 +83,7 @@ public class CommsPanel : MonoBehaviour
         double seen = StarClock.Observed(body, ship, out lag);
 
         GUILayout.Label(_ship.Stations[i].Name + (_ship.TargetIsStation && _ship.TargetStationIndex == i ? "  (targeted)" : "  (nearest)"));
+        DrawOwner(i, dist, contact);
         GUILayout.Label("Distance " + FlightHud.Distance(dist) + "   signal delay " + DelayText(lagSeconds) + " each way");
         GUILayout.Label("Station date " + GameCalendar.FormatDate(GameCalendar.FromYears(local, _ship.startYear)));
         GUILayout.Label("Last signal  " + GameCalendar.FormatDate(GameCalendar.FromYears(seen, _ship.startYear))
@@ -175,10 +177,41 @@ public class CommsPanel : MonoBehaviour
 
     // Buying and selling at the station's price right now. In contact the signal delay is a fraction of a second, so
     // this is the live price, not a ping.
+    // Who owns the station, as of the last signal from it (which is the present when in contact), and how the player stands with them.
+    private void DrawOwner(int station, double distance, bool contact)
+    {
+        if (_ship.Ownership == null) return;
+        double signalTime = Math.Max(_ship.Ship.Time - distance, _ship.Stations[station].FoundedYears);
+        double margin;
+        int owner = _ship.Ownership.OwnerOf(station, signalTime, out margin);
+        int founder = _ship.Ownership.FoundingFaction(station);
+        string ownerName = owner >= 0 ? _ship.Factions[owner].Name : "nobody";
+        string text = "Owner " + ownerName;
+        if (owner >= 0 && founder >= 0 && founder != owner) text += "   (built by " + _ship.Factions[founder].Name + ")";
+        if (_ship.Ownership.IsWarZone(station, signalTime)) text += "   WAR ZONE";
+        if (owner >= 0) text += "   standing " + _ship.StandingWith(owner).ToString("F1");
+        if (!contact) text += "   (as of the last signal)";
+        GUILayout.Label(text);
+    }
+
+    private double _buyFactor = 1.0, _sellFactor = 1.0;
+
     private void DrawTrade(int station, double stationNow)
     {
         CargoHold hold = _ship.Hold;
         double ship = _ship.Ship.ProperTime;
+
+        _buyFactor = _sellFactor = 1.0;
+        if (_ship.Ownership != null)
+        {
+            int owner = _ship.Ownership.OwnerOf(station, _ship.Ship.Time);
+            double standing = _ship.StandingWith(owner);
+            _buyFactor = _ship.Relations.BuyFactor(standing);
+            _sellFactor = _ship.Relations.SellFactor(standing);
+            if (Math.Abs(standing) > 1e-9)
+                GUILayout.Label("Standing " + standing.ToString("F1") + ": prices " + ((_buyFactor - 1.0) * 100.0).ToString("+0.0;-0.0") + "% when buying, "
+                                + ((_sellFactor - 1.0) * 100.0).ToString("+0.0;-0.0") + "% when selling");
+        }
 
         GUILayout.Label("Credits " + hold.Credits.ToString("F0") + "     Hold " + hold.Used + " / " + hold.Capacity);
         GUILayout.Space(4f);
@@ -187,7 +220,7 @@ public class CommsPanel : MonoBehaviour
         {
             StationInventory inv = _ship.Inventory;
             double mid = Market.PriceAt(station, g, stationNow, inv);
-            double ask = Market.AskPrice(mid), bid = Market.BidPrice(mid);
+            double ask = Market.AskPrice(mid) * _buyFactor, bid = Market.BidPrice(mid) * _sellFactor;
             int have = hold.Count(g, ship);
             int canBuy = inv.MaxBuy(station, g, stationNow), canSell = inv.MaxSell(station, g, stationNow);
 
@@ -243,7 +276,7 @@ public class CommsPanel : MonoBehaviour
                 return;
             }
         }
-        double price = inv.UnitPrice(station, good, stationNow, quantity, buying);
+        double price = inv.UnitPrice(station, good, stationNow, quantity, buying) * (buying ? _buyFactor : _sellFactor);
         bool ok = buying ? _ship.Hold.TryBuy(good, quantity, price, shipYears, out reason)
                          : _ship.Hold.TrySell(good, quantity, price, shipYears, out reason);
         if (ok)

@@ -26,30 +26,28 @@ public sealed class StationIcons
     public float SpinDegreesPerSecond = 25f;
     public float LineThickness = 1.6f;
 
-    public static Color ColourFor(SolidKind kind)
+    /// <summary>The colour of a faction. Federation Earth is blue and the others are spread round the colour wheel so that
+    /// neighbours differ. No owner is grey.</summary>
+    public static Color ColourFor(int faction)
     {
-        switch (kind)
-        {
-            case SolidKind.Tetrahedron: return new Color(1f, 0.55f, 0.25f);    // mine
-            case SolidKind.Cube: return new Color(1f, 0.85f, 0.4f);            // trade
-            case SolidKind.Octahedron: return new Color(0.5f, 0.75f, 1f);      // industry
-            case SolidKind.Dodecahedron: return new Color(0.45f, 0.95f, 0.5f); // farm
-            default: return new Color(0.85f, 0.55f, 1f);                       // shipyard
-        }
+        if (faction < 0) return new Color(0.6f, 0.6f, 0.6f);
+        if (faction == 0) return new Color(0.35f, 0.6f, 1f);
+        float hue = (faction * 0.61803398875f + 0.08f) % 1f;
+        return Color.HSVToRGB(hue, 0.75f, 1f);
     }
 
     public void Clear() { _icons.Clear(); }
 
     public int Count { get { return _icons.Count; } }
 
-    public void Add(Vector2 position, float radiusPixels, SolidKind kind, string label, int stationIndex)
+    public void Add(Vector2 position, float radiusPixels, SolidKind kind, Color colour, string label, int stationIndex)
     {
         _icons.Add(new Icon
         {
             Position = position,
             Radius = radiusPixels,
             Solid = PlatonicSolid.Of(kind),
-            Colour = ColourFor(kind),
+            Colour = colour,
             Label = label,
             Phase = (stationIndex * 137.5f) % 360f,
         });

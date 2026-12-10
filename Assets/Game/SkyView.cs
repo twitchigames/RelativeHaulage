@@ -89,8 +89,8 @@ public class SkyView : MonoBehaviour
     public float stationIconRangeAu = 5000f;
     [Tooltip("Station Size Km: How big a station is, as the width of the icon's bounding sphere in kilometres. The icon is drawn at its true angular size, so it only grows large when the ship is close.")]
     public float stationSizeKm = 100f;
-    [Tooltip("Station Icon Min Pixels: The smallest the icon is drawn, however far away, so a distant station is still a marker you can see.")]
-    public float stationIconMinPixels = 9f;
+    [Tooltip("Station Icon Min Pixels: The smallest the icon's radius is drawn, in pixels, however far away, so a distant station is still a marker you can see. The icon is twice this across.")]
+    public float stationIconMinPixels = 4f;
     [Tooltip("Station Icon Max Pixels: The largest the icon is drawn, however close.")]
     public float stationIconMaxPixels = 400f;
     private readonly StationIcons _stationIcons = new StationIcons();
@@ -500,7 +500,10 @@ public class SkyView : MonoBehaviour
             float radius = Mathf.Clamp(0.5f * DiscDiameter(radiusLy, Math.Max(dist, radiusLy * 1.0001), doppler, f),
                                        stationIconMinPixels, stationIconMaxPixels);
             Station st = _ship.Stations[i];
-            _stationIcons.Add(new Vector2(sx, sy), radius, PlatonicSolid.ForStation(Market.EconomyOf(i), st.Shipyard), st.Name, i);
+            // The colour is the owner as of the last signal from the station, which left d years ago, so a station that has
+            // changed hands since still shows its old owner until the news arrives.
+            int owner = _ship.Ownership != null ? _ship.Ownership.OwnerOf(i, Math.Max(ship.Time - d, st.FoundedYears)) : -1;
+            _stationIcons.Add(new Vector2(sx, sy), radius, PlatonicSolid.ForStation(Market.EconomyOf(i), st.Shipyard), StationIcons.ColourFor(owner), _ship.TargetIsStation && _ship.TargetStationIndex == i ? null : st.Name, i);   // the target reticle already names the targeted station
         }
     }
 
