@@ -62,11 +62,7 @@ public class ShieldEffect : MonoBehaviour
     /// frame times the kinetic energy each one carries, (gamma - 1) times the proton rest energy.</summary>
     public double PowerPerSquareMetre(double gamma)
     {
-        if (gamma <= 1.0) return 0.0;
-        double beta = System.Math.Sqrt(1.0 - 1.0 / (gamma * gamma));
-        double n = atomsPerCm3 * 1e6;                 // per cubic metre
-        const double c = 299792458.0, protonJ = 1.5032e-10;
-        return n * gamma * beta * c * (gamma - 1.0) * protonJ;
+        return PowerSystem.ImpactPowerPerSquareMetre(gamma, atomsPerCm3);
     }
 
     private void Start()

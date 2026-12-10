@@ -114,6 +114,20 @@ public class FlightHud : MonoBehaviour
                 _sb.AppendLine("SHIELD        [" + bar + "] " + (load * 100f).ToString("F0") + " %   " + power + note);
             }
         }
+        if (_ship.Power != null)
+        {
+            PowerSystem pw = _ship.Power;
+            string state = pw.State == PowerState.Normal ? "normal"
+                         : pw.State == PowerState.CapacitorDraw ? "ALARM: capacitor covering an overdraw"
+                         : pw.State == PowerState.SafeMode ? "SAFE MODE: capacitor cannot cover the overdraw"
+                         : "LIFE SUPPORT FAILED";
+            _sb.AppendLine("POWER         " + FormatWatts(pw.OutputWatts) + " out, " + FormatWatts(pw.LoadWatts) + " load (shield " + FormatWatts(pw.ShieldWatts)
+                           + ")   " + state);
+            _sb.AppendLine("CAPACITOR     " + Bar((float)pw.CapacitorFraction) + " " + (pw.CapacitorFraction * 100.0).ToString("F0") + " %"
+                           + "   REACTOR  " + (pw.OutputWatts / pw.Settings.ReactorWatts * 100.0).ToString("F1") + " % of new, "
+                           + pw.YearsUntilDeath.ToString("F0") + " ship years to life-support limit"
+                           + "   top speed it can hold: gamma " + pw.SustainableGamma(_ship.maxGamma).ToString("G4"));
+        }
         _sb.AppendLine("RAPIDITY      " + s.Rapidity.ToString("F4"));
         _sb.AppendLine("THROTTLE      " + Bar(_ship.Throttle) + " " + (_ship.Throttle * 100f).ToString("F0")
                        + "%  (" + _ship.AccelerationG.ToString("F1") + " g)");
@@ -131,7 +145,7 @@ public class FlightHud : MonoBehaviour
                            + "   credits " + _ship.Hold.Credits.ToString("F0"));
         }
         _sb.AppendLine("TARGET        " + TargetLine(s));
-        _sb.AppendLine("CLOSING       " + ClosingLine(s));
+        ClosingLines(s);
         _sb.AppendLine("TIME RATE     " + _ship.TimeRateLabel + "   (, . to change)"
                        + (_ship.AutopilotOn ? "   (autopilot is using a player preset)" : ""));
         if (_ship.AutopilotOn)
@@ -178,12 +192,21 @@ public class FlightHud : MonoBehaviour
         return _ship.TargetName + "  " + Distance(Targeting.Distance(s, _ship.Target)) + "  (where it is now)";
     }
 
-    private string ClosingLine(ShipState s)
+    // The full speed relative to the target, then how much of it is along the line to the target and how much is across it.
+    // Closing at zero with sideways speed left means the ship is passing the target, not stopped.
+    private void ClosingLines(ShipState s)
     {
-        if (!_ship.HasTarget) return "-";
-        double v = Targeting.ClosingSpeed(s, _ship.Target);
-        string dir = v >= 0.0 ? "approaching" : "receding";
-        return Math.Abs(v).ToString("F8") + " c   (" + (Math.Abs(v) * 299792.458).ToString("G5") + " km/s)  " + dir;
+        if (!_ship.HasTarget) { _sb.AppendLine("REL SPEED     -"); return; }
+        double total, closing, sideways;
+        Targeting.RelativeMotion(s, _ship.Target, out total, out closing, out sideways);
+        _sb.AppendLine("REL SPEED     " + total.ToString("F8") + " c   (" + SpeedKms(total) + ")");
+        _sb.AppendLine("              closing " + SpeedKms(Math.Abs(closing)) + (closing >= 0.0 ? " approaching" : " receding")
+                       + "    sideways " + SpeedKms(sideways));
+    }
+
+    private static string SpeedKms(double c)
+    {
+        return (c * 299792.458).ToString("G5") + " km/s";
     }
 
     // The star whose clock is shown: the target if there is one, otherwise the nearest star.
@@ -223,6 +246,15 @@ public class FlightHud : MonoBehaviour
         double radius = Optics.StellarRadius(cat[best].AbsoluteMagnitude, cat[best].ColourIndex);
         string inside = bestDist <= radius ? "  (INSIDE THE STAR)" : "";
         return name + "  " + Distance(bestDist) + inside;
+    }
+
+    // Total power with an SI prefix.
+    private static string FormatWatts(double w)
+    {
+        string[] units = { "W", "kW", "MW", "GW", "TW", "PW" };
+        int u = 0;
+        while (w >= 1000.0 && u < units.Length - 1) { w /= 1000.0; u++; }
+        return w.ToString(w < 10 ? "F2" : "F1") + " " + units[u];
     }
 
     // Power per square metre with an SI prefix.

@@ -68,8 +68,28 @@ public class ShipController : MonoBehaviour
     [Tooltip("Auto Stop Speed Meters Per Second: Auto-brake counts the ship as stopped once its speed falls below this, in metres per second.")]
     public float autoStopSpeedMetersPerSecond = 1f;
 
-    [Tooltip("Max Gamma: Top speed, as the Lorentz factor gamma. The drive stops accelerating past this. It also keeps the numbers sane.")]
+    [Tooltip("Max Gamma: A numeric ceiling on the Lorentz factor gamma, only there to keep the numbers sane. The real limit on speed is power: the shield's draw (see the Power section).")]
     public float maxGamma = 10000f;
+
+    [Header("Power")]
+    [Tooltip("Reactor Watts: Reactor output when new, in watts.")]
+    public double reactorWatts = 1e9;
+    [Tooltip("Reactor Half Life Years: Half-life of the reactor fuel in years of ship time. 432.2 is americium-241.")]
+    public double reactorHalfLifeYears = 432.2;
+    [Tooltip("Life Support Watts: Power life support needs. If the reactor's output falls below this, the run is over. 20% of the starting output gives about 1,000 years.")]
+    public double lifeSupportWatts = 2e8;
+    [Tooltip("Systems Watts: Power all the other ship systems draw together.")]
+    public double systemsWatts = 5e7;
+    [Tooltip("Capacitor Rating Watts: The most power the emergency capacitor can deliver at once.")]
+    public double capacitorRatingWatts = 3e9;
+    [Tooltip("Capacitor Seconds At Rating: How long the capacitor could carry a draw at its full rating. Its energy is the rating times this.")]
+    public double capacitorSecondsAtRating = 86400.0;
+    [Tooltip("Shield Area Square Metres: Area of the front face of the shield.")]
+    public double shieldAreaSquareMetres = 10.0;
+    [Tooltip("Shield Draw Fraction: The fraction of the impact power the shield draws from the ship. A placeholder to tune: higher means power limits speed sooner.")]
+    public double shieldDrawFraction = 0.002;
+    [Tooltip("Autopilot Power Margin: The autopilot plans its top speed at this fraction of what the reactor can sustain, so it never plans an overdraw.")]
+    [Range(0.1f, 1f)] public float autopilotPowerMargin = 0.9f;
 
     [Header("Autopilot")]
     [Tooltip("Autopilot Throttle: The throttle the autopilot uses for its long burns, 0 to 1. The brake burn is set from where the ship really is, so it can go higher.")]
@@ -194,9 +214,48 @@ public class ShipController : MonoBehaviour
 
     public CargoHold Hold { get; private set; }
     public StationInventory Inventory { get; private set; }
+    public PowerSystem Power { get; private set; }
+    private PowerState _lastPowerState;
+
+    private PowerSettings PowerSettingsFromInspector()
+    {
+        return new PowerSettings
+        {
+            ReactorWatts = reactorWatts,
+            HalfLifeYears = reactorHalfLifeYears,
+            LifeSupportWatts = lifeSupportWatts,
+            SystemsWatts = systemsWatts,
+            CapacitorRatingWatts = capacitorRatingWatts,
+            CapacitorSecondsAtRating = capacitorSecondsAtRating,
+            ShieldAreaSquareMetres = shieldAreaSquareMetres,
+            ShieldDrawFraction = shieldDrawFraction,
+            AtomsPerCm3 = GetComponent<ShieldEffect>() != null ? GetComponent<ShieldEffect>().atomsPerCm3 : 1.0
+        };
+    }
+
+    // Step the power system and raise an alarm when its state gets worse.
+    private void StepPower(double dTau)
+    {
+        if (Power == null) return;
+        Power.Step(dTau, Ship.Gamma);
+        if (Power.State != _lastPowerState)
+        {
+            if (Power.State == PowerState.CapacitorDraw)
+                SetStatus("POWER ALARM: the shield is drawing more than the reactor makes. The emergency capacitor is covering it. Slow down.", 9f);
+            else if (Power.State == PowerState.SafeMode)
+                SetStatus("SAFE MODE: the emergency capacitor cannot cover the overdraw.", 9f);
+            else if (Power.State == PowerState.Dead)
+                SetStatus("LIFE SUPPORT FAILED: the reactor's output has fallen below what life support needs.", 30f);
+            else if (_lastPowerState != PowerState.Normal)
+                SetStatus("Power normal: the reactor covers the load again.");
+            _lastPowerState = Power.State;
+        }
+    }
 
     public void ResetShip()
     {
+        Power = new PowerSystem(PowerSettingsFromInspector());
+        _lastPowerState = PowerState.Normal;
         Hold = new CargoHold(startingCredits, holdCapacity);
         Inventory = new StationInventory(holdCapacity, stationStockPerHold, stockHalfLifeYears, priceImpact);
         _knownStations.Clear();
@@ -424,7 +483,7 @@ public class ShipController : MonoBehaviour
             TurnRadiansPerSecond = turnRateDegreesPerSecond * Math.PI / 180.0,
             TurnGain = assistGain,
             AlignRadians = autopilotAlignDegrees * Math.PI / 180.0,
-            MaxGamma = maxGamma,
+            MaxGamma = Math.Max(1.5, Math.Min(maxGamma, Power.SustainableGamma(maxGamma) * autopilotPowerMargin)),
             MinBurnSeconds = autopilotMinBurnSeconds,
             MaxTurnSeconds = autopilotMaxTurnSeconds
         };
@@ -466,6 +525,7 @@ public class ShipController : MonoBehaviour
         double dTau = dt * ShipYearsPerSecond;
 
         double used = _director.Advance(Ship, Target, dTau);
+        StepPower(used);
         Throttle = (float)_director.Throttle;
         AccelerationG = _director.Throttle * maxAccelerationG;
         ShipSecondsPerSecond = RateSeconds[timeRateIndex];   // the preset itself, not a per-frame measurement that wobbles when a burn ends mid-frame
@@ -735,8 +795,8 @@ public class ShipController : MonoBehaviour
         double accel = Throttle * maxAccelerationG * Units.OneG;
         float shownThrottle = Mathf.Abs(Throttle);
 
-        // Top speed. Past this gamma the drive will not push the ship any faster (thrust that slows it is still allowed).
-        // Without a limit the ship's state eventually overflows, and the clocks and the sky go to NaN.
+        // Numeric ceiling. Past this gamma the drive will not push the ship any faster (thrust that slows it is still allowed).
+        // Without a limit the ship's state eventually overflows, and the clocks and the sky go to NaN. The real limit on speed is power.
         if (accel > 0.0 && Ship.Gamma >= maxGamma)
         {
             Vec3 gm = Ship.ToShipFrame(GalaxyFrame).Space;
@@ -745,13 +805,14 @@ public class ShipController : MonoBehaviour
             {
                 accel = 0.0;
                 shownThrottle = 0f;
-                SetStatus("DRIVE LIMITER: top speed reached (gamma " + maxGamma.ToString("G4") + "). Flip and brake to slow down.");
+                SetStatus("DRIVE LIMITER: numeric ceiling reached (gamma " + maxGamma.ToString("G4") + "). Flip and brake to slow down.");
             }
         }
         Vec3 thrust = new Vec3(0.0, 0.0, -accel);   // forward is -z
 
         AccelerationG = shownThrottle * maxAccelerationG;
         Ship.Step(thrust, omega, dTau);
+        StepPower(dTau);
     }
 
     // The direction the assist wants, in ship axes, and how far the nose is from it.

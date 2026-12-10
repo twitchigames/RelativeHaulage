@@ -67,6 +67,29 @@ namespace RelativisticTrader.Core
         }
 
         /// <summary>
+        /// The star's motion as the ship sees it, as fractions of c. total is the full relative speed (the same as
+        /// RelativeSpeed against the star's four-velocity). closing is the part of it along the true line to the star, positive
+        /// when approaching and negative when receding. sideways is the part across that line. closing squared plus sideways
+        /// squared is total squared. Zero closing with a non-zero sideways means the ship is passing the star, not stopped.
+        /// </summary>
+        public static void RelativeMotion(ShipState ship, Star star, out double total, out double closing, out double sideways)
+        {
+            Vec4 r = ship.ToShipFrame(FourVelocity(star.Velocity));
+            Vec3 v = r.Space / r.T;   // the star's velocity in the ship's frame
+            total = v.Length;
+            Vec3 dir;
+            if (!DirectionInShip(ship, star, out dir))
+            {
+                closing = 0.0;
+                sideways = total;
+                return;
+            }
+            closing = -v.Dot(dir);
+            double sq = total * total - closing * closing;
+            sideways = sq > 0.0 ? System.Math.Sqrt(sq) : 0.0;
+        }
+
+        /// <summary>
         /// How fast the gap to the star is closing, as a fraction of c in the galaxy frame.
         /// Positive means approaching, negative means the ship and the star are moving apart.
         /// </summary>

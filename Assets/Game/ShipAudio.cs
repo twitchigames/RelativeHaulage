@@ -1,4 +1,5 @@
 using UnityEngine;
+using RelativisticTrader.Core;
 
 /// <summary>
 /// The ship's sound, made up in code so no audio files are needed. A low rumble for the drive that follows the thrust,
@@ -13,6 +14,7 @@ public class ShipAudio : MonoBehaviour
     [Range(0f, 1f)] public float masterVolume = 0.8f;
     [Range(0f, 1f)] [Tooltip("Engine Volume")] public float engineVolume = 0.7f;
     [Range(0f, 1f)] [Tooltip("Impact Volume")] public float impactVolume = 0.5f;
+    [Range(0f, 1f)] [Tooltip("Alarm Volume: Loudness of the power alarm, 0 to 1.")] public float alarmVolume = 0.35f;
     [Tooltip("Rumble Hz: Rumble pitch in hertz at low thrust. It climbs a little with thrust.")]
     public float rumbleHz = 38f;
     [Tooltip("Extra Hits Per Second At Max: How many extra unseen hits per second at top speed, heard when the nose is turned away from the direction of travel.")]
@@ -31,6 +33,8 @@ public class ShipAudio : MonoBehaviour
     private volatile float _load;   // shield load 0 to 1, whichever way the nose points
     private ShieldEffect _shield;
     private float _extraCarry;
+    private volatile int _alarm;    // 0 none, 1 the capacitor is covering an overdraw, 2 safe mode
+    private float _alarmPhase, _alarmClock;
 
     // Pings waiting to be started: a small ring buffer filled by the main thread, drained by the audio thread.
     private const int QueueSize = 128;
@@ -122,6 +126,10 @@ public class ShipAudio : MonoBehaviour
             }
         }
         _load = (enableAudio && !_muted) ? load : 0f;
+        int alarmNow = 0;
+        if (_ship != null && _ship.Power != null)
+            alarmNow = _ship.Power.State == PowerState.CapacitorDraw ? 1 : _ship.Power.State == PowerState.SafeMode ? 2 : 0;
+        _alarm = (enableAudio && !_muted) ? alarmNow : 0;
         if (_source != null) _source.volume = (enableAudio && !_muted) ? masterVolume : 0f;
     }
 
@@ -216,7 +224,21 @@ public class ShipAudio : MonoBehaviour
             _sizzleHigh += (nz - _sizzleHigh) * 0.35f;
             float sizzle = (_sizzleHigh - _sizzleLow) * _sizzleAmp * _flutter * sizzleVolume * imp * 0.55f;
 
-            float mix = engine + zaps + sizzle;
+            // Power alarm: slow beeps while the capacitor covers an overdraw, fast two-tone beeps in safe mode.
+            float alarm = 0f;
+            int al = _alarm;
+            if (al > 0)
+            {
+                _alarmClock += dt;
+                float period = al == 1 ? 1.0f : 0.4f;
+                if (_alarmClock > period) _alarmClock -= period;
+                float on = _alarmClock < period * 0.35f ? 1f : 0f;
+                float hz = al == 1 ? 880f : (_alarmClock < period * 0.175f ? 1200f : 800f);
+                _alarmPhase += hz * dt; if (_alarmPhase > 1f) _alarmPhase -= 1f;
+                alarm = Mathf.Sin(_alarmPhase * tau) * on * alarmVolume * 0.4f;
+            }
+
+            float mix = engine + zaps + sizzle + alarm;
             if (mix > 1f) mix = 1f; else if (mix < -1f) mix = -1f;
             data[i] = mix;
             data[i + 1] = mix;
