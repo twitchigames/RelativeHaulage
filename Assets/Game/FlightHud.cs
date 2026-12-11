@@ -40,7 +40,7 @@ public class FlightHud : MonoBehaviour
         if (_ship.AutopilotOn)
         {
             string phase = _ship.AutopilotPhase ?? "HOLDING";
-            return "AUTOPILOT  " + phase;
+            return (_ship.AutopilotStopOnly ? "BRAKE TO TARGET  " : "AUTOPILOT  ") + phase;
         }
         if (_ship.Assist == PointAssist.Off) return "manual";
         string name = _ship.Assist == PointAssist.Prograde ? "PROGRADE"
@@ -109,7 +109,6 @@ public class FlightHud : MonoBehaviour
         _sb.AppendLine("THROTTLE      " + Bar(_ship.Throttle) + " " + (_ship.Throttle * 100f).ToString("F0")
                        + "%  (" + _ship.AccelerationG.ToString("F1") + " g)");
         _sb.AppendLine("POINTING      " + Pointing());
-        _sb.AppendLine("AUTO-BRAKE    " + (_ship.AutoBrake ? (_ship.AutoBrakeToTarget ? "ON  (to rest relative to the target)" : "ON  (to rest)") : "off"));
         _sb.AppendLine();
         _sb.AppendLine("FROM SOL      " + Distance(s.Position.Length));
         _sb.AppendLine("NEAREST       " + NearestStar(s));
@@ -118,7 +117,7 @@ public class FlightHud : MonoBehaviour
         ClosingLines(s);
         _sb.AppendLine("TIME RATE     " + _ship.TimeRateLabel + "   (, . to change)"
                        + (_ship.AutopilotOn ? "   (autopilot is using a player preset)" : ""));
-        if (_ship.AutopilotOn)
+        if (_ship.AutopilotOn && !_ship.AutopilotStopOnly)
             _sb.AppendLine("ETA           " + ShipTimeText(_ship.AutopilotShipYearsLeft * 31557600.0) + " ship time.  Arrive "
                            + GameCalendar.FormatDate(GameCalendar.FromYears(_ship.AutopilotArrivalLocalYears, _ship.startYear)) + " (" + clockName + " clock)");
 
@@ -166,7 +165,7 @@ public class FlightHud : MonoBehaviour
     // Closing at zero with sideways speed left means the ship is passing the target, not stopped.
     private void ClosingLines(ShipState s)
     {
-        if (!_ship.HasTarget) { _sb.AppendLine("REL SPEED     -"); return; }
+        if (!_ship.HasTarget) { _sb.AppendLine("REL SPEED     NO TARGET LOCK"); return; }
         double total, closing, sideways;
         Targeting.RelativeMotion(s, _ship.Target, out total, out closing, out sideways);
         _sb.AppendLine("REL SPEED     " + total.ToString("F8") + " c   (" + SpeedKms(total) + ")");

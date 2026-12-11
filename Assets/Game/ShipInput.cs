@@ -8,7 +8,7 @@ public enum Ctl
 {
     PitchDown, PitchUp, YawLeft, YawRight, RollLeft, RollRight,
     ThrottleUp, ThrottleDown, ThrottleZero,
-    PointPrograde, PointRetrograde, AutoBrake,
+    PointPrograde, PointRetrograde,
     TimeSlower, TimeFaster,
     TargetAtNose, TargetNext, TargetPrevious, TargetClear,
     FilterToggle, FilterReset, Autopilot, BrakeToTarget, Comms,
@@ -34,7 +34,6 @@ public static class ShipInput
             case Ctl.ThrottleZero: return Key.X;
             case Ctl.PointPrograde: return Key.F;
             case Ctl.PointRetrograde: return Key.B;
-            case Ctl.AutoBrake: return Key.G;
             case Ctl.TimeSlower: return Key.Comma;
             case Ctl.TimeFaster: return Key.Period;
             case Ctl.TargetAtNose: return Key.T;
@@ -74,7 +73,6 @@ public static class ShipInput
             case Ctl.ThrottleZero: return KeyCode.X;
             case Ctl.PointPrograde: return KeyCode.F;
             case Ctl.PointRetrograde: return KeyCode.B;
-            case Ctl.AutoBrake: return KeyCode.G;
             case Ctl.TimeSlower: return KeyCode.Comma;
             case Ctl.TimeFaster: return KeyCode.Period;
             case Ctl.TargetAtNose: return KeyCode.T;

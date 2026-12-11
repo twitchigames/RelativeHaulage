@@ -81,7 +81,7 @@ public class HelpCard : MonoBehaviour
         GUILayout.BeginVertical();
         GUILayout.Label("CONTROLS", _head);
         GUILayout.Label("<b>Fly</b>   W/S pitch   A/D yaw   Q/E roll\n          Shift / Ctrl throttle up / down   X cut throttle", _body);
-        GUILayout.Label("<b>Assists</b>   F point prograde   B point retrograde   G auto-brake", _body);
+        GUILayout.Label("<b>Assists</b>   F point prograde   B point retrograde", _body);
         GUILayout.Label("<b>Time</b>   , slower   . faster   (the autopilot manages this itself)", _body);
         GUILayout.Label("<b>Target</b>   double-click a star   T star at the nose   [ ] cycle   Y clear\n              N autopilot to target   H brake to target", _body);
         GUILayout.Label("<b>Look</b>   hold V to look back   Z spectrum filter   U reset the filter window", _body);
