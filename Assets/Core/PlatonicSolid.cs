@@ -131,17 +131,17 @@ namespace RelativisticTrader.Core
             return v.ToArray();
         }
 
-        /// <summary>The solid that stands for a station: a shipyard is an icosahedron, otherwise it follows the economy.</summary>
-        public static SolidKind ForStation(Market.Economy economy, bool shipyard)
+        /// <summary>
+        /// The solid that stands for a station: a shipyard is an icosahedron, otherwise it follows the economy's "solid" in its
+        /// file. An economy that names no solid, or one that does not exist, gets one picked from its place in the list so that
+        /// different economies still look different.
+        /// </summary>
+        public static SolidKind ForStation(int economy, bool shipyard)
         {
             if (shipyard) return SolidKind.Icosahedron;
-            switch (economy)
-            {
-                case Market.Economy.Mining: return SolidKind.Tetrahedron;
-                case Market.Economy.Trade: return SolidKind.Cube;
-                case Market.Economy.Industrial: return SolidKind.Octahedron;
-                default: return SolidKind.Dodecahedron;   // Farm
-            }
+            SolidKind kind;
+            if (Enum.TryParse(GoodsCatalog.Economies[economy].Solid, true, out kind) && Enum.IsDefined(typeof(SolidKind), kind)) return kind;
+            return (SolidKind)(economy % 4);   // the four that are not the shipyard's
         }
     }
 }

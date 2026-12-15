@@ -92,6 +92,8 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(a.StationsAt(0).Count, Is.EqualTo(2));   // Sol has Earth Station and the Jovian Shipyard
         }
 
+        private static double Ask(int station, Good good) { return Market.AskPrice(station, good, Market.BasePrice(station, good)); }
+
         [Test]
         public void Economies_ChangeWhatIsCheap()
         {
@@ -99,14 +101,14 @@ namespace RelativisticTrader.Core.Tests
             int farm = -1, works = -1;
             for (int i = 2; i < 500 && (farm < 0 || works < 0); i++)
             {
-                Market.Economy e = Market.EconomyOf(i);
-                if (e == Market.Economy.Farm && farm < 0) farm = i;
-                if (e == Market.Economy.Industrial && works < 0) works = i;
+                string e = Market.EconomyDefOf(i).Id;
+                if (e == "farm" && farm < 0) farm = i;
+                if (e == "industrial" && works < 0) works = i;
             }
             Assert.That(farm, Is.GreaterThan(1));
             Assert.That(works, Is.GreaterThan(1));
-            Assert.That(Market.BasePrice(farm, Good.Food), Is.LessThan(Market.BasePrice(works, Good.Food)));
-            Assert.That(Market.BasePrice(works, Good.Machinery), Is.LessThan(Market.BasePrice(farm, Good.Machinery)));
+            Assert.That(Ask(farm, TestGoods.Food), Is.LessThan(Ask(works, TestGoods.Food)));
+            Assert.That(Ask(works, TestGoods.Machinery), Is.LessThan(Ask(farm, TestGoods.Machinery)));
         }
 
         [Test]
@@ -116,15 +118,15 @@ namespace RelativisticTrader.Core.Tests
             try
             {
                 Market.WorldSeed = 0;
-                double zeroA = Market.Unit(5, 2), priceZero = Market.PriceAt(5, Good.Food, 1.0);
+                double zeroA = Market.Unit(5, 2), priceZero = Market.PriceAt(5, TestGoods.Food, 1.0);
                 Market.WorldSeed = 12345;
-                double a = Market.Unit(5, 2), priceA = Market.PriceAt(5, Good.Food, 1.0);
+                double a = Market.Unit(5, 2), priceA = Market.PriceAt(5, TestGoods.Food, 1.0);
                 Market.WorldSeed = 12345;
                 Assert.That(Market.Unit(5, 2), Is.EqualTo(a));
-                Assert.That(Market.PriceAt(5, Good.Food, 1.0), Is.EqualTo(priceA));
+                Assert.That(Market.PriceAt(5, TestGoods.Food, 1.0), Is.EqualTo(priceA));
                 Market.WorldSeed = 54321;
                 Assert.That(Market.Unit(5, 2), Is.Not.EqualTo(a));
-                Assert.That(Market.PriceAt(5, Good.Food, 1.0), Is.Not.EqualTo(priceA));
+                Assert.That(Market.PriceAt(5, TestGoods.Food, 1.0), Is.Not.EqualTo(priceA));
                 Assert.That(a, Is.Not.EqualTo(zeroA));
                 Assert.That(priceA, Is.Not.EqualTo(priceZero));
             }

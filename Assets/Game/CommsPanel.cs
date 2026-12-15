@@ -126,7 +126,7 @@ public class CommsPanel : MonoBehaviour
             int st = known[k];
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("X", GUILayout.Width(26f))) remove = st;
-            GUILayout.Label(_ship.Stations[st].Name + "   [" + Market.EconomyOf(st) + (_ship.Stations[st].Shipyard ? ", shipyard" : "") + "]");
+            GUILayout.Label(_ship.Stations[st].Name + "   [" + Market.EconomyDefOf(st).Name + (_ship.Stations[st].Shipyard ? ", shipyard" : "") + "]");
             GUILayout.EndHorizontal();
         }
         if (remove >= 0) _ship.ForgetStation(remove);
@@ -153,24 +153,29 @@ public class CommsPanel : MonoBehaviour
             GUILayout.Label(_ship.Stations[st].Name + "   ping of " + GameCalendar.FormatDate(GameCalendar.FromYears(p.StationYears, _ship.startYear))
                             + "   (" + GameCalendar.FormatDuration(lags[k]) + " old)");
             foreach (Good g in Market.AllGoods)
-                GUILayout.Label("    " + g + " " + p.Price(g).ToString("F1") + Trend(p.Price(g), before.Exists ? before.Price(g) : p.Price(g)) + "   credits per unit");
+            {
+                if (!p.TradesGood(g)) continue;   // this station does not deal in it
+                string sellAt = p.Bid(g) > 0.0 ? "   sell at " + p.Bid(g).ToString("F1") + Trend(p.Bid(g), before.Exists ? before.Bid(g) : p.Bid(g)) : "   NOT BOUGHT HERE";
+                string buyAt = p.Ask(g) > 0.0 ? "   buy at " + p.Ask(g).ToString("F1") + Trend(p.Ask(g), before.Exists ? before.Ask(g) : p.Ask(g)) : "   NOT SOLD HERE";
+                GUILayout.Label("    " + g + buyAt + sellAt + "   credits per unit");
+            }
         }
 
         GUILayout.Space(6f);
         GUILayout.Label("Best known trades (from the latest pings, which may be out of date):");
         foreach (Good g in Market.AllGoods)
         {
-            int buy = -1, sell = -1;
+            int buy = -1, sell = -1;   // buy where the station charges least, sell where one pays most
             for (int k = 0; k < n; k++)
             {
-                if (!pings[k].Exists) continue;
-                if (buy < 0 || pings[k].Price(g) < pings[buy].Price(g)) buy = k;
-                if (sell < 0 || pings[k].Price(g) > pings[sell].Price(g)) sell = k;
+                if (!pings[k].Exists || !pings[k].TradesGood(g)) continue;
+                if (pings[k].Ask(g) > 0.0 && (buy < 0 || pings[k].Ask(g) < pings[buy].Ask(g))) buy = k;
+                if (pings[k].Bid(g) > 0.0 && (sell < 0 || pings[k].Bid(g) > pings[sell].Bid(g))) sell = k;
             }
-            if (buy < 0 || buy == sell) { GUILayout.Label("    " + g + ": nothing to compare yet."); continue; }
-            double margin = pings[sell].Price(g) - pings[buy].Price(g);
-            GUILayout.Label("    " + g + ": buy at " + _ship.Stations[known[buy]].Name + " (" + pings[buy].Price(g).ToString("F1") + "), sell at "
-                            + _ship.Stations[known[sell]].Name + " (" + pings[sell].Price(g).ToString("F1") + "), margin "
+            if (buy < 0 || sell < 0 || buy == sell) { GUILayout.Label("    " + g + ": nothing to compare yet."); continue; }
+            double margin = pings[sell].Bid(g) - pings[buy].Ask(g);
+            GUILayout.Label("    " + g + ": buy at " + _ship.Stations[known[buy]].Name + " (" + pings[buy].Ask(g).ToString("F1") + "), sell at "
+                            + _ship.Stations[known[sell]].Name + " (" + pings[sell].Bid(g).ToString("F1") + "), margin "
                             + margin.ToString("F1") + " per unit");
         }
     }
@@ -216,33 +221,35 @@ public class CommsPanel : MonoBehaviour
         GUILayout.Label("Credits " + hold.Credits.ToString("F0") + "     Hold " + hold.Used + " / " + hold.Capacity);
         GUILayout.Space(4f);
 
-        foreach (Good g in Market.AllGoods)
+        foreach (Good g in Market.TradedGoods(station))
         {
             StationInventory inv = _ship.Inventory;
             double mid = Market.PriceAt(station, g, stationNow, inv);
-            double ask = Market.AskPrice(mid) * _buyFactor, bid = Market.BidPrice(mid) * _sellFactor;
+            double ask = Market.AskPrice(station, g, mid) * _buyFactor, bid = Market.BidPrice(station, g, mid) * _sellFactor;
             int have = hold.Count(g, ship);
             int canBuy = inv.MaxBuy(station, g, stationNow), canSell = inv.MaxSell(station, g, stationNow);
+            bool buysIt = Market.Buys(station, g), sellsIt = Market.Sells(station, g);
 
-            double quality = g == Good.Food ? hold.FoodQuality(ship) : 1.0;
+            bool spoils = g.Def.Spoils;
+            double quality = hold.Quality(g, ship);
             GUILayout.Label(g + "   buy at " + ask.ToString("F1") + "   sell at " + (bid * quality).ToString("F1")
-                            + (g == Good.Food ? " (quality " + (quality * 100.0).ToString("F0") + "%)" : "")
+                            + (spoils ? " (quality " + (quality * 100.0).ToString("F0") + "%)" : "")
                             + "   (you have " + have + ")");
             GUILayout.Label("    station stock " + inv.Stock(station, g, stationNow).ToString("F0") + " of " + inv.Capacity(station, g).ToString("F0")
-                            + (canBuy == 0 ? "   OUT OF STOCK" : "") + (canSell == 0 ? "   STORES FULL" : ""));
-            if (g == Good.Food)
+                            + (!sellsIt ? "   DOES NOT SELL THIS" : canBuy == 0 ? "   OUT OF STOCK" : "") + (!buysIt ? "   DOES NOT BUY THIS" : canSell == 0 ? "   STORES FULL" : ""));
+            if (spoils)
             {
-                int spoiled = hold.FoodSpoiled(ship);
-                double days = hold.OldestFreshExpiresInDays(ship);
-                GUILayout.Label("    loses value over " + CargoHold.FoodShelfLifeDays.ToString("F0") + " ship days"
-                                + (days >= 0.0 ? "   oldest food is worthless in " + days.ToString("F0") + " days" : "")
+                int spoiled = hold.Spoiled(g, ship);
+                double days = hold.OldestFreshExpiresInDays(g, ship);
+                GUILayout.Label("    loses value over " + hold.ShelfLifeDaysOf(g).ToString("F0") + " ship days"
+                                + (days >= 0.0 ? "   oldest is worthless in " + days.ToString("F0") + " days" : "")
                                 + (spoiled > 0 ? "   " + spoiled + " spoiled" : ""));
             }
 
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Buy 1")) Trade(station, g, 1, true, stationNow, ship);
             if (GUILayout.Button("Buy 10")) Trade(station, g, 10, true, stationNow, ship);
-            if (GUILayout.Button("Buy max")) Trade(station, g, Mathf.Min(Mathf.Min(hold.Free, (int)(hold.Credits / ask)), canBuy), true, stationNow, ship);
+            if (GUILayout.Button("Buy max")) Trade(station, g, ask > 0.0 ? Mathf.Min(Mathf.Min(hold.Free, (int)(hold.Credits / ask)), canBuy) : 0, true, stationNow, ship);
             if (GUILayout.Button("Sell 1")) Trade(station, g, 1, false, stationNow, ship);
             if (GUILayout.Button("Sell 10")) Trade(station, g, 10, false, stationNow, ship);
             if (GUILayout.Button("Sell all")) Trade(station, g, Mathf.Min(have, canSell), false, stationNow, ship);
@@ -250,10 +257,10 @@ public class CommsPanel : MonoBehaviour
             GUILayout.Space(4f);
         }
 
-        if (hold.FoodSpoiled(ship) > 0 && GUILayout.Button("Dump spoiled food"))
+        if (hold.SpoiledTotal(ship) > 0 && GUILayout.Button("Dump spoiled cargo"))
         {
             int n = hold.DumpSpoiled(ship);
-            _ship.SetStatus("Dumped " + n + " spoiled food.");
+            _ship.SetStatus("Dumped " + n + " spoiled units.");
         }
     }
 
@@ -266,12 +273,14 @@ public class CommsPanel : MonoBehaviour
             if (buying && quantity > inv.MaxBuy(station, good, stationNow))
             {
                 int n = inv.MaxBuy(station, good, stationNow);
+                if (!Market.Sells(station, good)) { _ship.SetStatus("This station does not sell " + good + "."); return; }
                 _ship.SetStatus(n <= 0 ? "The station is out of " + good + "." : "The station only has " + n + " " + good + " in stock.");
                 return;
             }
             if (!buying && quantity > inv.MaxSell(station, good, stationNow))
             {
                 int n = inv.MaxSell(station, good, stationNow);
+                if (!Market.Buys(station, good)) { _ship.SetStatus("This station does not buy " + good + "."); return; }
                 _ship.SetStatus(n <= 0 ? "The station's stores are full of " + good + "." : "The station can only take " + n + " more " + good + ".");
                 return;
             }

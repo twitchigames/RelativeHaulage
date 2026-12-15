@@ -1,0 +1,7 @@
+id: farm
+name: Farm
+solid: Dodecahedron
+suffix: Agri Ring
+suffix: Orchard Station
+suffix: Greenhouse
+suffix: Harvest Station

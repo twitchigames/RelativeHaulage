@@ -192,13 +192,6 @@ namespace RelativisticTrader.Core
             return list;
         }
 
-        private static readonly string[][] Suffixes =
-        {
-            /* Trade      */ new[] { "Station", "Trading Post", "Exchange", "Waypoint" },
-            /* Farm       */ new[] { "Agri Ring", "Orchard Station", "Greenhouse", "Harvest Station" },
-            /* Mining     */ new[] { "Mining Outpost", "Ore Depot", "Quarry Station", "Isotope Works" },
-            /* Industrial */ new[] { "Works", "Foundry Station", "Assembly Yard", "Forge Station" },
-        };
 
         // A station at a star: its place is about where a habitable planet would orbit, but never inside the star.
         private static Station MakeStation(StarCatalogue stars, int starIndex, int k, int stationIndex, double settlementSpeedC, double shipyardChance)
@@ -206,8 +199,7 @@ namespace RelativisticTrader.Core
             Star host = stars[starIndex];
             string hostName = host.Name != null ? host.Name : "HYG " + host.HygId;
 
-            Market.Economy economy = Market.EconomyOf(stationIndex);
-            string[] words = Suffixes[(int)economy];
+            string[] words = Market.EconomyDefOf(stationIndex).Suffixes;   // from the economy's file
             string suffix = words[(int)(Market.Unit(stationIndex, 2) * words.Length)];
             bool shipyard = Market.Unit(stationIndex, 7) < shipyardChance;
             string name = hostName + " " + (shipyard ? "Shipyard" : suffix) + (k > 0 ? " II" : "");

@@ -1,0 +1,10 @@
+# An economy: what a kind of station is for.
+# solid is the station's icon shape (Tetrahedron, Cube, Octahedron, Dodecahedron or Icosahedron).
+# Each suffix line is one word a station of this economy can be named with.
+id: trade
+name: Trade
+solid: Cube
+suffix: Station
+suffix: Trading Post
+suffix: Exchange
+suffix: Waypoint

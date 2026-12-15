@@ -7,7 +7,7 @@ namespace RelativisticTrader.Core.Tests
         [Test]
         public void SameQuestionGivesTheSamePrice()
         {
-            Assert.That(Market.PriceAt(1, Good.Food, 3.3), Is.EqualTo(Market.PriceAt(1, Good.Food, 3.3)));
+            Assert.That(Market.PriceAt(1, TestGoods.Food, 3.3), Is.EqualTo(Market.PriceAt(1, TestGoods.Food, 3.3)));
         }
 
         [Test]
@@ -17,7 +17,7 @@ namespace RelativisticTrader.Core.Tests
             double hi = System.Math.Exp(Market.SlowSwing + Market.FastSwing);
             for (double t = 0.0; t < 200.0; t += 0.37)
             {
-                double p = Market.PriceAt(0, Good.Isotopes, t) / Market.BasePrice(0, Good.Isotopes);
+                double p = Market.PriceAt(0, TestGoods.Isotopes, t) / Market.BasePrice(0, TestGoods.Isotopes);
                 Assert.That(p, Is.InRange(lo * 0.999, hi * 1.001));
             }
         }
@@ -25,15 +25,15 @@ namespace RelativisticTrader.Core.Tests
         [Test]
         public void PricesActuallyMove()
         {
-            double a = Market.PriceAt(0, Good.Food, 1.0), b = Market.PriceAt(0, Good.Food, 2.3);
+            double a = Market.PriceAt(0, TestGoods.Food, 1.0), b = Market.PriceAt(0, TestGoods.Food, 2.3);
             Assert.That(a, Is.Not.EqualTo(b));
         }
 
         [Test]
-        public void TheTwoStationsDifferInWhatTheyWant()
+        public void TheTwoStationsHaveTheirOwnEconomies()
         {
-            Assert.That(Market.BasePrice(0, Good.Food), Is.LessThan(Market.BasePrice(1, Good.Food)));
-            Assert.That(Market.BasePrice(0, Good.Isotopes), Is.GreaterThan(Market.BasePrice(1, Good.Isotopes)));
+            Assert.That(Market.EconomyDefOf(0).Id, Is.EqualTo("industrial"));   // Earth Station
+            Assert.That(Market.EconomyDefOf(1).Id, Is.EqualTo("trade"));        // the Proxima outpost
         }
 
         [Test]
@@ -54,27 +54,34 @@ namespace RelativisticTrader.Core.Tests
         public void APingCarriesThePriceOfItsSendingTime()
         {
             MarketPing p = Market.PingFor(1, 24);
-            Assert.That(p.Food, Is.EqualTo(Market.PriceAt(1, Good.Food, 2.0)).Within(1e-12));
+            Assert.That(p.Price(TestGoods.Food), Is.EqualTo(Market.PriceAt(1, TestGoods.Food, 2.0)).Within(1e-12));
         }
 
         [Test]
-        public void MachineryAndElectronics_AreWorthMoreAtTheOutpost()
+        public void MachineryAndElectronics_AreDearerAtATradePostThanAtAnIndustrialStation()
         {
-            Assert.That(Market.BasePrice(1, Good.Machinery), Is.GreaterThan(Market.BasePrice(0, Good.Machinery)));
-            Assert.That(Market.BasePrice(1, Good.Electronics), Is.GreaterThan(Market.BasePrice(0, Good.Electronics)));
+            int works = TestGoods.Economy("industrial"), trade = TestGoods.Economy("trade");
+            Assert.That(Market.AskFactor(trade, TestGoods.Machinery), Is.GreaterThan(Market.AskFactor(works, TestGoods.Machinery)));
+            Assert.That(Market.AskFactor(trade, TestGoods.Electronics), Is.GreaterThan(Market.AskFactor(works, TestGoods.Electronics)));
         }
 
         [Test]
-        public void ElectronicsCostAboutTenTimesMachinery()
+        public void ElectronicsCostTenTimesMachineryToStartWith()
         {
-            Assert.That(Market.BasePrice(0, Good.Electronics) / Market.BasePrice(0, Good.Machinery), Is.EqualTo(10.0).Within(1e-9));
+            Assert.That(TestGoods.Electronics.Def.Price / TestGoods.Machinery.Def.Price, Is.EqualTo(10.0).Within(1e-9));
         }
 
         [Test]
         public void EveryGoodHasAPriceInAPing()
         {
             var p = Market.PingFor(0, 5);
-            foreach (Good g in Market.AllGoods) Assert.That(p.Price(g), Is.GreaterThan(0.0));
+            foreach (Good g in Market.TradedGoods(0))
+            {
+                Assert.That(p.Price(g), Is.GreaterThan(0.0));
+                Assert.That(p.Bid(g), Is.GreaterThan(0.0));
+                Assert.That(p.Ask(g), Is.GreaterThan(p.Bid(g)));
+            }
+            foreach (Good g in Market.AllGoods) Assert.That(p.TradesGood(g), Is.EqualTo(Market.Trades(0, g)));
         }
     }
 }
