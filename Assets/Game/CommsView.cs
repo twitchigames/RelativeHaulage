@@ -11,7 +11,7 @@ using RelativisticTrader.Core;
 /// </summary>
 public class CommsView : MonoBehaviour
 {
-    public enum LineStyle { Normal, Dim, Warn, Bright }
+    public enum LineStyle { Normal, Dim, Warn, Bright, Disabled }
 
     /// <summary>A line that cannot be clicked.</summary>
     public const int NoChoice = -1000;
@@ -327,7 +327,7 @@ public class CommsView : MonoBehaviour
                 o.Add(new Line("1  DOCKING PERMISSION", LineStyle.Normal, 1));
                 o.Add(new Line("2  CURRENT PRICES   " + CommsLink.PricesCharge.ToString("F0") + " CR", LineStyle.Normal, 2));
                 if (Menu.TradeEnabled) o.Add(new Line("3  TRADE", LineStyle.Normal, 3));
-                else o.Add(new Line("3  TRADE", LineStyle.Dim));
+                else o.Add(new Line("3  TRADE", LineStyle.Disabled));
                 o.Add(new Line("4  PEOPLE AND SERVICES", LineStyle.Normal, 4));
                 o.Add(new Line("C OR ESC TO CLOSE", LineStyle.Dim, 0));
                 if (!Menu.TradeEnabled)

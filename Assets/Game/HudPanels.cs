@@ -311,6 +311,7 @@ public class HudPanels : MonoBehaviour
                                         : line.Style == CommsView.LineStyle.Bright ? HudStyle.Bright
                                         : line.Style == CommsView.LineStyle.Dim ? HudStyle.Dim
                                         : line.Style == CommsView.LineStyle.Warn ? HudStyle.Warn
+                                        : line.Style == CommsView.LineStyle.Disabled ? HudStyle.Rim
                                         : HudStyle.Mid;
             _commsLabels[i].style.backgroundColor = i == _hoverLine ? HoverFill : Color.clear;
         }
