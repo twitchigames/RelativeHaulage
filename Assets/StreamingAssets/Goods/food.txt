@@ -17,5 +17,5 @@ spoils-in-days: 600
 legal: legal
 affinity: trade 1.0
 affinity: farm 0.4
-affinity: mining 1.6
+affinity: mining sells 0 buys 1.6
 affinity: industrial 1.4

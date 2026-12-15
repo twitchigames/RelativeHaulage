@@ -4,7 +4,7 @@ namespace RelativisticTrader.Core.Tests
 {
     public class StationInventoryTests
     {
-        private const int Station = 5;
+        private const int Station = 4;   // a trade post, which buys and sells every base good
 
         [Test]
         public void Stock_StartsAtTheNormalLevelAndIsInThousands()
