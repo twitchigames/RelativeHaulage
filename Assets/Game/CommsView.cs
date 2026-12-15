@@ -172,6 +172,13 @@ public class CommsView : MonoBehaviour
         }
     }
 
+    private double TradeRangeLy { get { return _ship.tradeRangeKm * 1000.0 / Units.MetersPerLightYear; } }
+
+    private double DistanceKm(int st)
+    {
+        return (_ship.Stations.Body(st).PositionAt(_ship.Ship.Time) - _ship.Ship.Position).Length * Units.MetersPerLightYear / 1000.0;
+    }
+
     private void SendOrder(int st)
     {
         int quantity;
@@ -183,7 +190,7 @@ public class CommsView : MonoBehaviour
         }
         CommsRequest r;
         string why;
-        if (Link.TrySendTrade(st, _ship.Stations.Body(st), _ship.Ship, _ship.Hold, Menu.Picked, quantity, Menu.Buying, limit, out r, out why))
+        if (Link.TrySendTrade(st, _ship.Stations.Body(st), _ship.Ship, _ship.Hold, Menu.Picked, quantity, Menu.Buying, limit, TradeRangeLy, out r, out why))
         {
             Note("ORDER SENT");
             Menu.CompleteOrder();
@@ -323,6 +330,9 @@ public class CommsView : MonoBehaviour
             case MenuPage.Goods:
             {
                 o.Add(new Line("TRADE   PICK A GOOD", LineStyle.Bright));
+                if (DistanceKm(st) > _ship.tradeRangeKm)
+                    o.Add(new Line("TOO FAR TO TRADE   " + DistanceKm(st).ToString("N0") + " KM, WITHIN " + _ship.tradeRangeKm.ToString("N0"), LineStyle.Warn));
+                else o.Add(new Line("IN TRADE RANGE", LineStyle.Dim));
                 Good[] goods = Market.TradedGoods(st);
                 MarketPing p = LatestPing(st);
                 for (int i = 0; i < goods.Length && i < 9; i++)

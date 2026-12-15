@@ -200,9 +200,26 @@ namespace RelativisticTrader.Core
         public bool TrySendTrade(int station, Star stationBody, ShipState ship, CargoHold hold, Good good, int quantity, bool buying,
                                  double limitPerUnit, out CommsRequest request, out string reason)
         {
+            return TrySendTrade(station, stationBody, ship, hold, good, quantity, buying, limitPerUnit, double.PositiveInfinity, out request, out reason);
+        }
+
+        /// <summary>
+        /// As above, but the ship must be within a range of the station to trade, in light-years. Asking for prices or information has
+        /// no range; only a trade does, because goods and credits have to change hands.
+        /// </summary>
+        public bool TrySendTrade(int station, Star stationBody, ShipState ship, CargoHold hold, Good good, int quantity, bool buying,
+                                 double limitPerUnit, double maxRangeLy, out CommsRequest request, out string reason)
+        {
             request = null;
             reason = null;
             Observe(ship);
+            double distance = (stationBody.PositionAt(ship.Time) - ship.Position).Length;
+            if (distance > maxRangeLy)
+            {
+                reason = "Too far from the station to trade. Come within " + (maxRangeLy * Units.MetersPerLightYear / 1000.0).ToString("N0")
+                         + " km; you are " + (distance * Units.MetersPerLightYear / 1000.0).ToString("N0") + " km away.";
+                return false;
+            }
             if (quantity <= 0) { reason = "Nothing to trade."; return false; }
 
             double held = 0.0;

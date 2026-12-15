@@ -150,6 +150,8 @@ public class ShipController : MonoBehaviour
     public float shipyardChance = 0.01f;
     [Tooltip("Station Standoff Km: The autopilot stops this far from a station, in kilometres.")]
     public float stationStandoffKm = 10000f;
+    [Tooltip("Trade Range Km: A trade request is refused unless the ship is within this many kilometres of the station. Keep it a little above Station Standoff Km, so a ship the autopilot has just stopped can trade.")]
+    public float tradeRangeKm = 11000f;
     [Tooltip("Contact Range Au: A station is in contact when the ship is within this many AU of it...")]
     public float contactRangeAu = 0.05f;
     [Tooltip("Contact Speed Meters Per Second: ...and moving slower than this relative to it, in metres per second.")]
