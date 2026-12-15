@@ -142,9 +142,10 @@ public class SpectrumFilter : MonoBehaviour
 
     // ---------------- the bar ----------------
 
-    private float BarX0 { get { return (Screen.width - BarWidth) * 0.5f; } }
-    private float BarWidth { get { return Mathf.Min(900f, Screen.width - 60f); } }
-    private float BarY { get { return Screen.height - 122f; } }
+    // The bar sits inside the main-view window, centred, a fixed distance above its bottom edge.
+    private float BarX0 { get { Rect v = HudLayout.View; return v.x + (v.width - BarWidth) * 0.5f; } }
+    private float BarWidth { get { return Mathf.Min(900f, HudLayout.View.width - 60f); } }
+    private float BarY { get { return HudLayout.View.yMax - 122f; } }
     private const float BarHeight = 18f;
 
     private float XFor(double log10) { return BarX0 + (float)((log10 - BarLowLog10) / (BarHighLog10 - BarLowLog10)) * BarWidth; }

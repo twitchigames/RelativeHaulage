@@ -14,10 +14,19 @@ public class FlightHud : MonoBehaviour
     private GUIStyle _statusStyle;
     private readonly StringBuilder _sb = new StringBuilder();
 
+    [Tooltip("Show Debug Overlay: The plain text readouts (speed against Sol, gamma, rapidity, power lines, nearest star). F3 turns it on and off in play. It stays on until the cockpit panels replace it.")]
+    public bool showDebugOverlay = true;
+
     private void Start()
     {
         _ship = GetComponent<ShipController>();
         if (GetComponent<CommsPanel>() == null) gameObject.AddComponent<CommsPanel>();
+        if (GetComponent<HudLayout>() == null) gameObject.AddComponent<HudLayout>();
+    }
+
+    private void Update()
+    {
+        if (ShipInput.Pressed(Ctl.DebugOverlay)) showDebugOverlay = !showDebugOverlay;
     }
 
     private static string Bar(float level)
@@ -68,6 +77,18 @@ public class FlightHud : MonoBehaviour
             _statusStyle.normal.textColor = new Color(1f, 0.85f, 0.4f);
         }
 
+        Rect view = HudLayout.View;   // the sky window; the status line and the key hint sit inside it
+        if (showDebugOverlay) DrawDebugText(view);
+
+        if (!string.IsNullOrEmpty(_ship.StatusMessage) && Time.time < _ship.StatusUntil)
+            GUI.Label(new Rect(view.x, view.y + view.height * 0.72f, view.width, 30f), _ship.StatusMessage, _statusStyle);
+
+        GUI.Label(new Rect(view.x + 10f, view.y + 6f, view.width - 20f, 24f), "F1 help and controls   C comms   Z spectrum filter   F3 debug readouts", _helpStyle);
+    }
+
+    // The plain text readouts that were the whole HUD before the cockpit panels. Gamma and the speed against Sol are only here.
+    private void DrawDebugText(Rect view)
+    {
         ShipState s = _ship.Ship;
         string clockName;
         Star clockStar = ClockStar(s, out clockName);
@@ -121,12 +142,7 @@ public class FlightHud : MonoBehaviour
             _sb.AppendLine("ETA           " + ShipTimeText(_ship.AutopilotShipYearsLeft * 31557600.0) + " ship time.  Arrive "
                            + GameCalendar.FormatDate(GameCalendar.FromYears(_ship.AutopilotArrivalLocalYears, _ship.startYear)) + " (" + clockName + " clock)");
 
-        GUI.Label(new Rect(14f, 10f, 960f, 420f), _sb.ToString(), _style);
-
-        if (!string.IsNullOrEmpty(_ship.StatusMessage) && Time.time < _ship.StatusUntil)
-            GUI.Label(new Rect(0f, Screen.height * 0.72f, Screen.width, 30f), _ship.StatusMessage, _statusStyle);
-
-        GUI.Label(new Rect(14f, Screen.height - 30f, Screen.width - 28f, 24f), "F1 help and controls   C comms   Z spectrum filter", _helpStyle);
+        GUI.Label(new Rect(view.x + 10f, view.y + 30f, 960f, 420f), _sb.ToString(), _style);
     }
 
     private static string ShipTimeText(double seconds)

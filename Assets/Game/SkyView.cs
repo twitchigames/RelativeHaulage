@@ -243,7 +243,8 @@ public class SkyView : MonoBehaviour
         StarCatalogue cat = _ship.Stars;
         if (ship == null || cat == null) return;
 
-        float w = Screen.width, h = Screen.height;
+        Rect viewRect = HudLayout.View;   // the sky is drawn into the main-view window, in coordinates local to it
+        float w = viewRect.width, h = viewRect.height;
         float f = (h * 0.5f) / Mathf.Tan(verticalFovDegrees * 0.5f * Mathf.Deg2Rad);
 
         bool filtering = _filter != null && _filter.Active;
@@ -636,12 +637,24 @@ public class SkyView : MonoBehaviour
     private void OnGUI()
     {
         GUI.depth = 2;   // draw the sky behind the HUD and the shield flashes
+        Rect view = HudLayout.View;
+        GUI.BeginClip(view);   // inside the clip, drawing and the mouse position are local to the window, and nothing spills out of it
+        DrawInView(view);
+        GUI.EndClip();
+    }
+
+    private void DrawInView(Rect view)
+    {
         Event e = Event.current;
+        float vw = view.width, vh = view.height;
+        Vector2 mouseScreen = e.mousePosition + view.position;   // the filter bar and the comms panel work in screen coordinates
+        bool mouseInView = e.mousePosition.x >= 0f && e.mousePosition.y >= 0f && e.mousePosition.x <= vw && e.mousePosition.y <= vh;
 
         // A double click on a star makes it the target. A single click does nothing, so a stray click cannot change the target.
         if (e.type == EventType.MouseDown && e.button == 0 && e.clickCount >= 2 && _ship != null && _ship.Ship != null
-            && !(_filter != null && _filter.IsOverBar(e.mousePosition))
-            && !CommsPanel.IsOver(e.mousePosition))
+            && mouseInView
+            && !(_filter != null && _filter.IsOverBar(mouseScreen))
+            && !CommsPanel.IsOver(mouseScreen))
         {
             int hit = PickDot(e.mousePosition, pickRadiusPixels);
             if (hit >= 0) _ship.SetTarget(_dots[hit].StarIndex);
@@ -656,7 +669,7 @@ public class SkyView : MonoBehaviour
         if (_glowOn)
         {
             GUI.color = Color.white;
-            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _glowTex);
+            GUI.DrawTexture(new Rect(0f, 0f, vw, vh), _glowTex);
         }
 
         for (int k = 0; k < _ringsDrawn; k++)
@@ -678,12 +691,12 @@ public class SkyView : MonoBehaviour
         if (_insideStar)
         {
             GUI.color = _surfaceColour;
-            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), tex);
+            GUI.DrawTexture(new Rect(0f, 0f, vw, vh), tex);
         }
 
         // Centre marker: where the nose is pointing.
         GUI.color = new Color(0.8f, 0.9f, 1f, 0.9f);
-        float cx = Screen.width * 0.5f, cy = Screen.height * 0.5f;
+        float cx = vw * 0.5f, cy = vh * 0.5f;
         GUI.DrawTexture(new Rect(cx - 16f, cy - 1f, 10f, 2f), tex);
         GUI.DrawTexture(new Rect(cx + 6f, cy - 1f, 10f, 2f), tex);
         GUI.DrawTexture(new Rect(cx - 1f, cy - 16f, 2f, 10f), tex);
@@ -695,7 +708,7 @@ public class SkyView : MonoBehaviour
 
         if (_ship != null && _ship.Ship != null && _ship.Stars != null)
         {
-            DrawHover(e.mousePosition);
+            if (mouseInView) DrawHover(e.mousePosition, mouseScreen);
             DrawTarget();
         }
         GUI.color = old;
@@ -709,10 +722,10 @@ public class SkyView : MonoBehaviour
     }
 
     // A pale bracket and the name of whichever star the mouse is over.
-    private void DrawHover(Vector2 mouse)
+    private void DrawHover(Vector2 mouse, Vector2 mouseScreen)
     {
-        if (_filter != null && _filter.IsOverBar(mouse)) return;
-        if (CommsPanel.IsOver(mouse)) return;
+        if (_filter != null && _filter.IsOverBar(mouseScreen)) return;
+        if (CommsPanel.IsOver(mouseScreen)) return;
         int hit = PickDot(mouse, pickRadiusPixels);
         if (hit < 0) return;
 
@@ -773,8 +786,9 @@ public class SkyView : MonoBehaviour
     // A label centred on a point, kept on screen.
     private void DrawLabel(Vector2 centre, string text, Color colour)
     {
-        float x = Mathf.Clamp(centre.x, 190f, Mathf.Max(190f, Screen.width - 190f));
-        float y = Mathf.Clamp(centre.y, 14f, Mathf.Max(14f, Screen.height - 14f));
+        Rect view = HudLayout.View;
+        float x = Mathf.Clamp(centre.x, 190f, Mathf.Max(190f, view.width - 190f));
+        float y = Mathf.Clamp(centre.y, 14f, Mathf.Max(14f, view.height - 14f));
         DrawOutlined(new Rect(x - 190f, y - 11f, 380f, 22f), text, colour, _labelStyle);
     }
 
