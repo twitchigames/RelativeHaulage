@@ -45,6 +45,7 @@ public class FlightHud : MonoBehaviour
         return (au * 149597870.7).ToString("G4") + " km";
     }
 
+    // Debug text only. It has no place on the cockpit panels and may be removed once nothing else needs it.
     private string Pointing()
     {
         if (_ship.AutopilotOn)
