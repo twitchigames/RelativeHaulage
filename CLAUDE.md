@@ -33,6 +33,7 @@ Check the design doc before building a feature. If the code and the doc disagree
 - One purpose per branch, named by type and topic: `feature/power-system`, `fix/rel-speed-readout`, `docs/design-notes`.
 - Commit messages: short imperative summary under about 72 characters, with an optional body for the why. Add the issue number when there is one, e.g. `Fix closing speed readout (#12)`.
 - Only push when asked.
+- Delete a branch once its pull request is merged, locally and on GitHub.
 - Bugs and fixes are tracked in GitHub issues.
 - Bug handling: write the expected behaviour first, compare it with the observed behaviour, then make one change at a time.
 - Do not remove or rewrite working code that the task did not touch.

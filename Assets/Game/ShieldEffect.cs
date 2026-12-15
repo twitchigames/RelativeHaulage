@@ -118,7 +118,8 @@ public class ShieldEffect : MonoBehaviour
     {
         p = Vector2.zero;
         if (d.Z >= -1e-6) return false;   // forward is -z
-        float w = Screen.width, h = Screen.height;
+        Rect view = HudLayout.View;   // positions are local to the main-view window
+        float w = view.width, h = view.height;
         float fov = _sky != null ? _sky.verticalFovDegrees : 90f;
         float f = (h * 0.5f) / Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad);
         p = new Vector2(w * 0.5f + (float)(d.X / -d.Z) * f, h * 0.5f - (float)(d.Y / -d.Z) * f);
@@ -167,7 +168,8 @@ public class ShieldEffect : MonoBehaviour
 
     private void Spawn(Vec3 travel)
     {
-        float w = Screen.width, h = Screen.height;
+        Rect view = HudLayout.View;
+        float w = view.width, h = view.height;
 
         // An angle off the direction of travel, mostly small. Impacts further out are fainter.
         float theta = Mathf.Abs(Gaussian()) * spreadDegrees * Mathf.Deg2Rad * Mathf.Lerp(0.6f, 1.3f, _intensity);
@@ -200,6 +202,8 @@ public class ShieldEffect : MonoBehaviour
         if (Event.current.type != EventType.Repaint) return;
         if (!enableEffect || _soft == null) return;
         GUI.depth = 1;   // in front of the sky, behind the HUD
+        Rect view = HudLayout.View;
+        GUI.BeginClip(view);   // the flashes stay inside the window
         Color old = GUI.color;
 
         // The steady glow, building from about the middle of the speed range, centred on the direction of travel.
@@ -207,7 +211,7 @@ public class ShieldEffect : MonoBehaviour
         if (glow > 0.003f && _hasPrograde)
         {
             glow *= 0.88f + 0.12f * Mathf.PerlinNoise(Time.unscaledTime * 18f, 0.37f);
-            float diag = Mathf.Sqrt(Screen.width * Screen.width + Screen.height * Screen.height);
+            float diag = Mathf.Sqrt(view.width * view.width + view.height * view.height);
             Color gc = Color.Lerp(new Color(0.55f, 0.75f, 1f), Color.white, _intensity);
             gc.a = glow;
             GUI.color = gc;
@@ -239,5 +243,6 @@ public class ShieldEffect : MonoBehaviour
             GUI.DrawTexture(new Rect(_pos[k].x - rs, _pos[k].y - rs, rs * 2f, rs * 2f), _ring);
         }
         GUI.color = old;
+        GUI.EndClip();
     }
 }

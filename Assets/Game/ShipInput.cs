@@ -12,7 +12,7 @@ public enum Ctl
     TimeSlower, TimeFaster,
     TargetAtNose, TargetNext, TargetPrevious, TargetClear,
     FilterToggle, FilterReset, Autopilot, BrakeToTarget, Comms,
-    RearView, Help, Mute
+    RearView, Help, Mute, DebugOverlay
 }
 
 public static class ShipInput
@@ -48,6 +48,7 @@ public static class ShipInput
             case Ctl.RearView: return Key.V;
             case Ctl.Help: return Key.F1;
             case Ctl.Mute: return Key.F2;
+            case Ctl.DebugOverlay: return Key.F3;
             default: return Key.Space;
         }
     }
@@ -87,6 +88,7 @@ public static class ShipInput
             case Ctl.RearView: return KeyCode.V;
             case Ctl.Help: return KeyCode.F1;
             case Ctl.Mute: return KeyCode.F2;
+            case Ctl.DebugOverlay: return KeyCode.F3;
             default: return KeyCode.Space;
         }
     }
@@ -96,7 +98,7 @@ public static class ShipInput
 
     // "Pressed" is worked out here, once per frame, from whether the key is held now and was not held last frame.
     // This means a single tap is always exactly one press, however many scripts ask about it in a frame.
-    private const int Count = (int)Ctl.Mute + 1;
+    private const int Count = (int)Ctl.DebugOverlay + 1;
     private static readonly bool[] _held = new bool[Count];
     private static readonly bool[] _pressed = new bool[Count];
     private static int _frame = -1;
