@@ -51,6 +51,10 @@ public class HudPanels : MonoBehaviour
 
     private struct CargoRow { public Label Name; public GaugeBar Bar; public Label Count; }
 
+    // Target panel.
+    private TargetIcon _icon;
+    private Label _tgtName, _tgtSub, _tgtInfo1, _tgtInfo2;
+
     // Relative speed panel.
     private Label _relBig, _relC, _relClosing, _relSideways, _distance, _autopilot;
     private bool _relBigSmall;
@@ -171,6 +175,7 @@ public class HudPanels : MonoBehaviour
         main.HoleInScreen = true;
 
         BuildTime(Frame(root, HudPanel.Time));
+        BuildTarget(Frame(root, HudPanel.Target));
         BuildBattery(Frame(root, HudPanel.Battery));
         BuildShield(Frame(root, HudPanel.Shield));
         BuildThrottle(Frame(root, HudPanel.Throttle));
@@ -237,6 +242,28 @@ public class HudPanels : MonoBehaviour
         values.Add(line2);
         c.Add(values);
         return c;
+    }
+
+    private void BuildTarget(CasedPanel f)
+    {
+        VisualElement c = f.Content;
+        Pad(c, 12f, 16f, 12f, 16f);
+        c.Add(HudStyle.TitleLabel("TARGET"));
+
+        _icon = new TargetIcon();
+        _icon.style.flexGrow = 1f;
+        c.Add(_icon);
+
+        _tgtName = HudStyle.Text("", 19f, HudStyle.Bright, HudStyle.Mono, TextAnchor.MiddleCenter, 1.5f);
+        _tgtSub = HudStyle.Text("", 12f, HudStyle.Dim, HudStyle.Mono, TextAnchor.MiddleCenter, 1.5f);
+        _tgtSub.style.marginTop = 3f;
+        _tgtInfo1 = HudStyle.Text("", 12f, HudStyle.Mid, HudStyle.Mono, TextAnchor.MiddleCenter, 1f);
+        _tgtInfo1.style.marginTop = 8f;
+        _tgtInfo2 = HudStyle.Text("", 12f, HudStyle.Mid, HudStyle.Mono, TextAnchor.MiddleCenter, 1f);
+        c.Add(_tgtName);
+        c.Add(_tgtSub);
+        c.Add(_tgtInfo1);
+        c.Add(_tgtInfo2);
     }
 
     private void BuildBattery(CasedPanel f)
@@ -451,6 +478,53 @@ public class HudPanels : MonoBehaviour
 
         RefreshShip(shipYears);
         RefreshRelSpeed(s);
+        RefreshTarget(s);
+    }
+
+    private void RefreshTarget(ShipState s)
+    {
+        _icon.Tick();
+        if (!_ship.HasTarget)
+        {
+            _icon.ShowNone();
+            HudStyle.SetText(_tgtName, "NO TARGET");
+            _tgtName.style.color = HudStyle.Dim;
+            HudStyle.SetText(_tgtSub, "");
+            HudStyle.SetText(_tgtInfo1, "");
+            HudStyle.SetText(_tgtInfo2, "");
+            return;
+        }
+        _tgtName.style.color = HudStyle.Bright;
+
+        if (_ship.TargetIsStation)
+        {
+            int i = _ship.TargetStationIndex;
+            Station st = _ship.Stations[i];
+
+            // The colour is the owner as of the last signal from the station, the same as its icon in the sky.
+            double dist = Targeting.Distance(s, _ship.Target);
+            int owner = _ship.Ownership != null ? _ship.Ownership.OwnerOf(i, System.Math.Max(s.Time - dist, st.FoundedYears)) : -1;
+            _icon.ShowStation(PlatonicSolid.ForStation(Market.EconomyOf(i), st.Shipyard), StationIcons.ColourFor(owner), i);
+
+            HudStyle.SetText(_tgtName, st.Name.ToUpperInvariant());
+            HudStyle.SetText(_tgtSub, _ship.StarName(st.HostIndex).ToUpperInvariant());
+            HudStyle.SetText(_tgtInfo1, Market.EconomyDefOf(i).Name.ToUpperInvariant() + (st.Shipyard ? "  SHIPYARD" : ""));
+            HudStyle.SetText(_tgtInfo2, "");
+        }
+        else
+        {
+            // A star, in its own colour. The numbers are rough estimates from its brightness and colour.
+            Star star = _ship.Target;
+            double temperature = Optics.EffectiveTemperature(star.ColourIndex);
+            double radiusSolar = Optics.StellarRadius(star.AbsoluteMagnitude, star.ColourIndex) / Optics.SolarRadiusLy;
+            double luminositySolar = System.Math.Pow(10.0, -0.4 * (star.AbsoluteMagnitude - 4.83));
+            _icon.ShowStar(SkyView.BlackbodyColour(temperature));
+
+            HudStyle.SetText(_tgtName, _ship.TargetName.ToUpperInvariant());
+            HudStyle.SetText(_tgtSub, "STAR");
+            HudStyle.SetText(_tgtInfo1, "SURFACE " + temperature.ToString("N0") + " K");
+            HudStyle.SetText(_tgtInfo2, "RADIUS ~" + radiusSolar.ToString("G3") + " SUN   LUMINOSITY ~" + luminositySolar.ToString("G3") + " SUN");
+        }
     }
 
     private void RefreshShip(double shipYears)

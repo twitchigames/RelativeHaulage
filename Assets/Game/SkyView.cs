@@ -596,7 +596,7 @@ public class SkyView : MonoBehaviour
     // A standard curve fit, good from about 1000 K to 40000 K. Outside that range the colour is held at the end value,
     // so a star shifted far into the infrared looks deep red (and is also faint), and one shifted far into the
     // ultraviolet looks blue-white.
-    private static Color BlackbodyColour(double kelvin)
+    public static Color BlackbodyColour(double kelvin)
     {
         double t = Math.Max(1000.0, Math.Min(40000.0, kelvin)) / 100.0;
         double r, g, b;

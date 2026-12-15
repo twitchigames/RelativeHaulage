@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.UIElements;
+using RelativisticTrader.Core;
 
 /// <summary>Colours and text helpers shared by the cockpit panels.</summary>
 public static class HudStyle
@@ -274,5 +275,158 @@ public class GaugeBar : VisualElement
         p.lineWidth = 1f;
         Box(p, 0.5f, 0.5f, w - 1f, h - 1f);
         p.Stroke();
+    }
+}
+
+/// <summary>
+/// The big picture in the target panel: a slowly turning wireframe solid in the owner's colour for a station, or a lit
+/// disc in the star's own colour for a star. Draws nothing when there is no target.
+/// </summary>
+public class TargetIcon : VisualElement
+{
+    private enum Mode { None, Station, Star }
+
+    private Mode _mode = Mode.None;
+    private PlatonicSolid _solid;
+    private Color _colour = Color.white;
+    private float _phase;
+    private int _stationIndex = -1;
+
+    public TargetIcon()
+    {
+        pickingMode = PickingMode.Ignore;
+        generateVisualContent += Draw;
+    }
+
+    public void ShowNone()
+    {
+        if (_mode == Mode.None) return;
+        _mode = Mode.None;
+        MarkDirtyRepaint();
+    }
+
+    public void ShowStation(SolidKind kind, Color colour, int stationIndex)
+    {
+        _mode = Mode.Station;
+        _solid = PlatonicSolid.Of(kind);
+        _colour = colour;
+        _stationIndex = stationIndex;
+        _phase = (stationIndex * 137.5f) % 360f;
+        MarkDirtyRepaint();   // it turns, so it is redrawn every frame
+    }
+
+    public void ShowStar(Color colour)
+    {
+        if (_mode == Mode.Star && _colour == colour) return;
+        _mode = Mode.Star;
+        _colour = colour;
+        MarkDirtyRepaint();
+    }
+
+    private static void Disc(Painter2D p, Vector2 centre, float radius, Color colour)
+    {
+        const int sides = 56;
+        p.fillColor = colour;
+        p.BeginPath();
+        for (int i = 0; i < sides; i++)
+        {
+            float a = i * Mathf.PI * 2f / sides;
+            Vector2 pt = centre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radius;
+            if (i == 0) p.MoveTo(pt); else p.LineTo(pt);
+        }
+        p.ClosePath();
+        p.Fill();
+    }
+
+    private void Draw(MeshGenerationContext mgc)
+    {
+        if (_mode == Mode.None) return;
+        Painter2D p = mgc.painter2D;
+        float w = contentRect.width, h = contentRect.height;
+        if (w < 8f || h < 8f) return;
+        Vector2 centre = new Vector2(w * 0.5f, h * 0.5f);
+        float size = Mathf.Min(w, h);
+
+        if (_mode == Mode.Star) DrawStar(p, centre, size * 0.30f);
+        else DrawStation(p, centre, size * 0.40f);
+    }
+
+    // A disc that is darker at the edge and brighter in the middle, with a faint glow round it.
+    private void DrawStar(Painter2D p, Vector2 centre, float radius)
+    {
+        const int glowSteps = 8;
+        for (int i = 0; i < glowSteps; i++)
+        {
+            float k = i / (float)(glowSteps - 1);                  // 0 outermost, 1 innermost
+            Color c = _colour;
+            c.a = Mathf.Lerp(0.02f, 0.10f, k);
+            Disc(p, centre, radius * Mathf.Lerp(1.9f, 1.08f, k), c);
+        }
+
+        const int bodySteps = 14;
+        Color limb = Color.Lerp(Color.black, _colour, 0.55f);
+        Color core = Color.Lerp(_colour, Color.white, 0.35f);
+        for (int i = 0; i < bodySteps; i++)
+        {
+            float k = i / (float)(bodySteps - 1);                  // 0 at the edge, 1 in the middle
+            Color c = Color.Lerp(limb, core, Mathf.Sqrt(k));
+            c.a = 1f;
+            Disc(p, centre, radius * (1f - k * 0.93f), c);
+        }
+    }
+
+    // The same turning wireframe as the station icons in the sky, drawn big.
+    private void DrawStation(Painter2D p, Vector2 centre, float radius)
+    {
+        const int glowSteps = 6;
+        for (int i = 0; i < glowSteps; i++)
+        {
+            float k = i / (float)(glowSteps - 1);
+            Color c = _colour;
+            c.a = Mathf.Lerp(0.015f, 0.07f, k);
+            Disc(p, centre, radius * Mathf.Lerp(1.5f, 0.9f, k), c);
+        }
+
+        float spin = Time.unscaledTime * 25f;
+        Quaternion q = Quaternion.AngleAxis(spin + _phase, new Vector3(0.3f, 1f, 0.2f).normalized) * Quaternion.Euler(20f, 0f, 0f);
+        PlatonicSolid s = _solid;
+
+        Vector2[] pts = new Vector2[s.Vertices.Length];
+        for (int i = 0; i < pts.Length; i++)
+        {
+            Vector3 v = q * new Vector3((float)s.Vertices[i].X, (float)s.Vertices[i].Y, (float)s.Vertices[i].Z);
+            pts[i] = centre + new Vector2(v.x, -v.y) * radius;
+        }
+
+        bool[] facing = new bool[s.FaceNormals.Length];
+        for (int f = 0; f < facing.Length; f++)
+        {
+            Vector3 fn = q * new Vector3((float)s.FaceNormals[f].X, (float)s.FaceNormals[f].Y, (float)s.FaceNormals[f].Z);
+            facing[f] = fn.z > 0f;   // the viewer is on the +z side
+        }
+
+        p.lineWidth = 2.8f;
+        for (int pass = 0; pass < 2; pass++)   // the far edges first and dim, then the near edges on top
+        {
+            for (int e = 0; e < s.EdgeCount; e++)
+            {
+                bool near = false;
+                foreach (int f in s.EdgeFaces[e]) if (facing[f]) { near = true; break; }
+                if (near != (pass == 1)) continue;
+                Color c = _colour;
+                c.a = near ? 1f : 0.3f;
+                p.strokeColor = c;
+                p.BeginPath();
+                p.MoveTo(pts[s.Edges[e, 0]]);
+                p.LineTo(pts[s.Edges[e, 1]]);
+                p.Stroke();
+            }
+        }
+    }
+
+    /// <summary>Called every frame: a station icon turns, so it needs redrawing.</summary>
+    public void Tick()
+    {
+        if (_mode == Mode.Station) MarkDirtyRepaint();
     }
 }
