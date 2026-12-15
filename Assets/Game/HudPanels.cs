@@ -321,7 +321,10 @@ public class HudPanels : MonoBehaviour
         VisualElement big = Row();
         big.style.justifyContent = Justify.SpaceBetween;
         _relBig = HudStyle.MonoLabel("", 30f, HudStyle.Bright, TextAnchor.MiddleLeft);
+        _relBig.style.flexShrink = 1f;   // give way to the c figure rather than run over it
         _relC = HudStyle.MonoLabel("", 12f, HudStyle.Dim, TextAnchor.MiddleRight);
+        _relC.style.flexShrink = 0f;
+        _relC.style.marginLeft = 8f;
         big.Add(_relBig);
         big.Add(_relC);
         c.Add(big);
@@ -394,7 +397,13 @@ public class HudPanels : MonoBehaviour
 
     // ---------------- readouts ----------------
 
-    private static string Kms(double c) { return (c * 299792.458).ToString("G5") + " km/s"; }
+    // Speed in km/s without an exponent, which would not fit in the panel: more decimals when it is slow, thousands separators when it is fast.
+    private static string Kms(double c)
+    {
+        double v = c * 299792.458;
+        string text = v < 1.0 ? v.ToString("F3") : v < 100.0 ? v.ToString("F2") : v < 10000.0 ? v.ToString("F1") : v.ToString("N0");
+        return text + " km/s";
+    }
 
     private void Refresh()
     {
