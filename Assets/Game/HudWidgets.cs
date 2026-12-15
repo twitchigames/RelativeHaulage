@@ -378,15 +378,6 @@ public class TargetIcon : VisualElement
     // The same turning wireframe as the station icons in the sky, drawn big.
     private void DrawStation(Painter2D p, Vector2 centre, float radius)
     {
-        const int glowSteps = 6;
-        for (int i = 0; i < glowSteps; i++)
-        {
-            float k = i / (float)(glowSteps - 1);
-            Color c = _colour;
-            c.a = Mathf.Lerp(0.015f, 0.07f, k);
-            Disc(p, centre, radius * Mathf.Lerp(1.5f, 0.9f, k), c);
-        }
-
         float spin = Time.unscaledTime * 25f;
         Quaternion q = Quaternion.AngleAxis(spin + _phase, new Vector3(0.3f, 1f, 0.2f).normalized) * Quaternion.Euler(20f, 0f, 0f);
         PlatonicSolid s = _solid;
