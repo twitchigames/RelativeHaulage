@@ -445,6 +445,12 @@ public class HudPanels : MonoBehaviour
 
         // Time: the ship clock, and the clock of the target (or of the nearest star when there is no target).
         HudStyle.SetText(_timeNote, _ship.TimeRateLabel);
+
+        // The time rate tints the casings and its own note.
+        Color rate = HudStyle.TimeRateColours[Mathf.Clamp(_ship.timeRateIndex, 0, HudStyle.TimeRateColours.Length - 1)];
+        Color bracket = Color.Lerp(rate, Color.white, 0.35f);
+        for (int i = 0; i < _frames.Length; i++) if (_frames[i] != null) _frames[i].SetTint(rate, bracket);
+        _timeNote.style.color = bracket;
         HudStyle.SetText(_shipClock, GameCalendar.FormatDate(GameCalendar.FromYears(shipYears, _ship.startYear)));
         if (_hud != null && (_ship.HasTarget || !_hasClockStar || Time.unscaledTime >= _nextClockStar))
         {
