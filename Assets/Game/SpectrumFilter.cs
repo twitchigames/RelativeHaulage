@@ -166,8 +166,9 @@ public class SpectrumFilter : MonoBehaviour
         _style.alignment = TextAnchor.MiddleCenter;
         _style.normal.textColor = new Color(0.85f, 0.95f, 1f);
         _bandStyle = new GUIStyle(_style);
-        _bandStyle.fontSize = 10;
-        _bandStyle.normal.textColor = new Color(0f, 0f, 0f, 0.8f);
+        _bandStyle.fontSize = 11;
+        if (HudStyle.Mono != null) _bandStyle.font = HudStyle.Mono;
+        _bandStyle.normal.textColor = HudStyle.Bright;
     }
 
     private void OnGUI()
@@ -184,17 +185,40 @@ public class SpectrumFilter : MonoBehaviour
         Texture2D tex = Texture2D.whiteTexture;
         float x0 = BarX0, y = BarY;
 
-        // Band strips, dim.
+        // A dark screen behind the bar with a thin rim and bright corner brackets, like the cockpit panels.
+        Rect frame = new Rect(x0 - 12f, y - 12f, BarWidth + 24f, BarHeight + 24f);
+        GUI.color = new Color(HudStyle.ScreenFill.r, HudStyle.ScreenFill.g, HudStyle.ScreenFill.b, 0.6f);
+        GUI.DrawTexture(frame, tex);
+        GUI.color = HudStyle.Rim;
+        Outline(frame, 1f, tex);
+        GUI.color = HudStyle.Bright;
+        float len = 10f;
+        Corner(frame.xMin, frame.yMin, 1f, 1f, len, tex);
+        Corner(frame.xMax, frame.yMin, -1f, 1f, len, tex);
+        Corner(frame.xMin, frame.yMax, 1f, -1f, len, tex);
+        Corner(frame.xMax, frame.yMax, -1f, -1f, len, tex);
+
+        // The bands, each a dim segment with a bright line along its top and a gap between neighbours.
         foreach (Band b in Bands)
         {
             float xa = XFor(b.Low), xb = XFor(b.High);
-            GUI.color = new Color(b.Colour.r, b.Colour.g, b.Colour.b, 0.5f);
-            GUI.DrawTexture(new Rect(xa, y, xb - xa, BarHeight), tex);
+            GUI.color = new Color(b.Colour.r, b.Colour.g, b.Colour.b, 0.45f);
+            GUI.DrawTexture(new Rect(xa + 1f, y, xb - xa - 2f, BarHeight), tex);
+            GUI.color = new Color(b.Colour.r * 0.6f + 0.4f, b.Colour.g * 0.6f + 0.4f, b.Colour.b * 0.6f + 0.4f, 0.9f);
+            GUI.DrawTexture(new Rect(xa + 1f, y, xb - xa - 2f, 1.5f), tex);
             GUI.color = Color.white;
-            if (xb - xa > 46f) GUI.Label(new Rect(xa, y, xb - xa, BarHeight), b.Name, _bandStyle);
+            if (xb - xa > 34f) GUI.Label(new Rect(xa, y, xb - xa, BarHeight), b.Name, _bandStyle);
         }
 
-        // The window, drawn as the rainbow it is mapped to.
+        // A tick at every decade of frequency, longer at every third (kHz, MHz, GHz and so on).
+        GUI.color = new Color(HudStyle.Dim.r, HudStyle.Dim.g, HudStyle.Dim.b, 0.8f);
+        for (int d = (int)BarLowLog10; d <= (int)BarHighLog10; d++)
+        {
+            float tx = XFor(d);
+            GUI.DrawTexture(new Rect(tx - 0.5f, y + BarHeight + 1f, 1f, d % 3 == 0 ? 6f : 3f), tex);
+        }
+
+        // The window, drawn as the rainbow it is mapped to, in a thin strip through the middle of the bar.
         float wl = XFor(LowLog10), wr = XFor(HighLog10);
         int slices = Mathf.Max(8, Mathf.Min(64, Mathf.RoundToInt(wr - wl)));
         for (int i = 0; i < slices; i++)
@@ -203,12 +227,30 @@ public class SpectrumFilter : MonoBehaviour
             GUI.DrawTexture(new Rect(wl + (wr - wl) * i / slices, y + 4f, (wr - wl) / slices + 0.5f, BarHeight - 8f), tex);
         }
 
-        // End stops.
-        GUI.color = Color.white;
-        GUI.DrawTexture(new Rect(wl - 2f, y - 8f, 4f, BarHeight + 16f), tex);
-        GUI.DrawTexture(new Rect(wr - 2f, y - 8f, 4f, BarHeight + 16f), tex);
-
+        // End stops, shaped like brackets that face in towards the window.
+        GUI.color = HudStyle.Bright;
+        GUI.DrawTexture(new Rect(wl - 1.5f, y - 7f, 3f, BarHeight + 14f), tex);
+        GUI.DrawTexture(new Rect(wl, y - 7f, 7f, 2f), tex);
+        GUI.DrawTexture(new Rect(wl, y + BarHeight + 5f, 7f, 2f), tex);
+        GUI.DrawTexture(new Rect(wr - 1.5f, y - 7f, 3f, BarHeight + 14f), tex);
+        GUI.DrawTexture(new Rect(wr - 7f, y - 7f, 7f, 2f), tex);
+        GUI.DrawTexture(new Rect(wr - 7f, y + BarHeight + 5f, 7f, 2f), tex);
         GUI.color = old;
+    }
+
+    private static void Outline(Rect r, float t, Texture2D tex)
+    {
+        GUI.DrawTexture(new Rect(r.xMin, r.yMin, r.width, t), tex);
+        GUI.DrawTexture(new Rect(r.xMin, r.yMax - t, r.width, t), tex);
+        GUI.DrawTexture(new Rect(r.xMin, r.yMin, t, r.height), tex);
+        GUI.DrawTexture(new Rect(r.xMax - t, r.yMin, t, r.height), tex);
+    }
+
+    // An L-shaped corner bracket whose corner is at (x, y) and whose arms run in the directions dx and dy.
+    private static void Corner(float x, float y, float dx, float dy, float len, Texture2D tex)
+    {
+        GUI.DrawTexture(new Rect(dx > 0f ? x : x - len, dy > 0f ? y : y - 2f, len, 2f), tex);
+        GUI.DrawTexture(new Rect(dx > 0f ? x : x - 2f, dy > 0f ? y : y - len, 2f, len), tex);
     }
 
     // How much the auto-exposure is boosting or dimming the view, as a brightness factor and in magnitudes.
