@@ -287,6 +287,7 @@ public class TargetIcon : VisualElement
     private enum Mode { None, Station, Star }
 
     private Mode _mode = Mode.None;
+    private float _starFraction = 0.2f;
     private PlatonicSolid _solid;
     private Color _colour = Color.white;
     private float _phase;
@@ -315,11 +316,15 @@ public class TargetIcon : VisualElement
         MarkDirtyRepaint();   // it turns, so it is redrawn every frame
     }
 
-    public void ShowStar(Color colour)
+    /// <summary>A star disc whose size follows the star's radius in solar radii, on a log scale.</summary>
+    public void ShowStar(Color colour, double radiusSolar)
     {
-        if (_mode == Mode.Star && _colour == colour) return;
+        float t = Mathf.Clamp01((float)((System.Math.Log10(System.Math.Max(radiusSolar, 1e-3)) + 1.0) / 4.0));   // 0.1 to 1000 solar radii
+        float fraction = 0.08f + 0.18f * t;
+        if (_mode == Mode.Star && _colour == colour && Mathf.Approximately(_starFraction, fraction)) return;
         _mode = Mode.Star;
         _colour = colour;
+        _starFraction = fraction;
         MarkDirtyRepaint();
     }
 
@@ -347,7 +352,7 @@ public class TargetIcon : VisualElement
         Vector2 centre = new Vector2(w * 0.5f, h * 0.5f);
         float size = Mathf.Min(w, h);
 
-        if (_mode == Mode.Star) DrawStar(p, centre, size * 0.30f);
+        if (_mode == Mode.Star) DrawStar(p, centre, size * _starFraction);
         else DrawStation(p, centre, size * 0.40f);
     }
 

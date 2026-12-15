@@ -518,7 +518,7 @@ public class HudPanels : MonoBehaviour
             double temperature = Optics.EffectiveTemperature(star.ColourIndex);
             double radiusSolar = Optics.StellarRadius(star.AbsoluteMagnitude, star.ColourIndex) / Optics.SolarRadiusLy;
             double luminositySolar = System.Math.Pow(10.0, -0.4 * (star.AbsoluteMagnitude - 4.83));
-            _icon.ShowStar(SkyView.BlackbodyColour(temperature));
+            _icon.ShowStar(SkyView.BlackbodyColour(temperature), radiusSolar);
 
             HudStyle.SetText(_tgtName, _ship.TargetName.ToUpperInvariant());
             HudStyle.SetText(_tgtSub, "STAR");
