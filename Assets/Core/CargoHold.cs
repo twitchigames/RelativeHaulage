@@ -183,6 +183,16 @@ namespace RelativisticTrader.Core
             return true;
         }
 
+        /// <summary>Pay a charge, such as a service fee. Refused, with nothing taken, if there are not enough credits.</summary>
+        public bool TryCharge(double credits, out string reason)
+        {
+            reason = null;
+            if (credits < 0.0) { reason = "A charge cannot be negative."; return false; }
+            if (credits > Credits) { reason = "Not enough credits."; return false; }
+            Credits -= credits;
+            return true;
+        }
+
         /// <summary>Throw out every spoiled unit to make room. Returns how many units went.</summary>
         public int DumpSpoiled(double shipYears)
         {
