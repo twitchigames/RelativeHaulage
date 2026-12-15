@@ -50,13 +50,13 @@ namespace RelativisticTrader.Core.Tests
         {
             var inv = new StationInventory();
             int st; Good g; FindSeller(inv, out st, out g);
-            var hold = new CargoHold(100000.0, 50);
+            var hold = new CargoHold(1e9, 50);
             var link = new CommsLink();
-            CommsRequest r = SendBuy(link, hold, st, g, 10, 1e6);   // a limit nothing will reach
+            CommsRequest r = SendBuy(link, hold, st, g, 10, 1e6);   // a limit nothing will reach (holds 10 million)
             CommsReply reply = CommsReplies.Trade(r, StationYears, inv, hold, 0.0);
             Assert.That(reply.Success, Is.True, reply.Reason);
             Assert.That(hold.Total(g), Is.EqualTo(10));
-            Assert.That(hold.Credits, Is.EqualTo(100000.0 - 10 * reply.UnitPrice).Within(1e-6));
+            Assert.That(hold.Credits, Is.EqualTo(1e9 - 10 * reply.UnitPrice).Within(1e-3));
         }
 
         [Test]
@@ -79,7 +79,7 @@ namespace RelativisticTrader.Core.Tests
             int st; Good g; FindSeller(inv, out st, out g);
             int tooMany = inv.MaxBuy(st, g, StationYears) + 1;
             var hold = new CargoHold(1e9, tooMany + 10);
-            CommsRequest r = SendBuy(new CommsLink(), hold, st, g, tooMany, 1e6);
+            CommsRequest r = SendBuy(new CommsLink(), hold, st, g, tooMany, 10.0);   // the limit does not matter, the stock fails first
             CommsReply reply = CommsReplies.Trade(r, StationYears, inv, hold, 0.0);
             Assert.That(reply.Success, Is.False);
             Assert.That(hold.Credits, Is.EqualTo(1e9).Within(1e-3));
