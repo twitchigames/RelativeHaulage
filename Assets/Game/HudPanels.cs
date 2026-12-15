@@ -672,7 +672,7 @@ public class HudPanels : MonoBehaviour
             HudStyle.SetText(_tgtName, _ship.TargetName.ToUpperInvariant());
             HudStyle.SetText(_tgtSub, "STAR");
             HudStyle.SetText(_tgtInfo1, "SURFACE " + temperature.ToString("N0") + " K");
-            HudStyle.SetText(_tgtInfo2, "RADIUS ~" + radiusSolar.ToString("G3") + " SUN   LUMINOSITY ~" + luminositySolar.ToString("G3") + " SUN");
+            HudStyle.SetText(_tgtInfo2, "R\u2609: " + radiusSolar.ToString("G3") + "   L\u2609: " + luminositySolar.ToString("G3"));
         }
     }
 
