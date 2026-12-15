@@ -42,6 +42,9 @@ namespace RelativisticTrader.Core
     ///   7. Trim: if the ship is not at rest at the mark, go round again. The error shrinks a lot each time.
     ///   8. Face: once the ship is at rest, turn to look at the target. That is the last thing the autopilot does.
     ///
+    /// Begun with stopOnly, it does just step 1 (and the trim legs if some speed is left) and finishes where it stands: it is
+    /// what the brake-to-target key uses.
+    ///
     /// Turns need the player's eye, so the game plays them in real time. Burns and cruises are locked in and can be
     /// played at any time rate. The director only says which kind each phase is, and steps the ship as it is told.
     /// </summary>
@@ -52,6 +55,7 @@ namespace RelativisticTrader.Core
         private readonly DirectorSettings _s;
         private int _evaluations;
         private bool _opened;   // the main leg has started, so the strict stop speed applies from here on
+        private bool _stopOnly; // only cancel the motion relative to the target: no trip, no turn to face it afterwards
 
         public DirectorPhase Phase { get; private set; }
         /// <summary>Throttle in use right now, 0 to 1 of full.</summary>
@@ -80,10 +84,15 @@ namespace RelativisticTrader.Core
 
         public FlightDirector(DirectorSettings settings) { _s = settings; }
 
-        public void Begin(ShipState ship, Star target)
+        /// <summary>
+        /// Start a flight. With stopOnly the director only stops the ship relative to the target (turn, burn, and trim legs
+        /// if some speed is left) and finishes there, wherever the ship is. It does not fly to the target or turn to face it.
+        /// </summary>
+        public void Begin(ShipState ship, Star target, bool stopOnly = false)
         {
             _evaluations = 0;
             _opened = false;
+            _stopOnly = stopOnly;
             Announcement = null;
             FailureReason = null;
             Evaluate(ship, target);
@@ -121,6 +130,19 @@ namespace RelativisticTrader.Core
             double dist = Targeting.Distance(ship, target);
             double rel = Targeting.RelativeSpeed(ship, Targeting.FourVelocity(target.Velocity));
 
+            if (_stopOnly)
+            {
+                if (rel < _s.StopSpeed) { Phase = DirectorPhase.Done; return; }
+                if (++_evaluations > MaxEvaluations)
+                {
+                    Phase = DirectorPhase.Failed;
+                    FailureReason = "Not quite at rest after several trims.";
+                    return;
+                }
+                Phase = DirectorPhase.StopTurn;
+                return;
+            }
+
             if (dist <= 1.5 * _s.StandoffLy && rel < _s.StopSpeed)
             {
                 // At rest at the mark. The last thing to do is turn and look at the target, if the nose is not already on it.
@@ -146,7 +168,7 @@ namespace RelativisticTrader.Core
         // A rough look at the whole trip, so the player sees an arrival time before the flight is locked in.
         private void Preview(ShipState ship, Star target)
         {
-            if (Finished) { EtaGalaxyTime = ship.Time; EtaProperTime = ship.ProperTime; return; }
+            if (Finished || _stopOnly) { EtaGalaxyTime = ship.Time; EtaProperTime = ship.ProperTime; return; }
             double d = Math.Max(Targeting.Distance(ship, target) - _s.StandoffLy, 0.0);
             double a = _s.Throttle * _s.FullAcceleration;
             Transfer.Leg leg = Transfer.Plan(d, a, FlipYears(), _s.MaxGamma);

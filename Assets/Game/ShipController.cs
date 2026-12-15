@@ -61,11 +61,7 @@ public class ShipController : MonoBehaviour
     [Header("Assists")]
     [Tooltip("Assist Gain: How hard the pointing assist turns the ship. Higher is snappier.")]
     public float assistGain = 3f;
-    [Tooltip("Auto Brake Max Throttle: Auto-brake is deliberately cautious: it never uses more than this fraction of full throttle.")]
-    [Range(0.1f, 1f)] public float autoBrakeMaxThrottle = 0.6f;
-    [Tooltip("Auto Brake Align Degrees: Auto-brake only burns once the nose is within this many degrees of retrograde.")]
-    public float autoBrakeAlignDegrees = 5f;
-    [Tooltip("Auto Stop Speed Meters Per Second: Auto-brake counts the ship as stopped once its speed falls below this, in metres per second.")]
+    [Tooltip("Auto Stop Speed Meters Per Second: The autopilot and the brake to target count the ship as stopped once its speed relative to the target falls below this, in metres per second.")]
     public float autoStopSpeedMetersPerSecond = 1f;
 
     [Tooltip("Max Gamma: A numeric ceiling on the Lorentz factor gamma, only there to keep the numbers sane. The real limit on speed is power: the shield's draw (see the Power section).")]
@@ -165,9 +161,6 @@ public class ShipController : MonoBehaviour
     public float Throttle { get; private set; }
     public double AccelerationG { get; private set; }
     public PointAssist Assist { get; private set; }
-    public bool AutoBrake { get; private set; }
-    /// <summary>True when auto-brake is bringing the ship to rest relative to the target, not relative to the galaxy.</summary>
-    public bool AutoBrakeToTarget { get; private set; }
     /// <summary>Angle between the nose and the assist target in degrees, or -1 when no assist is active.</summary>
     public double AssistAngleDegrees { get; private set; }
 
@@ -183,6 +176,8 @@ public class ShipController : MonoBehaviour
 
     /// <summary>True while the go-to autopilot is flying the ship.</summary>
     public bool AutopilotOn { get; private set; }
+    /// <summary>True when the director is only braking to rest relative to the target (H), not flying a trip to it (N).</summary>
+    public bool AutopilotStopOnly { get; private set; }
     /// <summary>What the autopilot is doing right now: TURNING, BURNING, BRAKING or HOLDING.</summary>
     public string AutopilotPhase { get; private set; }
     /// <summary>How many seconds of ship time pass per real second right now. Lower than the chosen time rate when the autopilot is slowing the clock.</summary>
@@ -311,12 +306,11 @@ public class ShipController : MonoBehaviour
         Throttle = 0f;
         AccelerationG = 0.0;
         Assist = PointAssist.Off;
-        AutoBrake = false;
-        AutoBrakeToTarget = false;
         AssistAngleDegrees = -1.0;
         TargetIndex = -1;
         TargetStationIndex = -1;
         AutopilotOn = false;
+        AutopilotStopOnly = false;
         AutopilotPhase = null;
         _director = null;
     }
@@ -484,7 +478,6 @@ public class ShipController : MonoBehaviour
 
     // ---------------- assists ----------------
 
-    // The reference auto-brake is stopping relative to: the target if the brake was started on it, else the galaxy.
     /// <summary>
     /// The rest frame of the cosmic microwave background, as a four-velocity in the galaxy frame. The Sun moves at about
     /// 370 km/s relative to the CMB, toward RA 11h12m, Dec -7 degrees (the dipole), so the CMB moves the other way.
@@ -505,13 +498,8 @@ public class ShipController : MonoBehaviour
     /// <summary>The name of that reference, for the HUD.</summary>
     public string MotionReferenceName { get { return HasTarget ? TargetName : "CMB"; } }
 
-    /// <summary>The name of the reference the pointing assist is using right now (auto-brake has its own).</summary>
-    public string PointingReferenceName { get { return AutoBrake ? (AutoBrakeToTarget && HasTarget ? TargetName : "Sol") : MotionReferenceName; } }
-
-    private Vec4 BrakeReference()
-    {
-        return AutoBrakeToTarget && HasTarget ? Targeting.FourVelocity(Target.Velocity) : GalaxyFrame;
-    }
+    /// <summary>The name of the reference the pointing assist is using right now.</summary>
+    public string PointingReferenceName { get { return MotionReferenceName; } }
 
     private FlightDirector _director;
     private int _autoRateCap;   // the player can hold the autopilot's time rate down with the time keys
@@ -588,8 +576,9 @@ public class ShipController : MonoBehaviour
     private void FinishAutopilot()
     {
         bool arrived = _director.Phase == DirectorPhase.Done;
+        bool stopOnly = AutopilotStopOnly;
         string name = TargetName;
-        bool contact = arrived && TargetIsStation && InContact(TargetStationIndex);
+        bool contact = arrived && !stopOnly && TargetIsStation && InContact(TargetStationIndex);
         double dist = Targeting.Distance(Ship, Target);
         double rel = Targeting.RelativeSpeed(Ship, Targeting.FourVelocity(Target.Velocity)) * Units.MetersPerSecondPerC / 1000.0;
         StopAutopilot();
@@ -598,7 +587,12 @@ public class ShipController : MonoBehaviour
         AccelerationG = 0f;
         AssistAngleDegrees = -1.0;
         if (realTimeWhenAutopilotEnds) timeRateIndex = 0;
-        if (arrived) SetStatus(contact ? "ARRIVED at " + name + ". In contact, ready to trade." : "ARRIVED: at rest near " + name + ".");
+        if (stopOnly)
+        {
+            if (arrived) SetStatus("AT REST relative to " + name + ". Ready for local flight.");
+            else SetStatus("Brake finished, not quite at rest. " + name + ": " + rel.ToString("G4") + " km/s relative.");
+        }
+        else if (arrived) SetStatus(contact ? "ARRIVED at " + name + ". In contact, ready to trade." : "ARRIVED: at rest near " + name + ".");
         else SetStatus("Autopilot finished, not quite at rest. " + name + ": " + FlightHud.Distance(dist) + " away, " + rel.ToString("G4") + " km/s relative.");
     }
 
@@ -606,6 +600,7 @@ public class ShipController : MonoBehaviour
     {
         if (AutopilotOn && realTimeWhenAutopilotEnds) timeRateIndex = 0;
         AutopilotOn = false;
+        AutopilotStopOnly = false;
         AutopilotPhase = null;
         _director = null;
         if (Assist == PointAssist.Target) Assist = PointAssist.Off;
@@ -618,18 +613,6 @@ public class ShipController : MonoBehaviour
         if (sec < 7200.0) return (sec / 60.0).ToString("G3") + " min";
         if (sec < 172800.0) return (sec / 3600.0).ToString("G3") + " hours";
         return (sec / 86400.0).ToString("G3") + " days";
-    }
-
-    private static double RapidityOf(double speed)
-    {
-        if (speed < 1e-6) return speed;
-        return 0.5 * Math.Log((1.0 + speed) / (1.0 - speed));
-    }
-
-    private void StopAutoBrake()
-    {
-        AutoBrake = false;
-        AutoBrakeToTarget = false;
     }
 
     private void Update()
@@ -670,13 +653,11 @@ public class ShipController : MonoBehaviour
         {
             StopAutopilot();
             Assist = Assist == PointAssist.Prograde ? PointAssist.Off : PointAssist.Prograde;
-            StopAutoBrake();
         }
         if (ShipInput.Pressed(Ctl.PointRetrograde))
         {
             StopAutopilot();
             Assist = Assist == PointAssist.Retrograde ? PointAssist.Off : PointAssist.Retrograde;
-            StopAutoBrake();
         }
         if (ShipInput.Pressed(Ctl.Autopilot))
         {
@@ -688,7 +669,6 @@ public class ShipController : MonoBehaviour
             else if (!HasTarget) SetStatus("No target. Click a star or press T first.");
             else
             {
-                StopAutoBrake();
                 var director = new FlightDirector(AutopilotSettings());
                 director.Begin(Ship, Target);
                 if (director.Phase == DirectorPhase.Done) SetStatus("Already at rest next to " + TargetName + ".");
@@ -704,39 +684,32 @@ public class ShipController : MonoBehaviour
                 }
             }
         }
-        if (ShipInput.Pressed(Ctl.AutoBrake))
-        {
-            StopAutopilot();
-            if (AutoBrake && !AutoBrakeToTarget)
-            {
-                StopAutoBrake(); Assist = PointAssist.Off; Throttle = 0f;
-                SetStatus("Auto-brake cancelled.");
-            }
-            else
-            {
-                AutoBrake = true; AutoBrakeToTarget = false; Assist = PointAssist.Retrograde;
-                SetStatus("AUTO-BRAKE ON: turning retrograde, then burning to rest.");
-            }
-        }
         if (ShipInput.Pressed(Ctl.BrakeToTarget))
         {
-            StopAutopilot();
-            if (AutoBrake && AutoBrakeToTarget)
+            if (AutopilotOn && AutopilotStopOnly)
             {
-                StopAutoBrake(); Assist = PointAssist.Off; Throttle = 0f;
-                SetStatus("Auto-brake cancelled.");
+                StopAutopilot(); Throttle = 0f;
+                SetStatus("Brake to target cancelled.");
             }
             else if (!HasTarget) SetStatus("No target. Click a star or press T first.");
             else
             {
-                AutoBrake = true; AutoBrakeToTarget = true; Assist = PointAssist.Retrograde;
-                SetStatus("AUTO-BRAKE ON: braking to rest relative to " + TargetName + ".");
+                StopAutopilot();
+                var director = new FlightDirector(AutopilotSettings());
+                director.Begin(Ship, Target, true);
+                if (director.Phase == DirectorPhase.Done) SetStatus("Already at rest relative to " + TargetName + ".");
+                else if (director.Phase == DirectorPhase.Failed) SetStatus(director.FailureReason ?? "The brake could not plan this stop.");
+                else
+                {
+                    _director = director;
+                    _autoRateCap = Mathf.Clamp(autopilotTopRate, 0, RateSeconds.Length - 1);
+                    AutopilotOn = true;
+                    AutopilotStopOnly = true;
+                    AutopilotPhase = PhaseText(director.Phase);
+                    Assist = PointAssist.Off;
+                    SetStatus("Braking to rest relative to " + TargetName + ".", 4f);
+                }
             }
-        }
-        if (AutoBrake && AutoBrakeToTarget && !HasTarget)
-        {
-            StopAutoBrake(); Assist = PointAssist.Off; Throttle = 0f;
-            SetStatus("Auto-brake cancelled: the target was cleared.");
         }
         if (AutopilotOn && !HasTarget)
         {
@@ -746,21 +719,16 @@ public class ShipController : MonoBehaviour
         if (manualTurn)
         {
             if (AutopilotOn) SetStatus("Autopilot cancelled: you used a turn key.");
-            else if (AutoBrake) SetStatus("Auto-brake cancelled: you used a turn key.");
             else if (Assist != PointAssist.Off) SetStatus("Pointing assist off: you used a turn key.");
             StopAutopilot();
             Assist = PointAssist.Off;
-            StopAutoBrake();
         }
-        if (manualThrottle && (AutoBrake || AutopilotOn))
+        if (manualThrottle && AutopilotOn)
         {
-            SetStatus(AutopilotOn ? "Autopilot cancelled: you used the throttle." : "Auto-brake cancelled: you used the throttle.");
+            SetStatus("Autopilot cancelled: you used the throttle.");
             StopAutopilot();
-            StopAutoBrake();
         }
         if (Assist == PointAssist.Target && !AutopilotOn) Assist = PointAssist.Off;
-
-        if (AutoBrake) Assist = PointAssist.Retrograde;
 
         ShipSecondsPerSecond = dt > 0f ? (dTau * Units.SecondsPerYear) / dt : 0.0;
         AssistAngleDegrees = -1.0;
@@ -777,42 +745,10 @@ public class ShipController : MonoBehaviour
             if (haveTarget) AssistAngleDegrees = angleDeg;
         }
 
-        // ---- auto-brake: flip, then burn at a cautious throttle until stopped ----
-        if (AutoBrake)
-        {
-            // How fast the ship is moving relative to whatever it is braking against, as seen in the ship frame.
-            double relativeSpeed = Targeting.RelativeSpeed(Ship, BrakeReference());
-
-            if (relativeSpeed * Units.MetersPerSecondPerC < autoStopSpeedMetersPerSecond)
-            {
-                bool toTarget = AutoBrakeToTarget;
-                string name = toTarget && HasTarget ? TargetName : null;
-                StopAutoBrake();
-                Assist = PointAssist.Off;
-                Throttle = 0f;
-                AssistAngleDegrees = -1.0;
-                SetStatus(name != null ? "AT REST relative to " + name + ". Ready for local flight." : "AT REST. Ready for local flight.");
-            }
-            else if (haveTarget && angleDeg < autoBrakeAlignDegrees)
-            {
-                // Rapidity adds up along a straight line, so asking for exactly the rapidity that is left
-                // finishes the stop cleanly on the last step.
-                double aFull = maxAccelerationG * Units.OneG;
-                double cmd = Math.Min(autoBrakeMaxThrottle, RapidityOf(relativeSpeed) / (aFull * dTau));
-                Throttle = (float)cmd;
-            }
-            else
-            {
-                Throttle = 0f;
-            }
-        }
-        else
-        {
-            // Throttle is a level that stays where you leave it.
-            if (ShipInput.Held(Ctl.ThrottleUp)) Throttle += throttleChangePerSecond * dt;
-            if (ShipInput.Held(Ctl.ThrottleDown)) Throttle -= throttleChangePerSecond * dt;
-            if (ShipInput.Pressed(Ctl.ThrottleZero)) Throttle = 0f;
-        }
+        // Throttle is a level that stays where you leave it.
+        if (ShipInput.Held(Ctl.ThrottleUp)) Throttle += throttleChangePerSecond * dt;
+        if (ShipInput.Held(Ctl.ThrottleDown)) Throttle -= throttleChangePerSecond * dt;
+        if (ShipInput.Pressed(Ctl.ThrottleZero)) Throttle = 0f;
         Throttle = Mathf.Clamp(Throttle, allowReverseThrust ? -1f : 0f, 1f);
 
         // ---- rotation: manual keys, or the pointing assist ----
@@ -873,7 +809,7 @@ public class ShipController : MonoBehaviour
         else
         {
             // The reference's velocity as the ship sees it points opposite to where the ship is heading relative to it.
-            Vec4 reference = AutoBrake ? BrakeReference() : MotionReference;
+            Vec4 reference = MotionReference;
             Vec3 gm = Ship.ToShipFrame(reference).Space;
             double gl = gm.Length;
             if (gl < 1e-12) return false;   // no relative motion, so no prograde or retrograde

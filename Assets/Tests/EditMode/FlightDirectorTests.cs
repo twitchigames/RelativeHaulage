@@ -23,10 +23,10 @@ namespace RelativisticTrader.Core.Tests
         }
 
         // Plays the director the way the game does: turns in real time (a sixtieth of a second a frame), burns in one go.
-        private static FlightDirector Fly(ShipState ship, Star target)
+        private static FlightDirector Fly(ShipState ship, Star target, bool stopOnly = false)
         {
             var director = new FlightDirector(Settings());
-            director.Begin(ship, target);
+            director.Begin(ship, target, stopOnly);
             double frame = 1.0 / 60.0 / Units.SecondsPerYear;
             for (int guard = 0; guard < 400000 && !director.Finished; guard++)
             {
@@ -88,6 +88,46 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(d.Phase, Is.EqualTo(DirectorPhase.Done));
             Assert.That(Targeting.Distance(ship, target), Is.LessThanOrEqualTo(1.5 * Settings().StandoffLy));
             Assert.That(Targeting.RelativeSpeed(ship, Targeting.FourVelocity(v)), Is.LessThan(Settings().StopSpeed));
+        }
+
+        [Test]
+        public void StopOnlyBringsAMovingShipToRestRelativeToTheTarget()
+        {
+            var ship = new ShipState(Vec3.Zero, 0.0, new Vec3(0.3, 0.0, 0.0));
+            var target = new Star(1, new Vec3(30.0, 21.0, -14.0), Vec3.Zero, 0f, 0.65f, false, false, null);
+            FlightDirector d = Fly(ship, target, true);
+            Assert.That(d.Phase, Is.EqualTo(DirectorPhase.Done));
+            Assert.That(Targeting.RelativeSpeed(ship, Targeting.FourVelocity(Vec3.Zero)), Is.LessThan(Settings().StopSpeed));
+        }
+
+        [Test]
+        public void StopOnlyDoesNotFlyToTheTargetOrTurnToFaceIt()
+        {
+            var ship = new ShipState(Vec3.Zero, 0.0, new Vec3(0.3, 0.0, 0.0));
+            var target = new Star(1, new Vec3(30.0, 21.0, -14.0), Vec3.Zero, 0f, 0.65f, false, false, null);
+            var director = new FlightDirector(Settings());
+            director.Begin(ship, target, true);
+            double frame = 1.0 / 60.0 / Units.SecondsPerYear;
+            for (int guard = 0; guard < 400000 && !director.Finished; guard++)
+            {
+                Assert.That(director.Phase, Is.Not.EqualTo(DirectorPhase.AimTurn));
+                Assert.That(director.Phase, Is.Not.EqualTo(DirectorPhase.AccelBurn));
+                Assert.That(director.Phase, Is.Not.EqualTo(DirectorPhase.FaceTurn));
+                double dTau = director.NeedsRealTime ? frame : (director.PhaseYearsLeft > 0.0 ? director.PhaseYearsLeft : frame);
+                director.Advance(ship, target, dTau);
+            }
+            Assert.That(director.Phase, Is.EqualTo(DirectorPhase.Done));
+            Assert.That(Targeting.Distance(ship, target), Is.GreaterThan(1.0));
+        }
+
+        [Test]
+        public void StopOnlyFinishesAtOnceWhenAlreadyAtRest()
+        {
+            var ship = new ShipState(Vec3.Zero, 0.0);
+            var target = new Star(1, new Vec3(30.0, 21.0, -14.0), Vec3.Zero, 0f, 0.65f, false, false, null);
+            var director = new FlightDirector(Settings());
+            director.Begin(ship, target, true);
+            Assert.That(director.Phase, Is.EqualTo(DirectorPhase.Done));
         }
     }
 }
