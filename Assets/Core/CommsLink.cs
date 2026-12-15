@@ -44,6 +44,25 @@ namespace RelativisticTrader.Core
         }
     }
 
+    /// <summary>What a trade request asks for. A buy holds credits and a sale sets goods aside until the station answers.</summary>
+    public sealed class TradeOrder
+    {
+        public readonly Good Good;
+        public readonly int Quantity;
+        public readonly bool Buying;
+
+        /// <summary>For a buy, the most the player will pay per unit. The order fails if the station's price is higher. Not used for a sale.</summary>
+        public readonly double LimitPerUnit;
+
+        /// <summary>The credits held when the order was sent. Zero for a sale.</summary>
+        public readonly double HeldCredits;
+
+        public TradeOrder(Good good, int quantity, bool buying, double limitPerUnit, double heldCredits)
+        {
+            Good = good; Quantity = quantity; Buying = buying; LimitPerUnit = limitPerUnit; HeldCredits = heldCredits;
+        }
+    }
+
     /// <summary>One thing the player has asked a station for.</summary>
     public sealed class CommsRequest
     {
@@ -63,14 +82,19 @@ namespace RelativisticTrader.Core
         /// <summary>Credits taken when the request was sent.</summary>
         public readonly double Charge;
 
+        /// <summary>The order, for a trade request. Null for any other kind.</summary>
+        public readonly TradeOrder Order;
+
         public bool Answered { get; internal set; }
 
         /// <summary>Galaxy time at which the ship noticed the reply had arrived. Only set once it has.</summary>
         public double AnsweredAt { get; internal set; }
 
-        internal CommsRequest(int id, CommsKind kind, int station, double sentAt, double receivedAt, Vec3 replyOrigin, double charge)
+        internal CommsRequest(int id, CommsKind kind, int station, double sentAt, double receivedAt, Vec3 replyOrigin, double charge,
+                              TradeOrder order = null)
         {
             Id = id; Kind = kind; Station = station; SentAt = sentAt; ReceivedAt = receivedAt; ReplyOrigin = replyOrigin; Charge = charge;
+            Order = order;
         }
     }
 
@@ -118,6 +142,35 @@ namespace RelativisticTrader.Core
             Vec3 origin;
             double heard = CommsTiming.ArrivalAtBody(ship.Position, ship.Time, stationBody, out origin);
             request = new CommsRequest(_nextId++, kind, station, ship.Time, heard, origin, charge);
+            _requests.Add(request);
+            return true;
+        }
+
+        /// <summary>
+        /// Send a trade order. A buy holds the most it could cost (the quantity times the limit price) and a sale sets its goods
+        /// aside, both until the station answers. Refused, with nothing held, if the player cannot cover it.
+        /// </summary>
+        public bool TrySendTrade(int station, Star stationBody, ShipState ship, CargoHold hold, Good good, int quantity, bool buying,
+                                 double limitPerUnit, out CommsRequest request, out string reason)
+        {
+            request = null;
+            reason = null;
+            if (quantity <= 0) { reason = "Nothing to trade."; return false; }
+
+            double held = 0.0;
+            if (buying)
+            {
+                if (limitPerUnit <= 0.0) { reason = "Set a price limit."; return false; }
+                if (quantity > hold.Free) { reason = "Not enough room in the hold."; return false; }
+                held = quantity * limitPerUnit;
+                if (!hold.TryCharge(held, out reason)) return false;
+            }
+            else if (!hold.TryReserve(good, quantity, ship.ProperTime, out reason)) return false;
+
+            Vec3 origin;
+            double heard = CommsTiming.ArrivalAtBody(ship.Position, ship.Time, stationBody, out origin);
+            request = new CommsRequest(_nextId++, CommsKind.Trade, station, ship.Time, heard, origin, 0.0,
+                                       new TradeOrder(good, quantity, buying, limitPerUnit, held));
             _requests.Add(request);
             return true;
         }

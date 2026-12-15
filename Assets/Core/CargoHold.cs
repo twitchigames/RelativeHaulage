@@ -20,6 +20,9 @@ namespace RelativisticTrader.Core
         /// <summary>1 normally. A better fridge raises it, and spoiling goods keep their value for longer.</summary>
         public double ShelfLifeMultiplier = 1.0;
 
+        // Units set aside for a sale that is waiting on a reply. They stay in the hold, ageing as usual, but cannot be sold twice.
+        private readonly Dictionary<string, int> _reserved = new Dictionary<string, int>();
+
         public double Credits { get; private set; }
         public int Capacity { get; private set; }
 
@@ -162,7 +165,7 @@ namespace RelativisticTrader.Core
         {
             reason = null;
             if (quantity <= 0) { reason = "Nothing to sell."; return false; }
-            if (quantity > Count(good, shipYears)) { reason = "You do not have that much to sell."; return false; }
+            if (quantity > Count(good, shipYears) - Reserved(good)) { reason = "You do not have that much to sell."; return false; }
 
             double proceeds = 0.0;
             List<Batch> list = BatchesOf(good);
@@ -181,6 +184,35 @@ namespace RelativisticTrader.Core
             list.RemoveAll(b => b.Quantity == 0);
             Credits += proceeds;
             return true;
+        }
+
+        /// <summary>Units of a good set aside for a sale that is waiting on a reply.</summary>
+        public int Reserved(Good good)
+        {
+            int n;
+            return _reserved.TryGetValue(good.Id, out n) ? n : 0;
+        }
+
+        /// <summary>Set units aside for a sale. Refused, with nothing set aside, if there are not that many sellable units free.</summary>
+        public bool TryReserve(Good good, int quantity, double shipYears, out string reason)
+        {
+            reason = null;
+            if (quantity <= 0) { reason = "Nothing to sell."; return false; }
+            if (quantity > Count(good, shipYears) - Reserved(good)) { reason = "You do not have that much to sell."; return false; }
+            _reserved[good.Id] = Reserved(good) + quantity;
+            return true;
+        }
+
+        /// <summary>Let units go from the set-aside, whether the sale went through or not.</summary>
+        public void Release(Good good, int quantity)
+        {
+            _reserved[good.Id] = System.Math.Max(0, Reserved(good) - quantity);
+        }
+
+        /// <summary>Give back credits that were held for an order.</summary>
+        public void Refund(double credits)
+        {
+            if (credits > 0.0) Credits += credits;
         }
 
         /// <summary>Pay a charge, such as a service fee. Refused, with nothing taken, if there are not enough credits.</summary>

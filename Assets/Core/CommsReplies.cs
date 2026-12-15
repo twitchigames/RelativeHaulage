@@ -38,6 +38,16 @@ namespace RelativisticTrader.Core
         // Prices
         public List<PriceLine> Prices;
 
+        // Trade
+        public bool Success;
+        /// <summary>Why the order failed. Empty when it went through.</summary>
+        public string Reason;
+        public Good TradedGood;
+        public int Quantity;
+        public bool Bought;
+        /// <summary>What was paid or received per unit, before the quality of a sale.</summary>
+        public double UnitPrice;
+
         // DockingPermission
         public bool Granted;
         public string Note;
@@ -87,6 +97,58 @@ namespace RelativisticTrader.Core
                 });
             }
             return new CommsReply { Kind = CommsKind.Prices, Station = request.Station, StationYears = stationYears, Prices = lines };
+        }
+
+        /// <summary>
+        /// The station's answer to a trade order, settled when the reply reaches the ship. The station prices and stocks it as it
+        /// stood when it heard the order (stationYears). All or nothing: if the station cannot fill it, or a buy's price is over the
+        /// limit, nothing is traded and what was held comes back. A sale is paid at the quality of the goods at settlement, so goods
+        /// that spoil while the order is in flight are the trader's risk.
+        /// </summary>
+        public static CommsReply Trade(CommsRequest request, double stationYears, StationInventory inventory, CargoHold hold,
+                                       double shipYears, double buyFactor = 1.0, double sellFactor = 1.0)
+        {
+            TradeOrder o = request.Order;
+            var reply = new CommsReply
+            {
+                Kind = CommsKind.Trade, Station = request.Station, StationYears = stationYears,
+                TradedGood = o.Good, Quantity = o.Quantity, Bought = o.Buying, Reason = ""
+            };
+            int st = request.Station;
+            string reason;
+
+            if (o.Buying)
+            {
+                hold.Refund(o.HeldCredits);   // the hold is given back first, and the purchase pays for itself
+                if (!Market.Sells(st, o.Good)) reason = "The station does not sell " + o.Good + ".";
+                else if (o.Quantity > inventory.MaxBuy(st, o.Good, stationYears)) reason = "The station does not have that much " + o.Good + ".";
+                else
+                {
+                    double price = inventory.UnitPrice(st, o.Good, stationYears, o.Quantity, true) * buyFactor;
+                    reply.UnitPrice = price;
+                    if (price > o.LimitPerUnit) reason = "The price rose above your limit.";
+                    else if (hold.TryBuy(o.Good, o.Quantity, price, shipYears, out reason)) reason = null;
+                }
+                if (reason == null) inventory.Record(st, o.Good, stationYears, o.Quantity, true);
+            }
+            else
+            {
+                hold.Release(o.Good, o.Quantity);
+                if (!Market.Buys(st, o.Good)) reason = "The station does not buy " + o.Good + ".";
+                else if (o.Quantity > inventory.MaxSell(st, o.Good, stationYears)) reason = "The station has no room for that much " + o.Good + ".";
+                else
+                {
+                    double price = inventory.UnitPrice(st, o.Good, stationYears, o.Quantity, false) * sellFactor;
+                    reply.UnitPrice = price;
+                    if (hold.TrySell(o.Good, o.Quantity, price, shipYears, out reason)) reason = null;
+                }
+                if (reason == null) inventory.Record(st, o.Good, stationYears, o.Quantity, false);
+            }
+
+            reply.Success = reason == null;
+            reply.Reason = reason ?? "";
+            if (!reply.Success) reply.UnitPrice = 0.0;
+            return reply;
         }
 
         /// <summary>Docking is not built yet, so every station answers that it cannot be done.</summary>
