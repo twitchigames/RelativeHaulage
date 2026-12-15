@@ -152,7 +152,7 @@ public static class ShipInput
             case MenuKey.Enter: return kb[Key.Enter].wasPressedThisFrame || kb[Key.NumpadEnter].wasPressedThisFrame;
             case MenuKey.Backspace: return kb[Key.Backspace].wasPressedThisFrame;
             case MenuKey.Escape: return kb[Key.Escape].wasPressedThisFrame;
-            case MenuKey.Max: return kb[Key.L].wasPressedThisFrame;
+            case MenuKey.Max: return kb[Key.Equals].wasPressedThisFrame || kb[Key.NumpadPlus].wasPressedThisFrame;   // the = and + key
             default: return kb[Key.Tab].wasPressedThisFrame;
         }
 #else
@@ -161,7 +161,7 @@ public static class ShipInput
             case MenuKey.Enter: return Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
             case MenuKey.Backspace: return Input.GetKeyDown(KeyCode.Backspace);
             case MenuKey.Escape: return Input.GetKeyDown(KeyCode.Escape);
-            case MenuKey.Max: return Input.GetKeyDown(KeyCode.L);
+            case MenuKey.Max: return Input.GetKeyDown(KeyCode.Equals) || Input.GetKeyDown(KeyCode.Plus) || Input.GetKeyDown(KeyCode.KeypadPlus);   // the = and + key
             default: return Input.GetKeyDown(KeyCode.Tab);
         }
 #endif

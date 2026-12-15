@@ -322,7 +322,7 @@ public class CommsView : MonoBehaviour
                 o.Add(new Line((Menu.EditingLimit ? "  " : "> ") + "QUANTITY        " + Menu.Quantity + (Menu.EditingLimit ? "" : "_"), LineStyle.Normal));
                 if (Menu.Buying)
                     o.Add(new Line((Menu.EditingLimit ? "> " : "  ") + "LIMIT PER UNIT  " + Menu.Limit + (Menu.EditingLimit ? "_" : ""), LineStyle.Normal));
-                o.Add(new Line("ENTER SEND   TAB NEXT FIELD   L MAX   ESC BACK", LineStyle.Dim));
+                o.Add(new Line("ENTER SEND   TAB NEXT FIELD   + MAX   ESC BACK", LineStyle.Dim));
                 if (_ship.Hold != null)
                     o.Add(new Line("CREDITS " + _ship.Hold.Credits.ToString("N0") + "   FREE ROOM " + _ship.Hold.Free, LineStyle.Dim));
                 break;
