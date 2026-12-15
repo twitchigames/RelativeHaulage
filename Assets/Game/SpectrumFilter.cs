@@ -210,12 +210,16 @@ public class SpectrumFilter : MonoBehaviour
             if (xb - xa > 34f) GUI.Label(new Rect(xa, y, xb - xa, BarHeight), b.Name, _bandStyle);
         }
 
-        // A tick at every decade of frequency, longer at every third (kHz, MHz, GHz and so on).
-        GUI.color = new Color(HudStyle.Dim.r, HudStyle.Dim.g, HudStyle.Dim.b, 0.8f);
+        // A log ruler under the bar. Each decade of frequency has a long tick at its start (longer at every third: kHz, MHz,
+        // GHz and so on), then ticks at 2 to 9 times that, which bunch up towards the right of the decade as on log paper.
+        GUI.color = new Color(HudStyle.Dim.r, HudStyle.Dim.g, HudStyle.Dim.b, 0.85f);
+        float ty = y + BarHeight + 1f;
         for (int d = (int)BarLowLog10; d <= (int)BarHighLog10; d++)
         {
-            float tx = XFor(d);
-            GUI.DrawTexture(new Rect(tx - 0.5f, y + BarHeight + 1f, 1f, d % 3 == 0 ? 6f : 3f), tex);
+            GUI.DrawTexture(new Rect(XFor(d) - 0.5f, ty, 1f, d % 3 == 0 ? 8f : 6f), tex);
+            if (d >= (int)BarHighLog10) break;
+            for (int k = 2; k <= 9; k++)
+                GUI.DrawTexture(new Rect(XFor(d + Math.Log10(k)) - 0.5f, ty, 1f, k == 5 ? 4f : 3f), tex);
         }
 
         // The window, drawn as the rainbow it is mapped to, in a thin strip through the middle of the bar.
