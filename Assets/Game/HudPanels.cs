@@ -75,7 +75,9 @@ public class HudPanels : MonoBehaviour
             ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
             ps.match = 1f;   // follow the screen height, the same as HudLayout does
             ThemeStyleSheet theme = Resources.Load<ThemeStyleSheet>("UnityThemes/UnityDefaultRuntimeTheme");
-            if (theme != null) ps.themeStyleSheet = theme;
+            // The panels draw themselves and need no theme, but Unity warns if none is set, so an empty one stands in.
+            if (theme == null) theme = ScriptableObject.CreateInstance<ThemeStyleSheet>();
+            ps.themeStyleSheet = theme;
             _runtimeSettings = ps;
         }
         _doc = gameObject.AddComponent<UIDocument>();
