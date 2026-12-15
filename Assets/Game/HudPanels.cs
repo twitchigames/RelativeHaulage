@@ -55,6 +55,15 @@ public class HudPanels : MonoBehaviour
     private TargetIcon _icon;
     private Label _tgtName, _tgtSub, _tgtInfo1, _tgtInfo2;
 
+    // The comms panel takes over the target panel's space while it is open.
+    private const int CommsLineCount = 23;
+    private int _hoverLine = -1;
+    private static readonly Color HoverFill = new Color(0.07f, 0.23f, 0.15f, 1f);   // a plain Color, as the style fields take one
+    private CommsView _comms;
+    private VisualElement _commsBox;
+    private readonly List<Label> _commsLabels = new List<Label>();
+    private readonly List<CommsView.Line> _commsLines = new List<CommsView.Line>();
+
     // Relative speed panel.
     private Label _relBig, _relC, _relClosing, _relSideways, _distance, _autopilot;
     private bool _relBigSmall;
@@ -266,6 +275,64 @@ public class HudPanels : MonoBehaviour
         c.Add(_tgtSub);
         c.Add(_tgtInfo1);
         c.Add(_tgtInfo2);
+
+        // The comms panel covers all of it, and is shown only while comms is open.
+        _commsBox = new VisualElement();
+        _commsBox.pickingMode = PickingMode.Ignore;
+        _commsBox.style.position = Position.Absolute;
+        _commsBox.style.left = 0f; _commsBox.style.top = 0f; _commsBox.style.right = 0f; _commsBox.style.bottom = 0f;
+        _commsBox.style.backgroundColor = HudStyle.ScreenFill;
+        _commsBox.style.display = DisplayStyle.None;
+        Pad(_commsBox, 12f, 16f, 12f, 16f);
+        _commsBox.Add(HudStyle.TitleLabel("COMMS"));
+        _commsBox.Add(HudStyle.Hairline(6f, 8f));
+        for (int i = 0; i < CommsLineCount; i++)
+        {
+            Label l = HudStyle.MonoLabel("", 15f, HudStyle.Mid, TextAnchor.MiddleLeft);
+            l.style.height = 20f;
+            l.style.flexShrink = 0f;
+            _commsBox.Add(l);
+            _commsLabels.Add(l);
+        }
+        c.Add(_commsBox);
+    }
+
+    private void RefreshComms()
+    {
+        _commsLines.Clear();
+        _comms.BuildLines(_commsLines);
+        FindHoveredLine();
+        for (int i = 0; i < _commsLabels.Count; i++)
+        {
+            if (i >= _commsLines.Count) { HudStyle.SetText(_commsLabels[i], ""); _commsLabels[i].style.backgroundColor = Color.clear; continue; }
+            CommsView.Line line = _commsLines[i];
+            HudStyle.SetText(_commsLabels[i], line.Text);
+            _commsLabels[i].style.color = i == _hoverLine ? HudStyle.Bright
+                                        : line.Style == CommsView.LineStyle.Bright ? HudStyle.Bright
+                                        : line.Style == CommsView.LineStyle.Dim ? HudStyle.Dim
+                                        : line.Style == CommsView.LineStyle.Warn ? HudStyle.Warn
+                                        : line.Style == CommsView.LineStyle.Disabled ? HudStyle.Rim
+                                        : HudStyle.Mid;
+            _commsLabels[i].style.backgroundColor = i == _hoverLine ? HoverFill : Color.clear;
+        }
+
+        // A click on a line does what its number key would do. Lines are placed from the lines just built, so they match what was clicked.
+        if (_hoverLine >= 0 && ShipInput.PressedMouse()) _comms.Click(_commsLines[_hoverLine].Choice);
+    }
+
+    // Which clickable line the mouse is over, or -1. The mouse comes in screen pixels; the panel works in its own scaled units.
+    private void FindHoveredLine()
+    {
+        _hoverLine = -1;
+        VisualElement root = _doc != null ? _doc.rootVisualElement : null;
+        if (root == null || root.panel == null) return;
+        Vector2 mouse = ShipInput.MouseScreenPosition();
+        Vector2 p = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(mouse.x, Screen.height - mouse.y));
+        for (int i = 0; i < _commsLabels.Count && i < _commsLines.Count; i++)
+        {
+            if (_commsLines[i].Choice == CommsView.NoChoice) continue;
+            if (_commsLabels[i].worldBound.Contains(p)) { _hoverLine = i; return; }
+        }
     }
 
     private void BuildBattery(CasedPanel f)
@@ -500,6 +567,11 @@ public class HudPanels : MonoBehaviour
 
     private void RefreshTarget(ShipState s)
     {
+        if (_comms == null) _comms = GetComponent<CommsView>();
+        bool commsOpen = _comms != null && _comms.Menu.IsOpen;
+        _commsBox.style.display = commsOpen ? DisplayStyle.Flex : DisplayStyle.None;
+        if (commsOpen) { RefreshComms(); return; }
+
         _icon.Tick();
         if (!_ship.HasTarget)
         {

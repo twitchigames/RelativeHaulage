@@ -147,6 +147,32 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void ATradeBeyondTheRange_IsRefusedAndNothingIsHeld()
+        {
+            var inv = new StationInventory();
+            int st; Good g; FindSeller(inv, out st, out g);
+            var hold = new CargoHold(1000.0, 50);
+            CommsRequest r;
+            // The station is a light-year away and the range is a thousandth of that.
+            Assert.That(new CommsLink().TrySendTrade(st, Body, new ShipState(Vec3.Zero, 0.0), hold, g, 10, true, 20.0, 0.001, out r, out Reason), Is.False);
+            Assert.That(Reason, Does.Contain("Too far"));
+            Assert.That(r, Is.Null);
+            Assert.That(hold.Credits, Is.EqualTo(1000.0));
+        }
+
+        [Test]
+        public void ATradeWithinTheRange_IsSent()
+        {
+            var inv = new StationInventory();
+            int st; Good g; FindSeller(inv, out st, out g);
+            var hold = new CargoHold(1000.0, 50);
+            CommsRequest r;
+            var ship = new ShipState(new Vec3(0.9999995, 0.0, 0.0), 0.0);   // half a millionth of a light-year away
+            Assert.That(new CommsLink().TrySendTrade(st, Body, ship, hold, g, 10, true, 20.0, 0.001, out r, out Reason), Is.True, Reason);
+            Assert.That(hold.Credits, Is.EqualTo(800.0).Within(1e-9));
+        }
+
+        [Test]
         public void ShipClockAtAPastMoment_IsFoundBetweenSamples()
         {
             var link = new CommsLink();
