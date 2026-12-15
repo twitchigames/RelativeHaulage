@@ -686,18 +686,8 @@ public class HudPanels : MonoBehaviour
         bool ordering = _comms != null && _comms.Menu.IsOpen && _comms.Menu.Page == MenuPage.Order;
         _readout.ReadInput(!ordering);
         ShipReadout ro = _readout.Readout;
-        ReadoutPage page = ro.Page;
-        bool isList = page == ReadoutPage.Pings || page == ReadoutPage.Trade;
 
-        for (int i = 0; i < _pageTabs.Count; i++) _pageTabs[i].style.color = i == (int)page ? HudStyle.Bright : HudStyle.Dim;
-        _shipPage.style.display = page == ReadoutPage.Ship ? DisplayStyle.Flex : DisplayStyle.None;
-        _listPage.style.display = isList ? DisplayStyle.Flex : DisplayStyle.None;
-        if (!isList) { HudStyle.SetText(_pageNote, "TAB"); return; }
-
-        _readout.BuildRows(page, _listRows);
-        ro.Clamp(_listRows.Count, ListRows);
-
-        // The mouse over a cell, and the wheel over the panel.
+        // The mouse in panel units, and whether it went down this frame. A click on a page name opens that page.
         VisualElement root = _doc != null ? _doc.rootVisualElement : null;
         bool havePoint = root != null && root.panel != null;
         Vector2 p = Vector2.zero;
@@ -705,11 +695,32 @@ public class HudPanels : MonoBehaviour
         {
             Vector2 mouse = ShipInput.MouseScreenPosition();
             p = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(mouse.x, Screen.height - mouse.y));
+        }
+        bool click = ShipInput.PressedMouse();
+        int overTab = -1;
+        for (int i = 0; havePoint && i < _pageTabs.Count; i++)
+            if (_pageTabs[i].worldBound.Contains(p)) overTab = i;
+        if (click && overTab >= 0) { ro.Set((ReadoutPage)overTab); click = false; }
+
+        ReadoutPage page = ro.Page;
+        bool isList = page == ReadoutPage.Pings || page == ReadoutPage.Trade;
+
+        for (int i = 0; i < _pageTabs.Count; i++)
+            _pageTabs[i].style.color = i == (int)page || i == overTab ? HudStyle.Bright : HudStyle.Dim;
+        _shipPage.style.display = page == ReadoutPage.Ship ? DisplayStyle.Flex : DisplayStyle.None;
+        _listPage.style.display = isList ? DisplayStyle.Flex : DisplayStyle.None;
+        if (!isList) { HudStyle.SetText(_pageNote, "TAB"); return; }
+
+        _readout.BuildRows(page, _listRows);
+        ro.Clamp(_listRows.Count, ListRows);
+
+        // The wheel over the panel.
+        if (havePoint)
+        {
             int wheel = ShipInput.WheelSteps();
             if (wheel != 0 && _frames[(int)HudPanel.Ship].worldBound.Contains(p)) ro.ScrollBy(-wheel, _listRows.Count, ListRows);
         }
 
-        bool click = ShipInput.PressedMouse();
         for (int i = 0; i < ListRows; i++)
         {
             int at = ro.Scroll + i;
