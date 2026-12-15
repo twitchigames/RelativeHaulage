@@ -39,7 +39,7 @@ public class HudPanels : MonoBehaviour
     private float _nextClockStar;
 
     // Gauges.
-    private GaugeBar _batteryBar, _drainBar, _shieldBar, _throttleBar;
+    private GaugeBar _batteryBar, _drainBar, _capacitorBar, _shieldBar, _throttleBar;
     private Label _batteryOut, _batteryDrain, _shieldLoad, _shieldNote, _throttlePct, _throttleG;
 
     // Ship readout.
@@ -275,6 +275,12 @@ public class HudPanels : MonoBehaviour
         _drainBar = new GaugeBar(HudStyle.GreenColour, false);
         _drainBar.style.height = 5f;
         _drainBar.style.marginTop = 3f;
+        // The capacitor bar sits above the battery bar and shows only while the capacitor is covering an overdraw.
+        _capacitorBar = new GaugeBar(t => HudStyle.Warn, true);
+        _capacitorBar.style.height = 5f;
+        _capacitorBar.style.marginBottom = 3f;
+        _capacitorBar.style.display = DisplayStyle.None;
+        area.Add(_capacitorBar);
         area.Add(_batteryBar);
         area.Add(_drainBar);
     }
@@ -460,6 +466,9 @@ public class HudPanels : MonoBehaviour
             HudStyle.SetText(_batteryOut, "OUT " + FlightHud.FormatWatts(pw.OutputWatts));
             HudStyle.SetText(_batteryDrain, "DRAIN " + FlightHud.FormatWatts(pw.LoadWatts));
             _batteryDrain.style.color = pw.State == PowerState.Normal ? HudStyle.Dim : HudStyle.Warn;
+            bool capacitorInUse = pw.State == PowerState.CapacitorDraw || pw.State == PowerState.SafeMode;
+            _capacitorBar.style.display = capacitorInUse ? DisplayStyle.Flex : DisplayStyle.None;
+            if (capacitorInUse) _capacitorBar.Set((float)pw.CapacitorFraction);
         }
 
         // Shield.
