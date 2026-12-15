@@ -228,13 +228,18 @@ public class SpectrumFilter : MonoBehaviour
         }
 
         // End stops, shaped like brackets that face in towards the window.
+        // The arms are shortened on a narrow window so the two stops never touch and make a box.
+        float arm = Mathf.Clamp((wr - wl) * 0.5f - 5f, 0f, 7f);
         GUI.color = HudStyle.Bright;
         GUI.DrawTexture(new Rect(wl - 1.5f, y - 7f, 3f, BarHeight + 14f), tex);
-        GUI.DrawTexture(new Rect(wl, y - 7f, 7f, 2f), tex);
-        GUI.DrawTexture(new Rect(wl, y + BarHeight + 5f, 7f, 2f), tex);
         GUI.DrawTexture(new Rect(wr - 1.5f, y - 7f, 3f, BarHeight + 14f), tex);
-        GUI.DrawTexture(new Rect(wr - 7f, y - 7f, 7f, 2f), tex);
-        GUI.DrawTexture(new Rect(wr - 7f, y + BarHeight + 5f, 7f, 2f), tex);
+        if (arm > 0.5f)
+        {
+            GUI.DrawTexture(new Rect(wl, y - 7f, arm, 2f), tex);
+            GUI.DrawTexture(new Rect(wl, y + BarHeight + 5f, arm, 2f), tex);
+            GUI.DrawTexture(new Rect(wr - arm, y - 7f, arm, 2f), tex);
+            GUI.DrawTexture(new Rect(wr - arm, y + BarHeight + 5f, arm, 2f), tex);
+        }
         GUI.color = old;
     }
 
