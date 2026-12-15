@@ -37,7 +37,7 @@ public class SpectrumFilter : MonoBehaviour
         new Band("MICRO",     9.5, 11.5,  new Color(0.55f, 0.40f, 0.50f)),
         new Band("INFRARED", 11.5, 14.6,  new Color(0.65f, 0.30f, 0.30f)),
         new Band("VIS",      14.6, 14.88, new Color(0.85f, 0.85f, 0.85f)),
-        new Band("ULTRAVIOLET", 14.88, 16.5, new Color(0.45f, 0.35f, 0.70f)),
+        new Band("UV", 14.88, 16.5, new Color(0.45f, 0.35f, 0.70f)),
         new Band("X-RAY",    16.5, 19.5,  new Color(0.35f, 0.50f, 0.75f)),
         new Band("GAMMA",    19.5, 23.0,  new Color(0.35f, 0.65f, 0.60f)),
     };
@@ -142,10 +142,10 @@ public class SpectrumFilter : MonoBehaviour
 
     // ---------------- the bar ----------------
 
-    // The bar sits inside the main-view window, centred, a fixed distance above its bottom edge.
+    // The bar sits at the bottom edge of the main-view window, centred.
     private float BarX0 { get { Rect v = HudLayout.View; return v.x + (v.width - BarWidth) * 0.5f; } }
     private float BarWidth { get { return Mathf.Min(900f, HudLayout.View.width - 60f); } }
-    private float BarY { get { return HudLayout.View.yMax - 122f; } }
+    private float BarY { get { return HudLayout.View.yMax - BarHeight - 14f; } }
     private const float BarHeight = 18f;
 
     private float XFor(double log10) { return BarX0 + (float)((log10 - BarLowLog10) / (BarHighLog10 - BarLowLog10)) * BarWidth; }
@@ -155,7 +155,7 @@ public class SpectrumFilter : MonoBehaviour
     public bool IsOverBar(Vector2 p)
     {
         if (!Active) return false;
-        return p.x >= BarX0 - 14f && p.x <= BarX0 + BarWidth + 14f && p.y >= BarY - 14f && p.y <= BarY + BarHeight + 52f;
+        return p.x >= BarX0 - 14f && p.x <= BarX0 + BarWidth + 14f && p.y >= BarY - 12f && p.y <= BarY + BarHeight + 12f;
     }
 
     private void EnsureStyles()
@@ -177,7 +177,6 @@ public class SpectrumFilter : MonoBehaviour
         EnsureStyles();
         Event e = Event.current;
 
-        if (GUI.Button(new Rect(BarX0 + BarWidth * 0.5f - 60f, BarY + BarHeight + 28f, 120f, 20f), "Reset to visible")) ResetWindow();
         HandleMouse(e);
         if (e.type != EventType.Repaint) return;
 
@@ -189,7 +188,7 @@ public class SpectrumFilter : MonoBehaviour
         foreach (Band b in Bands)
         {
             float xa = XFor(b.Low), xb = XFor(b.High);
-            GUI.color = new Color(b.Colour.r, b.Colour.g, b.Colour.b, 0.75f);
+            GUI.color = new Color(b.Colour.r, b.Colour.g, b.Colour.b, 0.5f);
             GUI.DrawTexture(new Rect(xa, y, xb - xa, BarHeight), tex);
             GUI.color = Color.white;
             if (xb - xa > 46f) GUI.Label(new Rect(xa, y, xb - xa, BarHeight), b.Name, _bandStyle);
@@ -209,14 +208,6 @@ public class SpectrumFilter : MonoBehaviour
         GUI.DrawTexture(new Rect(wl - 2f, y - 8f, 4f, BarHeight + 16f), tex);
         GUI.DrawTexture(new Rect(wr - 2f, y - 8f, 4f, BarHeight + 16f), tex);
 
-        // Readout.
-        GUI.color = Color.white;
-        string text = "SPECTRUM FILTER   " + FormatFrequency(Math.Pow(10.0, LowLog10)) + " to " + FormatFrequency(Math.Pow(10.0, HighLog10))
-                    + "   (" + FormatLength(299792458.0 / Math.Pow(10.0, LowLog10)) + " to " + FormatLength(299792458.0 / Math.Pow(10.0, HighLog10)) + ")"
-                    + "   shown red to violet   " + ExposureText();
-        GUI.Label(new Rect(x0 - 100f, y - 32f, BarWidth + 200f, 20f), text, _style);
-        GUI.Label(new Rect(x0 - 100f, y + BarHeight + 8f, BarWidth + 200f, 18f),
-                  "Drag a stop, or drag between them to slide   U or the button: visible light   Z off", _style);
         GUI.color = old;
     }
 
