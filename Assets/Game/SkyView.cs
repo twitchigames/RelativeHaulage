@@ -647,14 +647,13 @@ public class SkyView : MonoBehaviour
     {
         Event e = Event.current;
         float vw = view.width, vh = view.height;
-        Vector2 mouseScreen = e.mousePosition + view.position;   // the filter bar and the comms panel work in screen coordinates
+        Vector2 mouseScreen = e.mousePosition + view.position;   // the filter bar works in screen coordinates
         bool mouseInView = e.mousePosition.x >= 0f && e.mousePosition.y >= 0f && e.mousePosition.x <= vw && e.mousePosition.y <= vh;
 
         // A double click on a star makes it the target. A single click does nothing, so a stray click cannot change the target.
         if (e.type == EventType.MouseDown && e.button == 0 && e.clickCount >= 2 && _ship != null && _ship.Ship != null
             && mouseInView
-            && !(_filter != null && _filter.IsOverBar(mouseScreen))
-            && !CommsPanel.IsOver(mouseScreen))
+            && !(_filter != null && _filter.IsOverBar(mouseScreen)))
         {
             int hit = PickDot(e.mousePosition, pickRadiusPixels);
             if (hit >= 0) _ship.SetTarget(_dots[hit].StarIndex);
@@ -725,7 +724,6 @@ public class SkyView : MonoBehaviour
     private void DrawHover(Vector2 mouse, Vector2 mouseScreen)
     {
         if (_filter != null && _filter.IsOverBar(mouseScreen)) return;
-        if (CommsPanel.IsOver(mouseScreen)) return;
         int hit = PickDot(mouse, pickRadiusPixels);
         if (hit < 0) return;
 
