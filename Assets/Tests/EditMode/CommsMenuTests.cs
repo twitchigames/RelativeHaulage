@@ -148,6 +148,30 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void WithTradeDisabled_TheTradeNumberDoesNothing()
+        {
+            var m = Opened();
+            m.TradeEnabled = false;
+            m.Press(3, Goods, Asks);
+            Assert.That(m.Page, Is.EqualTo(MenuPage.Root));
+            Assert.That(m.Press(2, Goods, Asks), Is.EqualTo(MenuAction.SendPrices));   // the rest still work
+            m.TradeEnabled = true;
+            m.Press(3, Goods, Asks);
+            Assert.That(m.Page, Is.EqualTo(MenuPage.Goods));
+        }
+
+        [Test]
+        public void LosingTradeInTheMiddleOfAnOrder_SendsTheMenuBackToTheFirstScreen()
+        {
+            var m = Opened();
+            m.Press(3, Goods, Asks); m.Press(1, Goods, Asks); m.Press(1, Goods, Asks);
+            m.TradeEnabled = false;
+            Assert.That(m.Page, Is.EqualTo(MenuPage.Root));
+            Assert.That(m.Quantity, Is.EqualTo(""));
+            Assert.That(m.IsOpen, Is.True);
+        }
+
+        [Test]
         public void CompletingAnOrderReturnsToTheFirstScreen()
         {
             var m = Opened();

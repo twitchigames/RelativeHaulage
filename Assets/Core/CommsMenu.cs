@@ -38,6 +38,26 @@ namespace RelativisticTrader.Core
 
         public CommsMenu() { Quantity = ""; Limit = ""; }
 
+        private bool _tradeEnabled = true;
+
+        /// <summary>
+        /// Whether the trade option works. The game sets it from the ship's range to the station. While it is off the trade number does
+        /// nothing, and turning it off in the middle of an order sends the menu back to the first screen.
+        /// </summary>
+        public bool TradeEnabled
+        {
+            get { return _tradeEnabled; }
+            set
+            {
+                _tradeEnabled = value;
+                if (!value && (Page == MenuPage.Goods || Page == MenuPage.Side || Page == MenuPage.Order))
+                {
+                    Page = MenuPage.Root;
+                    ClearOrder();
+                }
+            }
+        }
+
         public void Open()
         {
             IsOpen = true;
@@ -76,7 +96,7 @@ namespace RelativisticTrader.Core
                 case MenuPage.Root:
                     if (digit == 1) return MenuAction.SendDocking;
                     if (digit == 2) return MenuAction.SendPrices;
-                    if (digit == 3) Page = MenuPage.Goods;
+                    if (digit == 3) { if (_tradeEnabled) Page = MenuPage.Goods; }
                     else if (digit == 4) Page = MenuPage.People;
                     return MenuAction.None;
 

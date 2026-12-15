@@ -59,6 +59,8 @@ public class CommsView : MonoBehaviour
         if (_ship == null || _ship.Ship == null || _ship.Stations == null) return;
 
         if (ShipInput.Pressed(Ctl.Comms)) Menu.Toggle();
+        int talkingTo = TalkingTo;
+        Menu.TradeEnabled = talkingTo >= 0 && DistanceKm(talkingTo) <= _ship.tradeRangeKm;
         if (Menu.IsOpen) ReadKeys();
 
         foreach (CommsRequest r in Link.CollectReplies(_ship.Ship)) Settle(r);
@@ -177,6 +179,14 @@ public class CommsView : MonoBehaviour
     private double DistanceKm(int st)
     {
         return (_ship.Stations.Body(st).PositionAt(_ship.Ship.Time) - _ship.Ship.Position).Length * Units.MetersPerLightYear / 1000.0;
+    }
+
+    // A distance in kilometres, short enough for one line: 4.7M KM, 820,000 KM, 9,400 KM.
+    private static string DistanceText(double km)
+    {
+        if (km >= 1e9) return (km / 1e9).ToString("G3") + "G KM";
+        if (km >= 1e6) return (km / 1e6).ToString("G3") + "M KM";
+        return km.ToString("N0") + " KM";
     }
 
     private void SendOrder(int st)
@@ -316,9 +326,12 @@ public class CommsView : MonoBehaviour
             case MenuPage.Root:
                 o.Add(new Line("1  DOCKING PERMISSION", LineStyle.Normal, 1));
                 o.Add(new Line("2  CURRENT PRICES   " + CommsLink.PricesCharge.ToString("F0") + " CR", LineStyle.Normal, 2));
-                o.Add(new Line("3  TRADE", LineStyle.Normal, 3));
+                if (Menu.TradeEnabled) o.Add(new Line("3  TRADE", LineStyle.Normal, 3));
+                else o.Add(new Line("3  TRADE", LineStyle.Dim));
                 o.Add(new Line("4  PEOPLE AND SERVICES", LineStyle.Normal, 4));
                 o.Add(new Line("C OR ESC TO CLOSE", LineStyle.Dim, 0));
+                if (!Menu.TradeEnabled)
+                    o.Add(new Line("TRADE RANGE " + _ship.tradeRangeKm.ToString("N0") + " KM   NOW " + DistanceText(DistanceKm(st)), LineStyle.Warn));
                 break;
 
             case MenuPage.People:
@@ -330,9 +343,6 @@ public class CommsView : MonoBehaviour
             case MenuPage.Goods:
             {
                 o.Add(new Line("TRADE   PICK A GOOD", LineStyle.Bright));
-                if (DistanceKm(st) > _ship.tradeRangeKm)
-                    o.Add(new Line("TOO FAR TO TRADE   " + DistanceKm(st).ToString("N0") + " KM, WITHIN " + _ship.tradeRangeKm.ToString("N0"), LineStyle.Warn));
-                else o.Add(new Line("IN TRADE RANGE", LineStyle.Dim));
                 Good[] goods = Market.TradedGoods(st);
                 MarketPing p = LatestPing(st);
                 for (int i = 0; i < goods.Length && i < 9; i++)
