@@ -723,6 +723,10 @@ public class HudPanels : MonoBehaviour
             bool overMark = havePoint && row.MarkStation >= 0 && _listMark[i].worldBound.Contains(p);
             bool overName = havePoint && row.NameStation >= 0 && _listName[i].worldBound.Contains(p);
 
+            // A message row has no mark or name, so its text takes the whole width.
+            DisplayStyle cells = row.MarkStation < 0 && string.IsNullOrEmpty(row.Name) ? DisplayStyle.None : DisplayStyle.Flex;
+            _listMark[i].style.display = cells;
+            _listName[i].style.display = cells;
             HudStyle.SetText(_listMark[i], row.MarkStation >= 0 ? row.Mark : "");
             HudStyle.SetText(_listName[i], row.Name ?? "");
             HudStyle.SetText(_listInfo[i], row.Info ?? "");

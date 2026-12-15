@@ -116,7 +116,7 @@ public sealed class ShipReadoutView
         List<BestTrade> best = TradeInsights.Best(Market.AllGoods, _stations, _pings);
         if (best.Count == 0)
         {
-            rows.Add(new Row { Info = "No trades known. They need pings from two stations that deal in the same good.", MarkStation = -1, NameStation = -1, Dim = true });
+            rows.Add(new Row { Info = "No trades known yet: ping two stations that deal in the same good.", MarkStation = -1, NameStation = -1, Dim = true });
             return;
         }
         foreach (BestTrade t in best)
