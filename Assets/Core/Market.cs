@@ -130,6 +130,12 @@ namespace RelativisticTrader.Core
             return Math.Min(good.Def.BuysFactor(GoodsCatalog.Economies[economy].Id), ask * MinBidOverAsk);
         }
 
+        /// <summary>Whether the station takes this good from the player at all. A buys factor of zero means it never does.</summary>
+        public static bool Buys(int stationIndex, Good good)
+        {
+            return Trades(stationIndex, good) && BidFactor(EconomyOf(stationIndex), good) > 0.0;
+        }
+
         /// <summary>What the station charges the player per unit, from the market price at the time.</summary>
         public static double AskPrice(int stationIndex, Good good, double mid) { return mid * AskFactor(EconomyOf(stationIndex), good); }
 

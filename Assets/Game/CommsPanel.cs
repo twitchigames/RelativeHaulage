@@ -155,8 +155,9 @@ public class CommsPanel : MonoBehaviour
             foreach (Good g in Market.AllGoods)
             {
                 if (!p.TradesGood(g)) continue;   // this station does not deal in it
+                string sellAt = p.Bid(g) > 0.0 ? "   sell at " + p.Bid(g).ToString("F1") + Trend(p.Bid(g), before.Exists ? before.Bid(g) : p.Bid(g)) : "   NOT BOUGHT HERE";
                 GUILayout.Label("    " + g + "   buy at " + p.Ask(g).ToString("F1") + Trend(p.Ask(g), before.Exists ? before.Ask(g) : p.Ask(g))
-                                + "   sell at " + p.Bid(g).ToString("F1") + Trend(p.Bid(g), before.Exists ? before.Bid(g) : p.Bid(g)) + "   credits per unit");
+                                + sellAt + "   credits per unit");
             }
         }
 
@@ -169,9 +170,9 @@ public class CommsPanel : MonoBehaviour
             {
                 if (!pings[k].Exists || !pings[k].TradesGood(g)) continue;
                 if (buy < 0 || pings[k].Ask(g) < pings[buy].Ask(g)) buy = k;
-                if (sell < 0 || pings[k].Bid(g) > pings[sell].Bid(g)) sell = k;
+                if (pings[k].Bid(g) > 0.0 && (sell < 0 || pings[k].Bid(g) > pings[sell].Bid(g))) sell = k;
             }
-            if (buy < 0 || buy == sell) { GUILayout.Label("    " + g + ": nothing to compare yet."); continue; }
+            if (buy < 0 || sell < 0 || buy == sell) { GUILayout.Label("    " + g + ": nothing to compare yet."); continue; }
             double margin = pings[sell].Bid(g) - pings[buy].Ask(g);
             GUILayout.Label("    " + g + ": buy at " + _ship.Stations[known[buy]].Name + " (" + pings[buy].Ask(g).ToString("F1") + "), sell at "
                             + _ship.Stations[known[sell]].Name + " (" + pings[sell].Bid(g).ToString("F1") + "), margin "
@@ -227,6 +228,7 @@ public class CommsPanel : MonoBehaviour
             double ask = Market.AskPrice(station, g, mid) * _buyFactor, bid = Market.BidPrice(station, g, mid) * _sellFactor;
             int have = hold.Count(g, ship);
             int canBuy = inv.MaxBuy(station, g, stationNow), canSell = inv.MaxSell(station, g, stationNow);
+            bool buysIt = Market.Buys(station, g);
 
             bool spoils = g.Def.Spoils;
             double quality = hold.Quality(g, ship);
@@ -234,7 +236,7 @@ public class CommsPanel : MonoBehaviour
                             + (spoils ? " (quality " + (quality * 100.0).ToString("F0") + "%)" : "")
                             + "   (you have " + have + ")");
             GUILayout.Label("    station stock " + inv.Stock(station, g, stationNow).ToString("F0") + " of " + inv.Capacity(station, g).ToString("F0")
-                            + (canBuy == 0 ? "   OUT OF STOCK" : "") + (canSell == 0 ? "   STORES FULL" : ""));
+                            + (canBuy == 0 ? "   OUT OF STOCK" : "") + (!buysIt ? "   DOES NOT BUY THIS" : canSell == 0 ? "   STORES FULL" : ""));
             if (spoils)
             {
                 int spoiled = hold.Spoiled(g, ship);
@@ -277,6 +279,7 @@ public class CommsPanel : MonoBehaviour
             if (!buying && quantity > inv.MaxSell(station, good, stationNow))
             {
                 int n = inv.MaxSell(station, good, stationNow);
+                if (!Market.Buys(station, good)) { _ship.SetStatus("This station does not buy " + good + "."); return; }
                 _ship.SetStatus(n <= 0 ? "The station's stores are full of " + good + "." : "The station can only take " + n + " more " + good + ".");
                 return;
             }

@@ -5,7 +5,7 @@
 # affinity        one line per economy, "economy buys X sells Y" (the words can come in either order, and
 #                 commas and colons are fine). Both are multiples of the market price:
 #                   sells  what a station of that economy charges you. Low where the good is made, high where it is scarce.
-#                   buys   what it pays you. High where the good is wanted.
+#                   buys   what it pays you. High where the good is wanted. Zero means it never takes the good back.
 #                 Leave one out and it follows the other with the usual gap. A single number, "farm 0.4", sets both with the
 #                 usual gap either side. A station never pays more than it charges.
 #                 A station always trades a good that names its economy here. Others only sometimes.

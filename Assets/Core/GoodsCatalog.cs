@@ -20,7 +20,7 @@ namespace RelativisticTrader.Core
         public string[] Suffixes = { "Station" };
     }
 
-    /// <summary>What a station charges and what it pays, as factors on the good's market price.</summary>
+    /// <summary>What a station charges and what it pays, as factors on the good's market price. Buys can be zero: it never takes the good back.</summary>
     public struct PriceFactors
     {
         public double Sells;
@@ -289,13 +289,13 @@ namespace RelativisticTrader.Core
             for (int i = 1; i + 1 < t.Length; i += 2)
             {
                 string word = t[i].ToLowerInvariant();
-                if (!Number(t[i + 1], out n) || n <= 0.0) return false;
-                if (word == "sells") sells = n;
-                else if (word == "buys") buys = n;
+                if (!Number(t[i + 1], out n)) return false;
+                if (word == "sells" && n > 0.0) sells = n;
+                else if (word == "buys" && n >= 0.0) buys = n;   // zero buys means the station never takes the good back
                 else return false;
             }
             if (sells < 0.0 && buys < 0.0) return false;
-            if (sells < 0.0) sells = buys / Market.MinBidOverAsk;
+            if (sells < 0.0) sells = buys > 0.0 ? buys / Market.MinBidOverAsk : 1.0 + 0.5 * Market.Spread;
             if (buys < 0.0) buys = sells * Market.MinBidOverAsk;
             factors.Sells = sells;
             factors.Buys = buys;

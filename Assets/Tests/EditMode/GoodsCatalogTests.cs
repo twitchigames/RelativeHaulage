@@ -107,6 +107,56 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void ABuysFactorOfZeroIsAllowedButASellsFactorOfZeroIsNot()
+        {
+            var problems = new List<string>();
+            GoodDef g = GoodsCatalog.ParseGood("id: a\nprice: 1\naffinity: mining sells 1.0 buys 0.0", "a", "a.txt", problems);
+            Assert.That(problems, Is.Empty);
+            Assert.That(g.BuysFactor("mining"), Is.EqualTo(0.0));
+            Assert.That(g.SellsFactor("mining"), Is.EqualTo(1.0));
+            Assert.That(GoodsCatalog.ParseGood("id: b\nprice: 1\naffinity: mining sells 0 buys 1.0", "b", "b.txt", problems), Is.Null);
+            Assert.That(GoodsCatalog.ParseGood("id: c\nprice: 1\naffinity: mining 0", "c", "c.txt", problems), Is.Null);
+        }
+
+        [Test]
+        public void BuysZeroWithNoSellsStillSellsAtTheUsualPrice()
+        {
+            var problems = new List<string>();
+            GoodDef g = GoodsCatalog.ParseGood("id: a\nprice: 1\naffinity: mining buys 0", "a", "a.txt", problems);
+            Assert.That(g.SellsFactor("mining"), Is.EqualTo(1.0 + 0.5 * Market.Spread).Within(1e-12));
+        }
+
+        [Test]
+        public void AStationThatNeverBuysAGoodStillSellsItButRefusesToTakeItBack()
+        {
+            string ore = "id: ore\nprice: 30\naffinity: mining sells 1.0 buys 0.0\naffinity: farm 1.0\naffinity: trade 1.0";
+            TestGoods.WithCatalogue(Economies, new[] { ore }, () =>
+            {
+                Good g = GoodsCatalog.Find("ore");
+                int station = -1;
+                for (int s = 3; s < 300 && station < 0; s++) if (Market.EconomyDefOf(s).Id == "mining") station = s;
+                Assert.That(station, Is.GreaterThan(0));
+
+                var inv = new StationInventory();
+                Assert.That(Market.Trades(station, g), Is.True);
+                Assert.That(Market.Buys(station, g), Is.False);
+                Assert.That(inv.MaxBuy(station, g, 1.0), Is.GreaterThan(0));
+                Assert.That(inv.MaxSell(station, g, 1.0), Is.EqualTo(0));
+                Assert.That(Market.BidPrice(station, g, 30.0), Is.EqualTo(0.0));
+                Assert.That(Market.AskPrice(station, g, 30.0), Is.GreaterThan(0.0));
+
+                MarketPing p = Market.PingFor(station, 5);
+                Assert.That(p.Ask(g), Is.GreaterThan(0.0));
+                Assert.That(p.Bid(g), Is.EqualTo(0.0));
+
+                // Other economies still buy it.
+                int farm = -1;
+                for (int s = 3; s < 300 && farm < 0; s++) if (Market.EconomyDefOf(s).Id == "farm") farm = s;
+                Assert.That(Market.Buys(farm, g), Is.True);
+            });
+        }
+
+        [Test]
         public void AStationNeverPaysMoreThanItCharges()
         {
             // The file says the station buys for more than it sells for. The least gap is enforced anyway.
