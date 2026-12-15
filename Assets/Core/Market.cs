@@ -127,7 +127,15 @@ namespace RelativisticTrader.Core
         public static double BidFactor(int economy, Good good)
         {
             double ask = AskFactor(economy, good);
-            return Math.Min(good.Def.BuysFactor(GoodsCatalog.Economies[economy].Id), ask * MinBidOverAsk);
+            double buys = good.Def.BuysFactor(GoodsCatalog.Economies[economy].Id);
+            if (ask <= 0.0) return buys;   // it never sells, so there is nothing to buy and sell back for a profit
+            return Math.Min(buys, ask * MinBidOverAsk);
+        }
+
+        /// <summary>Whether the station sells this good to the player at all. A sells factor of zero means it never does.</summary>
+        public static bool Sells(int stationIndex, Good good)
+        {
+            return Trades(stationIndex, good) && AskFactor(EconomyOf(stationIndex), good) > 0.0;
         }
 
         /// <summary>Whether the station takes this good from the player at all. A buys factor of zero means it never does.</summary>

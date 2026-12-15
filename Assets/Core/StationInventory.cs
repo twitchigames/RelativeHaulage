@@ -90,7 +90,7 @@ namespace RelativisticTrader.Core
         /// <summary>The most units the station can sell the player now.</summary>
         public int MaxBuy(int station, Good good, double stationYears)
         {
-            if (!Market.Trades(station, good)) return 0;
+            if (!Market.Sells(station, good)) return 0;   // a station that does not trade it, or never sells it
             return (int)Math.Max(0.0, Math.Floor(Stock(station, good, stationYears)));
         }
 

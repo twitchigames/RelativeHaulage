@@ -107,15 +107,52 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
-        public void ABuysFactorOfZeroIsAllowedButASellsFactorOfZeroIsNot()
+        public void AZeroFactorIsAllowedOnOneSideButNotBoth()
         {
             var problems = new List<string>();
             GoodDef g = GoodsCatalog.ParseGood("id: a\nprice: 1\naffinity: mining sells 1.0 buys 0.0", "a", "a.txt", problems);
             Assert.That(problems, Is.Empty);
             Assert.That(g.BuysFactor("mining"), Is.EqualTo(0.0));
             Assert.That(g.SellsFactor("mining"), Is.EqualTo(1.0));
-            Assert.That(GoodsCatalog.ParseGood("id: b\nprice: 1\naffinity: mining sells 0 buys 1.0", "b", "b.txt", problems), Is.Null);
-            Assert.That(GoodsCatalog.ParseGood("id: c\nprice: 1\naffinity: mining 0", "c", "c.txt", problems), Is.Null);
+            GoodDef sink = GoodsCatalog.ParseGood("id: b\nprice: 1\naffinity: mining sells 0 buys 1.4", "b", "b.txt", problems);
+            Assert.That(sink.SellsFactor("mining"), Is.EqualTo(0.0));
+            Assert.That(sink.BuysFactor("mining"), Is.EqualTo(1.4));
+            Assert.That(GoodsCatalog.ParseGood("id: c\nprice: 1\naffinity: mining sells 0 buys 0", "c", "c.txt", problems), Is.Null);
+            Assert.That(GoodsCatalog.ParseGood("id: d\nprice: 1\naffinity: mining 0", "d", "d.txt", problems), Is.Null);
+        }
+
+        [Test]
+        public void SellsZeroWithNoBuysStillBuysAtTheUsualPrice()
+        {
+            var problems = new List<string>();
+            GoodDef g = GoodsCatalog.ParseGood("id: a\nprice: 1\naffinity: mining sells 0", "a", "a.txt", problems);
+            Assert.That(g.BuysFactor("mining"), Is.EqualTo(1.0 - 0.5 * Market.Spread).Within(1e-12));
+        }
+
+        [Test]
+        public void AStationThatNeverSellsAGoodStillBuysItButRefusesToSellIt()
+        {
+            string food = "id: grub\nprice: 25\naffinity: mining sells 0 buys 1.4\naffinity: farm 1.0\naffinity: trade 1.0";
+            TestGoods.WithCatalogue(Economies, new[] { food }, () =>
+            {
+                Good g = GoodsCatalog.Find("grub");
+                int station = -1;
+                for (int s = 3; s < 300 && station < 0; s++) if (Market.EconomyDefOf(s).Id == "mining") station = s;
+                Assert.That(station, Is.GreaterThan(0));
+
+                var inv = new StationInventory();
+                Assert.That(Market.Trades(station, g), Is.True);
+                Assert.That(Market.Sells(station, g), Is.False);
+                Assert.That(Market.Buys(station, g), Is.True);
+                Assert.That(inv.MaxBuy(station, g, 1.0), Is.EqualTo(0));
+                Assert.That(inv.MaxSell(station, g, 1.0), Is.GreaterThan(0));
+                Assert.That(Market.AskPrice(station, g, 25.0), Is.EqualTo(0.0));
+                Assert.That(Market.BidPrice(station, g, 25.0), Is.EqualTo(25.0 * 1.4).Within(1e-9));   // the floor does not cut it down
+
+                MarketPing p = Market.PingFor(station, 5);
+                Assert.That(p.Ask(g), Is.EqualTo(0.0));
+                Assert.That(p.Bid(g), Is.GreaterThan(0.0));
+            });
         }
 
         [Test]

@@ -156,8 +156,8 @@ public class CommsPanel : MonoBehaviour
             {
                 if (!p.TradesGood(g)) continue;   // this station does not deal in it
                 string sellAt = p.Bid(g) > 0.0 ? "   sell at " + p.Bid(g).ToString("F1") + Trend(p.Bid(g), before.Exists ? before.Bid(g) : p.Bid(g)) : "   NOT BOUGHT HERE";
-                GUILayout.Label("    " + g + "   buy at " + p.Ask(g).ToString("F1") + Trend(p.Ask(g), before.Exists ? before.Ask(g) : p.Ask(g))
-                                + sellAt + "   credits per unit");
+                string buyAt = p.Ask(g) > 0.0 ? "   buy at " + p.Ask(g).ToString("F1") + Trend(p.Ask(g), before.Exists ? before.Ask(g) : p.Ask(g)) : "   NOT SOLD HERE";
+                GUILayout.Label("    " + g + buyAt + sellAt + "   credits per unit");
             }
         }
 
@@ -169,7 +169,7 @@ public class CommsPanel : MonoBehaviour
             for (int k = 0; k < n; k++)
             {
                 if (!pings[k].Exists || !pings[k].TradesGood(g)) continue;
-                if (buy < 0 || pings[k].Ask(g) < pings[buy].Ask(g)) buy = k;
+                if (pings[k].Ask(g) > 0.0 && (buy < 0 || pings[k].Ask(g) < pings[buy].Ask(g))) buy = k;
                 if (pings[k].Bid(g) > 0.0 && (sell < 0 || pings[k].Bid(g) > pings[sell].Bid(g))) sell = k;
             }
             if (buy < 0 || sell < 0 || buy == sell) { GUILayout.Label("    " + g + ": nothing to compare yet."); continue; }
@@ -228,7 +228,7 @@ public class CommsPanel : MonoBehaviour
             double ask = Market.AskPrice(station, g, mid) * _buyFactor, bid = Market.BidPrice(station, g, mid) * _sellFactor;
             int have = hold.Count(g, ship);
             int canBuy = inv.MaxBuy(station, g, stationNow), canSell = inv.MaxSell(station, g, stationNow);
-            bool buysIt = Market.Buys(station, g);
+            bool buysIt = Market.Buys(station, g), sellsIt = Market.Sells(station, g);
 
             bool spoils = g.Def.Spoils;
             double quality = hold.Quality(g, ship);
@@ -236,7 +236,7 @@ public class CommsPanel : MonoBehaviour
                             + (spoils ? " (quality " + (quality * 100.0).ToString("F0") + "%)" : "")
                             + "   (you have " + have + ")");
             GUILayout.Label("    station stock " + inv.Stock(station, g, stationNow).ToString("F0") + " of " + inv.Capacity(station, g).ToString("F0")
-                            + (canBuy == 0 ? "   OUT OF STOCK" : "") + (!buysIt ? "   DOES NOT BUY THIS" : canSell == 0 ? "   STORES FULL" : ""));
+                            + (!sellsIt ? "   DOES NOT SELL THIS" : canBuy == 0 ? "   OUT OF STOCK" : "") + (!buysIt ? "   DOES NOT BUY THIS" : canSell == 0 ? "   STORES FULL" : ""));
             if (spoils)
             {
                 int spoiled = hold.Spoiled(g, ship);
@@ -249,7 +249,7 @@ public class CommsPanel : MonoBehaviour
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Buy 1")) Trade(station, g, 1, true, stationNow, ship);
             if (GUILayout.Button("Buy 10")) Trade(station, g, 10, true, stationNow, ship);
-            if (GUILayout.Button("Buy max")) Trade(station, g, Mathf.Min(Mathf.Min(hold.Free, (int)(hold.Credits / ask)), canBuy), true, stationNow, ship);
+            if (GUILayout.Button("Buy max")) Trade(station, g, ask > 0.0 ? Mathf.Min(Mathf.Min(hold.Free, (int)(hold.Credits / ask)), canBuy) : 0, true, stationNow, ship);
             if (GUILayout.Button("Sell 1")) Trade(station, g, 1, false, stationNow, ship);
             if (GUILayout.Button("Sell 10")) Trade(station, g, 10, false, stationNow, ship);
             if (GUILayout.Button("Sell all")) Trade(station, g, Mathf.Min(have, canSell), false, stationNow, ship);
@@ -273,6 +273,7 @@ public class CommsPanel : MonoBehaviour
             if (buying && quantity > inv.MaxBuy(station, good, stationNow))
             {
                 int n = inv.MaxBuy(station, good, stationNow);
+                if (!Market.Sells(station, good)) { _ship.SetStatus("This station does not sell " + good + "."); return; }
                 _ship.SetStatus(n <= 0 ? "The station is out of " + good + "." : "The station only has " + n + " " + good + " in stock.");
                 return;
             }
