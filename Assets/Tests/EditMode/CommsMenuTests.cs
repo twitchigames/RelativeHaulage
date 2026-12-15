@@ -132,6 +132,22 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void ClickingAFieldFocusesIt_ButASaleHasNoLimit()
+        {
+            var m = Opened();
+            m.Press(3, Goods, Asks); m.Press(1, Goods, Asks); m.Press(1, Goods, Asks);
+            m.FocusField(true);
+            Assert.That(m.EditingLimit, Is.True);
+            m.FocusField(false);
+            Assert.That(m.EditingLimit, Is.False);
+
+            m = Opened();
+            m.Press(3, Goods, Asks); m.Press(1, Goods, Asks); m.Press(2, Goods, Asks);   // sell
+            m.FocusField(true);
+            Assert.That(m.EditingLimit, Is.False);
+        }
+
+        [Test]
         public void CompletingAnOrderReturnsToTheFirstScreen()
         {
             var m = Opened();

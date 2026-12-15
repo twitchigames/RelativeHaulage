@@ -141,6 +141,28 @@ public static class ShipInput
 #endif
     }
 
+    /// <summary>The mouse position in screen pixels, with the origin at the bottom left.</summary>
+    public static Vector2 MouseScreenPosition()
+    {
+#if ENABLE_INPUT_SYSTEM
+        Mouse m = Mouse.current;
+        return m != null ? m.position.ReadValue() : Vector2.zero;
+#else
+        return Input.mousePosition;
+#endif
+    }
+
+    /// <summary>True on the frame the left mouse button went down.</summary>
+    public static bool PressedMouse()
+    {
+#if ENABLE_INPUT_SYSTEM
+        Mouse m = Mouse.current;
+        return m != null && m.leftButton.wasPressedThisFrame;
+#else
+        return Input.GetMouseButtonDown(0);
+#endif
+    }
+
     /// <summary>True on the frame a comms menu key went down.</summary>
     public static bool PressedMenuKey(MenuKey key)
     {

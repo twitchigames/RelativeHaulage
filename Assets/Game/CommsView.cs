@@ -13,11 +13,18 @@ public class CommsView : MonoBehaviour
 {
     public enum LineStyle { Normal, Dim, Warn, Bright }
 
+    /// <summary>A line that cannot be clicked.</summary>
+    public const int NoChoice = -1000;
+    /// <summary>Clickable lines that are not a number: send the order, fill the maximum, and pick a field to type into.</summary>
+    public const int ChoiceSend = -2, ChoiceMax = -3, ChoiceQuantity = -4, ChoiceLimit = -5;
+
     public struct Line
     {
         public string Text;
         public LineStyle Style;
-        public Line(string text, LineStyle style) { Text = text; Style = style; }
+        /// <summary>What clicking the line does: a number from 0 to 9 as if that key were pressed, or one of the Choice values. NoChoice if it is not clickable.</summary>
+        public int Choice;
+        public Line(string text, LineStyle style, int choice = NoChoice) { Text = text; Style = style; Choice = choice; }
     }
 
     [Tooltip("Replies Shown: How many of the latest replies the panel keeps and shows under the menu.")]
@@ -26,7 +33,7 @@ public class CommsView : MonoBehaviour
     public CommsMenu Menu { get; private set; }
     public CommsLink Link { get; private set; }
 
-    private struct ReplyEntry { public string Title; public List<string> Lines; public bool Failed; }
+    private struct ReplyEntry { public int Station; public string StationName; public string Title; public List<string> Lines; public bool Failed; }
 
     private ShipController _ship;
     private readonly List<ReplyEntry> _log = new List<ReplyEntry>();   // newest first
@@ -67,17 +74,37 @@ public class CommsView : MonoBehaviour
         if (digit >= 0)
         {
             if (Menu.Page == MenuPage.Order) Menu.TypeDigit(digit);
-            else
-            {
-                Good[] goods = Market.TradedGoods(st);
-                double[] limits = SuggestedLimits(st, goods);
-                Act(Menu.Press(digit, goods, limits), st);
-            }
+            else Choose(digit, st);
         }
         if (ShipInput.PressedMenuKey(MenuKey.Backspace)) Menu.Backspace();
         if (ShipInput.PressedMenuKey(MenuKey.Tab)) Menu.SwitchField();
         if (ShipInput.PressedMenuKey(MenuKey.Max) && Menu.Page == MenuPage.Order) FillMaxQuantity();
         if (ShipInput.PressedMenuKey(MenuKey.Enter) && Menu.Page == MenuPage.Order) SendOrder(st);
+    }
+
+    private void Choose(int digit, int st)
+    {
+        Good[] goods = Market.TradedGoods(st);
+        double[] limits = SuggestedLimits(st, goods);
+        Act(Menu.Press(digit, goods, limits), st);
+    }
+
+    /// <summary>A click on a line of the panel. A number acts as if that key were pressed.</summary>
+    public void Click(int choice)
+    {
+        if (!Menu.IsOpen || choice == NoChoice) return;
+        if (choice == 0) { Menu.Back(); return; }
+        int st = TalkingTo;
+        if (st < 0) return;
+
+        switch (choice)
+        {
+            case ChoiceSend: if (Menu.Page == MenuPage.Order) SendOrder(st); return;
+            case ChoiceMax: if (Menu.Page == MenuPage.Order) FillMaxQuantity(); return;
+            case ChoiceQuantity: Menu.FocusField(false); return;
+            case ChoiceLimit: Menu.FocusField(true); return;
+        }
+        if (choice >= 1 && choice <= 9 && Menu.Page != MenuPage.Order) Choose(choice, st);
     }
 
     // The latest ping that has reached the ship, which is the price the player last knew. Zero where none has.
@@ -192,7 +219,7 @@ public class CommsView : MonoBehaviour
         double buyFactor, sellFactor;
         Factors(st, r.ReceivedAt, out buyFactor, out sellFactor);
 
-        var entry = new ReplyEntry { Lines = new List<string>() };
+        var entry = new ReplyEntry { Station = st, StationName = station.Name.ToUpperInvariant(), Lines = new List<string>() };
         string date = GameCalendar.FormatDate(GameCalendar.FromYears(stationYears, _ship.startYear));
 
         switch (r.Kind)
@@ -213,8 +240,8 @@ public class CommsView : MonoBehaviour
                 CommsReply prices = CommsReplies.Prices(r, stationYears, _ship.Inventory, buyFactor, sellFactor);
                 entry.Title = "PRICES   " + date;
                 foreach (PriceLine line in prices.Prices)
-                    entry.Lines.Add(line.Good.ToString().ToUpperInvariant() + "   BUY " + (line.Ask > 0.0 ? line.Ask.ToString("F1") : "--")
-                                    + "   SELL " + (line.Bid > 0.0 ? line.Bid.ToString("F1") : "--") + "   STOCK " + line.Stock.ToString("F0"));
+                    entry.Lines.Add(line.Good.ToString().ToUpperInvariant() + "  BUY " + (line.Ask > 0.0 ? line.Ask.ToString("F1") : "--")
+                                    + " SELL " + (line.Bid > 0.0 ? line.Bid.ToString("F1") : "--") + " STK " + line.Stock.ToString("F0"));
                 break;
             }
             case CommsKind.DockingPermission:
@@ -242,7 +269,6 @@ public class CommsView : MonoBehaviour
             }
         }
 
-        entry.Title = station.Name.ToUpperInvariant() + "   " + entry.Title;
         _log.Insert(0, entry);
         while (_log.Count > Mathf.Max(1, repliesShown)) _log.RemoveAt(_log.Count - 1);
     }
@@ -266,7 +292,7 @@ public class CommsView : MonoBehaviour
         {
             o.Add(new Line("NO STATION TARGETED", LineStyle.Warn));
             o.Add(new Line("TARGET A STATION TO TALK TO IT", LineStyle.Dim));
-            o.Add(new Line("C OR ESC TO CLOSE", LineStyle.Dim));
+            o.Add(new Line("C OR ESC TO CLOSE", LineStyle.Dim, 0));
             AddReplies(o);
             return;
         }
@@ -281,17 +307,17 @@ public class CommsView : MonoBehaviour
         switch (Menu.Page)
         {
             case MenuPage.Root:
-                o.Add(new Line("1  DOCKING PERMISSION", LineStyle.Normal));
-                o.Add(new Line("2  CURRENT PRICES   " + CommsLink.PricesCharge.ToString("F0") + " CR", LineStyle.Normal));
-                o.Add(new Line("3  TRADE", LineStyle.Normal));
-                o.Add(new Line("4  PEOPLE AND SERVICES", LineStyle.Normal));
-                o.Add(new Line("C OR ESC TO CLOSE", LineStyle.Dim));
+                o.Add(new Line("1  DOCKING PERMISSION", LineStyle.Normal, 1));
+                o.Add(new Line("2  CURRENT PRICES   " + CommsLink.PricesCharge.ToString("F0") + " CR", LineStyle.Normal, 2));
+                o.Add(new Line("3  TRADE", LineStyle.Normal, 3));
+                o.Add(new Line("4  PEOPLE AND SERVICES", LineStyle.Normal, 4));
+                o.Add(new Line("C OR ESC TO CLOSE", LineStyle.Dim, 0));
                 break;
 
             case MenuPage.People:
                 o.Add(new Line("PEOPLE AND SERVICES", LineStyle.Bright));
-                o.Add(new Line("1  STATION INFO", LineStyle.Normal));
-                o.Add(new Line("0 OR ESC  BACK", LineStyle.Dim));
+                o.Add(new Line("1  STATION INFO", LineStyle.Normal, 1));
+                o.Add(new Line("0 OR ESC  BACK", LineStyle.Dim, 0));
                 break;
 
             case MenuPage.Goods:
@@ -304,25 +330,28 @@ public class CommsView : MonoBehaviour
                     string price = p.Exists ? "BUY " + (p.Ask(goods[i]) > 0.0 ? p.Ask(goods[i]).ToString("F1") : "--")
                                               + "  SELL " + (p.Bid(goods[i]) > 0.0 ? p.Bid(goods[i]).ToString("F1") : "--")
                                             : "NO PRICE KNOWN";
-                    o.Add(new Line((i + 1) + "  " + goods[i].ToString().ToUpperInvariant() + "   " + price, LineStyle.Normal));
+                    o.Add(new Line((i + 1) + "  " + goods[i].ToString().ToUpperInvariant() + "   " + price, LineStyle.Normal, i + 1));
                 }
-                o.Add(new Line("0 OR ESC  BACK", LineStyle.Dim));
+                o.Add(new Line("0 OR ESC  BACK", LineStyle.Dim, 0));
                 break;
             }
 
             case MenuPage.Side:
                 o.Add(new Line(Menu.Picked.ToString().ToUpperInvariant(), LineStyle.Bright));
-                o.Add(new Line("1  BUY", LineStyle.Normal));
-                o.Add(new Line("2  SELL", LineStyle.Normal));
-                o.Add(new Line("0 OR ESC  BACK", LineStyle.Dim));
+                o.Add(new Line("1  BUY", LineStyle.Normal, 1));
+                o.Add(new Line("2  SELL", LineStyle.Normal, 2));
+                o.Add(new Line("0 OR ESC  BACK", LineStyle.Dim, 0));
                 break;
 
             default:
                 o.Add(new Line((Menu.Buying ? "BUY   " : "SELL   ") + Menu.Picked.ToString().ToUpperInvariant(), LineStyle.Bright));
-                o.Add(new Line((Menu.EditingLimit ? "  " : "> ") + "QUANTITY        " + Menu.Quantity + (Menu.EditingLimit ? "" : "_"), LineStyle.Normal));
+                o.Add(new Line((Menu.EditingLimit ? "  " : "> ") + "QUANTITY        " + Menu.Quantity + (Menu.EditingLimit ? "" : "_"), LineStyle.Normal, ChoiceQuantity));
                 if (Menu.Buying)
-                    o.Add(new Line((Menu.EditingLimit ? "> " : "  ") + "LIMIT PER UNIT  " + Menu.Limit + (Menu.EditingLimit ? "_" : ""), LineStyle.Normal));
-                o.Add(new Line("ENTER SEND   TAB NEXT FIELD   + MAX   ESC BACK", LineStyle.Dim));
+                    o.Add(new Line((Menu.EditingLimit ? "> " : "  ") + "LIMIT PER UNIT  " + Menu.Limit + (Menu.EditingLimit ? "_" : ""), LineStyle.Normal, ChoiceLimit));
+                o.Add(new Line("TYPE DIGITS   TAB SWITCH FIELD", LineStyle.Dim));
+                o.Add(new Line("ENTER  SEND ORDER", LineStyle.Normal, ChoiceSend));
+                o.Add(new Line("+  MAX QUANTITY", LineStyle.Normal, ChoiceMax));
+                o.Add(new Line("ESC  BACK", LineStyle.Dim, 0));
                 if (_ship.Hold != null)
                     o.Add(new Line("CREDITS " + _ship.Hold.Credits.ToString("N0") + "   FREE ROOM " + _ship.Hold.Free, LineStyle.Dim));
                 break;
@@ -339,6 +368,7 @@ public class CommsView : MonoBehaviour
         o.Add(new Line("REPLIES", LineStyle.Dim));
         for (int i = 0; i < _log.Count; i++)
         {
+            if (_log[i].Station != TalkingTo) o.Add(new Line(_log[i].StationName, LineStyle.Dim));
             o.Add(new Line(_log[i].Title, LineStyle.Bright));
             foreach (string text in _log[i].Lines) o.Add(new Line(text, _log[i].Failed ? LineStyle.Warn : LineStyle.Normal));
         }

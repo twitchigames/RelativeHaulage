@@ -134,6 +134,14 @@ namespace RelativisticTrader.Core
             Quantity = Math.Max(0L, Math.Min(quantity, 999999999L)).ToString();
         }
 
+        /// <summary>Choose which field typing goes to, such as when the player clicks one. A sale has no limit field.</summary>
+        public void FocusField(bool limit)
+        {
+            if (!IsOpen || Page != MenuPage.Order) return;
+            if (limit && !Buying) return;
+            EditingLimit = limit;
+        }
+
         /// <summary>Move typing between the quantity and the price limit. A sale has no limit, so it stays on the quantity.</summary>
         public void SwitchField()
         {

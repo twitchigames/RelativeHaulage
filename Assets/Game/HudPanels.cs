@@ -56,7 +56,8 @@ public class HudPanels : MonoBehaviour
     private Label _tgtName, _tgtSub, _tgtInfo1, _tgtInfo2;
 
     // The comms panel takes over the target panel's space while it is open.
-    private const int CommsLineCount = 24;
+    private const int CommsLineCount = 23;
+    private int _hoverLine = -1;
     private CommsView _comms;
     private VisualElement _commsBox;
     private readonly List<Label> _commsLabels = new List<Label>();
@@ -286,8 +287,8 @@ public class HudPanels : MonoBehaviour
         _commsBox.Add(HudStyle.Hairline(6f, 8f));
         for (int i = 0; i < CommsLineCount; i++)
         {
-            Label l = HudStyle.MonoLabel("", 13f, HudStyle.Mid, TextAnchor.MiddleLeft);
-            l.style.height = 17f;
+            Label l = HudStyle.MonoLabel("", 15f, HudStyle.Mid, TextAnchor.MiddleLeft);
+            l.style.height = 20f;
             l.style.flexShrink = 0f;
             _commsBox.Add(l);
             _commsLabels.Add(l);
@@ -299,15 +300,36 @@ public class HudPanels : MonoBehaviour
     {
         _commsLines.Clear();
         _comms.BuildLines(_commsLines);
+        FindHoveredLine();
         for (int i = 0; i < _commsLabels.Count; i++)
         {
-            if (i >= _commsLines.Count) { HudStyle.SetText(_commsLabels[i], ""); continue; }
+            if (i >= _commsLines.Count) { HudStyle.SetText(_commsLabels[i], ""); _commsLabels[i].style.backgroundColor = Color.clear; continue; }
             CommsView.Line line = _commsLines[i];
             HudStyle.SetText(_commsLabels[i], line.Text);
-            _commsLabels[i].style.color = line.Style == CommsView.LineStyle.Bright ? HudStyle.Bright
+            _commsLabels[i].style.color = i == _hoverLine ? HudStyle.Bright
+                                        : line.Style == CommsView.LineStyle.Bright ? HudStyle.Bright
                                         : line.Style == CommsView.LineStyle.Dim ? HudStyle.Dim
                                         : line.Style == CommsView.LineStyle.Warn ? HudStyle.Warn
                                         : HudStyle.Mid;
+            _commsLabels[i].style.backgroundColor = i == _hoverLine ? new Color32(0x12, 0x3a, 0x26, 255) : Color.clear;
+        }
+
+        // A click on a line does what its number key would do. Lines are placed from the lines just built, so they match what was clicked.
+        if (_hoverLine >= 0 && ShipInput.PressedMouse()) _comms.Click(_commsLines[_hoverLine].Choice);
+    }
+
+    // Which clickable line the mouse is over, or -1. The mouse comes in screen pixels; the panel works in its own scaled units.
+    private void FindHoveredLine()
+    {
+        _hoverLine = -1;
+        VisualElement root = _doc != null ? _doc.rootVisualElement : null;
+        if (root == null || root.panel == null) return;
+        Vector2 mouse = ShipInput.MouseScreenPosition();
+        Vector2 p = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(mouse.x, Screen.height - mouse.y));
+        for (int i = 0; i < _commsLabels.Count && i < _commsLines.Count; i++)
+        {
+            if (_commsLines[i].Choice == CommsView.NoChoice) continue;
+            if (_commsLabels[i].worldBound.Contains(p)) { _hoverLine = i; return; }
         }
     }
 
