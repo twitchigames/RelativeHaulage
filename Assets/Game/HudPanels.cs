@@ -58,6 +58,7 @@ public class HudPanels : MonoBehaviour
     // The comms panel takes over the target panel's space while it is open.
     private const int CommsLineCount = 23;
     private int _hoverLine = -1;
+    private static readonly Color HoverFill = new Color(0.07f, 0.23f, 0.15f, 1f);   // a plain Color, as the style fields take one
     private CommsView _comms;
     private VisualElement _commsBox;
     private readonly List<Label> _commsLabels = new List<Label>();
@@ -311,7 +312,7 @@ public class HudPanels : MonoBehaviour
                                         : line.Style == CommsView.LineStyle.Dim ? HudStyle.Dim
                                         : line.Style == CommsView.LineStyle.Warn ? HudStyle.Warn
                                         : HudStyle.Mid;
-            _commsLabels[i].style.backgroundColor = i == _hoverLine ? new Color32(0x12, 0x3a, 0x26, 255) : Color.clear;
+            _commsLabels[i].style.backgroundColor = i == _hoverLine ? HoverFill : Color.clear;
         }
 
         // A click on a line does what its number key would do. Lines are placed from the lines just built, so they match what was clicked.
