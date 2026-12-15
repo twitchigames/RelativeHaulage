@@ -121,6 +121,17 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void ASetQuantityReplacesWhatWasTyped_AndNeverGoesBelowZero()
+        {
+            var m = Opened();
+            m.Press(3, Goods, Asks); m.Press(1, Goods, Asks); m.Press(1, Goods, Asks);
+            m.SetQuantity(42);
+            Assert.That(m.Quantity, Is.EqualTo("42"));
+            m.SetQuantity(-5);
+            Assert.That(m.Quantity, Is.EqualTo("0"));
+        }
+
+        [Test]
         public void CompletingAnOrderReturnsToTheFirstScreen()
         {
             var m = Opened();

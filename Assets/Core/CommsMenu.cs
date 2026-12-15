@@ -127,6 +127,13 @@ namespace RelativisticTrader.Core
             else if (Quantity.Length > 0) Quantity = Quantity.Substring(0, Quantity.Length - 1);
         }
 
+        /// <summary>Put a quantity into the quantity field, such as the most the player can buy or sell. Below zero counts as zero.</summary>
+        public void SetQuantity(long quantity)
+        {
+            if (!IsOpen || Page != MenuPage.Order) return;
+            Quantity = Math.Max(0L, Math.Min(quantity, 999999999L)).ToString();
+        }
+
         /// <summary>Move typing between the quantity and the price limit. A sale has no limit, so it stays on the quantity.</summary>
         public void SwitchField()
         {

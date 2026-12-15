@@ -76,6 +76,7 @@ public class CommsView : MonoBehaviour
         }
         if (ShipInput.PressedMenuKey(MenuKey.Backspace)) Menu.Backspace();
         if (ShipInput.PressedMenuKey(MenuKey.Tab)) Menu.SwitchField();
+        if (ShipInput.PressedMenuKey(MenuKey.Max) && Menu.Page == MenuPage.Order) FillMaxQuantity();
         if (ShipInput.PressedMenuKey(MenuKey.Enter) && Menu.Page == MenuPage.Order) SendOrder(st);
     }
 
@@ -112,6 +113,36 @@ public class CommsView : MonoBehaviour
         if (Link.TrySend(kind, st, _ship.Stations.Body(st), _ship.Ship, _ship.Hold, out r, out why))
             Note(kind == CommsKind.Prices ? "REQUEST SENT   " + CommsLink.PricesCharge.ToString("F0") + " CR TAKEN" : "REQUEST SENT");
         else Note(why);
+    }
+
+    // The most the player can order. A buy is limited first by the credits (each unit is held at the price limit) and then by the free
+    // room in the hold. A sale is everything of the good that is fresh and not already set aside for another sale.
+    private void FillMaxQuantity()
+    {
+        CargoHold hold = _ship.Hold;
+        if (hold == null) return;
+        Good good = Menu.Picked;
+
+        if (Menu.Buying)
+        {
+            long limit;
+            if (!long.TryParse(Menu.Limit, out limit) || limit <= 0)
+            {
+                Note("SET A PRICE LIMIT FIRST");
+                return;
+            }
+            long byCredits = (long)Math.Floor(hold.Credits / limit);
+            long max = Math.Min(byCredits, (long)hold.Free);
+            Menu.SetQuantity(max);
+            Note(max <= 0 ? (byCredits <= 0 ? "NOT ENOUGH CREDITS" : "NO FREE ROOM IN THE HOLD")
+                          : "MAX " + max + (max == byCredits ? "   LIMITED BY CREDITS" : "   LIMITED BY HOLD ROOM"));
+        }
+        else
+        {
+            int max = Math.Max(0, hold.Count(good, _ship.Ship.ProperTime) - hold.Reserved(good));
+            Menu.SetQuantity(max);
+            Note(max <= 0 ? "NOTHING TO SELL" : "MAX " + max);
+        }
     }
 
     private void SendOrder(int st)
@@ -291,7 +322,7 @@ public class CommsView : MonoBehaviour
                 o.Add(new Line((Menu.EditingLimit ? "  " : "> ") + "QUANTITY        " + Menu.Quantity + (Menu.EditingLimit ? "" : "_"), LineStyle.Normal));
                 if (Menu.Buying)
                     o.Add(new Line((Menu.EditingLimit ? "> " : "  ") + "LIMIT PER UNIT  " + Menu.Limit + (Menu.EditingLimit ? "_" : ""), LineStyle.Normal));
-                o.Add(new Line("ENTER SEND   TAB NEXT FIELD   ESC BACK", LineStyle.Dim));
+                o.Add(new Line("ENTER SEND   TAB NEXT FIELD   M MAX   ESC BACK", LineStyle.Dim));
                 if (_ship.Hold != null)
                     o.Add(new Line("CREDITS " + _ship.Hold.Credits.ToString("N0") + "   FREE ROOM " + _ship.Hold.Free, LineStyle.Dim));
                 break;

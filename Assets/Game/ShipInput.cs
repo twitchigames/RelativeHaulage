@@ -16,7 +16,7 @@ public enum Ctl
 }
 
 /// <summary>Keys the comms menu reads while it is open.</summary>
-public enum MenuKey { Enter, Backspace, Escape, Tab }
+public enum MenuKey { Enter, Backspace, Escape, Tab, Max }
 
 public static class ShipInput
 {
@@ -152,6 +152,7 @@ public static class ShipInput
             case MenuKey.Enter: return kb[Key.Enter].wasPressedThisFrame || kb[Key.NumpadEnter].wasPressedThisFrame;
             case MenuKey.Backspace: return kb[Key.Backspace].wasPressedThisFrame;
             case MenuKey.Escape: return kb[Key.Escape].wasPressedThisFrame;
+            case MenuKey.Max: return kb[Key.M].wasPressedThisFrame;
             default: return kb[Key.Tab].wasPressedThisFrame;
         }
 #else
@@ -160,6 +161,7 @@ public static class ShipInput
             case MenuKey.Enter: return Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
             case MenuKey.Backspace: return Input.GetKeyDown(KeyCode.Backspace);
             case MenuKey.Escape: return Input.GetKeyDown(KeyCode.Escape);
+            case MenuKey.Max: return Input.GetKeyDown(KeyCode.M);
             default: return Input.GetKeyDown(KeyCode.Tab);
         }
 #endif
