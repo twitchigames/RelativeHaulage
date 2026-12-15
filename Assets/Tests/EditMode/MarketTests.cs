@@ -61,8 +61,8 @@ namespace RelativisticTrader.Core.Tests
         public void MachineryAndElectronics_AreDearerAtATradePostThanAtAnIndustrialStation()
         {
             int works = TestGoods.Economy("industrial"), trade = TestGoods.Economy("trade");
-            Assert.That(Market.EconomyFactor(trade, TestGoods.Machinery), Is.GreaterThan(Market.EconomyFactor(works, TestGoods.Machinery)));
-            Assert.That(Market.EconomyFactor(trade, TestGoods.Electronics), Is.GreaterThan(Market.EconomyFactor(works, TestGoods.Electronics)));
+            Assert.That(Market.AskFactor(trade, TestGoods.Machinery), Is.GreaterThan(Market.AskFactor(works, TestGoods.Machinery)));
+            Assert.That(Market.AskFactor(trade, TestGoods.Electronics), Is.GreaterThan(Market.AskFactor(works, TestGoods.Electronics)));
         }
 
         [Test]
@@ -75,7 +75,12 @@ namespace RelativisticTrader.Core.Tests
         public void EveryGoodHasAPriceInAPing()
         {
             var p = Market.PingFor(0, 5);
-            foreach (Good g in Market.TradedGoods(0)) Assert.That(p.Price(g), Is.GreaterThan(0.0));
+            foreach (Good g in Market.TradedGoods(0))
+            {
+                Assert.That(p.Price(g), Is.GreaterThan(0.0));
+                Assert.That(p.Bid(g), Is.GreaterThan(0.0));
+                Assert.That(p.Ask(g), Is.GreaterThan(p.Bid(g)));
+            }
             foreach (Good g in Market.AllGoods) Assert.That(p.TradesGood(g), Is.EqualTo(Market.Trades(0, g)));
         }
     }

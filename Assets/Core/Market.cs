@@ -12,9 +12,16 @@ namespace RelativisticTrader.Core
         public double StationYears { get { return Month / 12.0; } }
         /// <summary>Price per unit, indexed by <see cref="Good.Index"/>. Zero for a good the station does not trade.</summary>
         public double[] Prices;
+        /// <summary>What the station charges per unit, indexed by <see cref="Good.Index"/>. Zero for a good it does not trade.</summary>
+        public double[] Asks;
+        /// <summary>What the station pays per unit, indexed by <see cref="Good.Index"/>. Zero for a good it does not trade.</summary>
+        public double[] Bids;
         /// <summary>Whether the station trades each good, indexed by <see cref="Good.Index"/>.</summary>
         public bool[] Trades;
+        /// <summary>The market price, which is between what the station pays and what it charges.</summary>
         public double Price(Good g) { return Prices[g.Index]; }
+        public double Ask(Good g) { return Asks[g.Index]; }
+        public double Bid(Good g) { return Bids[g.Index]; }
         public bool TradesGood(Good g) { return Trades[g.Index]; }
     }
 
@@ -33,11 +40,17 @@ namespace RelativisticTrader.Core
         public const double PingsPerYear = 12.0;
         public const double SlowKnotYears = 1.5;
         public const double FastKnotYears = 1.0 / 12.0;
-        /// <summary>The gap between what a station pays and what it charges, as a fraction of the mid price.</summary>
+        /// <summary>
+        /// The usual gap between what a station pays and what it charges, as a fraction of the mid price. It is what a good
+        /// gets from an economy that names no buys or sells factor.
+        /// </summary>
         public const double Spread = 0.06;
 
-        public static double AskPrice(double mid) { return mid * (1.0 + 0.5 * Spread); }   // the player buys at this
-        public static double BidPrice(double mid) { return mid * (1.0 - 0.5 * Spread); }   // the player sells at this
+        /// <summary>
+        /// A station never pays more than this fraction of what it charges, however its factors are written, so there is no loop
+        /// of buying and selling at one station for free money. It is the usual gap.
+        /// </summary>
+        public const double MinBidOverAsk = (1.0 - 0.5 * Spread) / (1.0 + 0.5 * Spread);
 
         public const double SlowSwing = 0.30;   // log-price swing from the slow wander
         public const double FastSwing = 0.12;   // and from the fast one
@@ -101,11 +114,27 @@ namespace RelativisticTrader.Core
 
         public static EconomyDef EconomyDefOf(int stationIndex) { return GoodsCatalog.Economies[EconomyOf(stationIndex)]; }
 
-        /// <summary>How an economy scales a good's price: cheap where it is made, dear where it is needed. One where the good is silent about it.</summary>
-        public static double EconomyFactor(int economy, Good good)
+        /// <summary>The factor on the market price when the player buys from this economy: low where the good is made, high where it is scarce.</summary>
+        public static double AskFactor(int economy, Good good)
         {
-            return good.Def.FactorFor(GoodsCatalog.Economies[economy].Id);
+            return good.Def.SellsFactor(GoodsCatalog.Economies[economy].Id);
         }
+
+        /// <summary>
+        /// The factor on the market price when the player sells to this economy: high where the good is wanted. It is held
+        /// below the ask by the usual gap, so a station never pays more than it charges.
+        /// </summary>
+        public static double BidFactor(int economy, Good good)
+        {
+            double ask = AskFactor(economy, good);
+            return Math.Min(good.Def.BuysFactor(GoodsCatalog.Economies[economy].Id), ask * MinBidOverAsk);
+        }
+
+        /// <summary>What the station charges the player per unit, from the market price at the time.</summary>
+        public static double AskPrice(int stationIndex, Good good, double mid) { return mid * AskFactor(EconomyOf(stationIndex), good); }
+
+        /// <summary>What the station pays the player per unit, from the market price at the time.</summary>
+        public static double BidPrice(int stationIndex, Good good, double mid) { return mid * BidFactor(EconomyOf(stationIndex), good); }
 
         // ---- Which goods a station trades ----
 
@@ -151,11 +180,14 @@ namespace RelativisticTrader.Core
 
         // ---- Prices ----
 
-        /// <summary>Base price in credits per unit: the good's recommended price, scaled by what the station makes (cheap) or needs (dear), with some character of its own.</summary>
+        /// <summary>
+        /// The market price level in credits per unit: the good's recommended price with some character of its own at each
+        /// station. What the station charges and pays are this times the economy's ask and bid factors.
+        /// </summary>
         public static double BasePrice(int stationIndex, Good good)
         {
             double jitter = Math.Exp((Unit(stationIndex, good.Salt(10)) - 0.5) * 0.4);   // about plus or minus 20 percent
-            return good.Def.Price * EconomyFactor(EconomyOf(stationIndex), good) * jitter;
+            return good.Def.Price * jitter;
         }
 
         /// <summary>The price in credits per unit at a time on the station's own clock, in years.</summary>
@@ -180,13 +212,18 @@ namespace RelativisticTrader.Core
             double t = month / PingsPerYear;
             Good[] all = GoodsCatalog.AllGoods;
             var prices = new double[all.Length];
+            var asks = new double[all.Length];
+            var bids = new double[all.Length];
             var trades = new bool[all.Length];
             foreach (Good g in TradedGoods(stationIndex))
             {
                 trades[g.Index] = true;
-                prices[g.Index] = PriceAt(stationIndex, g, t, inventory);
+                double mid = PriceAt(stationIndex, g, t, inventory);
+                prices[g.Index] = mid;
+                asks[g.Index] = AskPrice(stationIndex, g, mid);
+                bids[g.Index] = BidPrice(stationIndex, g, mid);
             }
-            return new MarketPing { Exists = month >= 0, Month = month, Prices = prices, Trades = trades };
+            return new MarketPing { Exists = month >= 0, Month = month, Prices = prices, Asks = asks, Bids = bids, Trades = trades };
         }
 
         /// <summary>
@@ -199,7 +236,7 @@ namespace RelativisticTrader.Core
             if (month < 0)
             {
                 int n = GoodsCatalog.Count;
-                return new MarketPing { Exists = false, Month = -1, Prices = new double[n], Trades = new bool[n] };
+                return new MarketPing { Exists = false, Month = -1, Prices = new double[n], Asks = new double[n], Bids = new double[n], Trades = new bool[n] };
             }
             return PingFor(stationIndex, month, inventory);
         }

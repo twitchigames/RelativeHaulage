@@ -20,6 +20,13 @@ namespace RelativisticTrader.Core
         public string[] Suffixes = { "Station" };
     }
 
+    /// <summary>What a station charges and what it pays, as factors on the good's market price.</summary>
+    public struct PriceFactors
+    {
+        public double Sells;
+        public double Buys;
+    }
+
     /// <summary>One kind of cargo, as read from a text file.</summary>
     public sealed class GoodDef
     {
@@ -34,13 +41,30 @@ namespace RelativisticTrader.Core
         /// design says what the law does.
         /// </summary>
         public string Legal = "";
-        /// <summary>Economy id to price factor: below 1 where the good is made (cheap), above 1 where it is needed (dear).</summary>
-        public readonly Dictionary<string, double> Affinity = new Dictionary<string, double>();
+        /// <summary>
+        /// Economy id to the two price factors for a station of that economy. Sells is what the station charges the player
+        /// (below 1 where the good is made, above 1 where it is scarce). Buys is what the station pays the player (high where
+        /// the good is wanted). An economy named here always trades the good. One not named gets the default spread round 1.
+        /// </summary>
+        public readonly Dictionary<string, PriceFactors> Affinity = new Dictionary<string, PriceFactors>();
         /// <summary>A number made from the id alone, so a good keeps its prices and stock when other goods are added or removed.</summary>
         public uint Hash;
 
         public bool Spoils { get { return ShelfLifeDays > 0.0; } }
-        public double FactorFor(string economyId) { double f; return Affinity.TryGetValue(economyId, out f) ? f : 1.0; }
+
+        /// <summary>The factor on the market price when the player buys from a station of this economy.</summary>
+        public double SellsFactor(string economyId)
+        {
+            PriceFactors f;
+            return Affinity.TryGetValue(economyId, out f) ? f.Sells : 1.0 + 0.5 * Market.Spread;
+        }
+
+        /// <summary>The factor on the market price when the player sells to a station of this economy, before the minimum gap is enforced.</summary>
+        public double BuysFactor(string economyId)
+        {
+            PriceFactors f;
+            return Affinity.TryGetValue(economyId, out f) ? f.Buys : 1.0 - 0.5 * Market.Spread;
+        }
     }
 
     /// <summary>A good, as its place in the catalogue. Ask <see cref="GoodsCatalog"/> for one by id.</summary>
@@ -69,7 +93,9 @@ namespace RelativisticTrader.Core
     /// code. The base game's own goods are ordinary files in the same folders. A file in a later folder with the same id
     /// replaces the earlier one. Files hold one definition each, as lines of "key: value", with # for comments:
     ///
-    ///   Goods:      id, name, price, spoils-in-days, legal, and any number of "affinity: economy factor" lines.
+    ///   Goods:      id, name, price, spoils-in-days, legal, and any number of affinity lines, one per economy:
+    ///               "affinity: industrial buys 1.5 sells 1.2" (either word can be left out, and the other follows with the usual
+    ///               gap), or "affinity: farm 0.4" for a single factor with the usual gap either side.
     ///   Economies:  id, name, solid, and any number of "suffix: words" lines.
     /// </summary>
     public static class GoodsCatalog
@@ -235,6 +261,47 @@ namespace RelativisticTrader.Core
             return h;
         }
 
+        /// <summary>
+        /// Reads the value of an affinity line: an economy id, then either one number (both factors, with the usual gap either
+        /// side) or "sells" and/or "buys" each followed by a number. Spaces, commas and colons all separate words.
+        /// A side that is left out is worked out from the other with the usual gap.
+        /// </summary>
+        private static bool ParseAffinity(string value, out string economyId, out PriceFactors factors)
+        {
+            economyId = null;
+            factors = new PriceFactors();
+            string[] t = value.Split(new[] { ' ', '\t', ',', ':' }, StringSplitOptions.RemoveEmptyEntries);
+            if (t.Length < 2) return false;
+            economyId = CleanId(t[0]);
+            if (economyId == null) return false;
+
+            double n;
+            if (t.Length == 2)
+            {
+                if (!Number(t[1], out n) || n <= 0.0) return false;
+                factors.Sells = n * (1.0 + 0.5 * Market.Spread);
+                factors.Buys = n * (1.0 - 0.5 * Market.Spread);
+                return true;
+            }
+
+            if ((t.Length - 1) % 2 != 0) return false;
+            double sells = -1.0, buys = -1.0;
+            for (int i = 1; i + 1 < t.Length; i += 2)
+            {
+                string word = t[i].ToLowerInvariant();
+                if (!Number(t[i + 1], out n) || n <= 0.0) return false;
+                if (word == "sells") sells = n;
+                else if (word == "buys") buys = n;
+                else return false;
+            }
+            if (sells < 0.0 && buys < 0.0) return false;
+            if (sells < 0.0) sells = buys / Market.MinBidOverAsk;
+            if (buys < 0.0) buys = sells * Market.MinBidOverAsk;
+            factors.Sells = sells;
+            factors.Buys = buys;
+            return true;
+        }
+
         /// <summary>Reads one good. Returns null, with the reason added to problems, if it cannot be used.</summary>
         public static GoodDef ParseGood(string text, string fallbackId, string source, List<string> problems)
         {
@@ -265,10 +332,10 @@ namespace RelativisticTrader.Core
                         break;
                     case "affinity":
                     {
-                        string[] parts = value.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                        string economyId = parts.Length == 2 ? CleanId(parts[0]) : null;
-                        if (economyId != null && Number(parts[1], out number) && number > 0.0) def.Affinity[economyId] = number;
-                        else { problems.Add(Where(source, n) + "affinity must be 'economy-id factor' with a factor above zero."); bad = true; }
+                        string economyId;
+                        PriceFactors factors;
+                        if (ParseAffinity(value, out economyId, out factors)) def.Affinity[economyId] = factors;
+                        else { problems.Add(Where(source, n) + "affinity must look like 'economy-id buys 1.5 sells 1.2' or 'economy-id 1.2', with factors above zero."); bad = true; }
                         break;
                     }
                     default:

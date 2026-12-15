@@ -92,6 +92,8 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(a.StationsAt(0).Count, Is.EqualTo(2));   // Sol has Earth Station and the Jovian Shipyard
         }
 
+        private static double Ask(int station, Good good) { return Market.AskPrice(station, good, Market.BasePrice(station, good)); }
+
         [Test]
         public void Economies_ChangeWhatIsCheap()
         {
@@ -105,8 +107,8 @@ namespace RelativisticTrader.Core.Tests
             }
             Assert.That(farm, Is.GreaterThan(1));
             Assert.That(works, Is.GreaterThan(1));
-            Assert.That(Market.BasePrice(farm, TestGoods.Food), Is.LessThan(Market.BasePrice(works, TestGoods.Food)));
-            Assert.That(Market.BasePrice(works, TestGoods.Machinery), Is.LessThan(Market.BasePrice(farm, TestGoods.Machinery)));
+            Assert.That(Ask(farm, TestGoods.Food), Is.LessThan(Ask(works, TestGoods.Food)));
+            Assert.That(Ask(works, TestGoods.Machinery), Is.LessThan(Ask(farm, TestGoods.Machinery)));
         }
 
         [Test]

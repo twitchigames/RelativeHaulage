@@ -155,7 +155,8 @@ public class CommsPanel : MonoBehaviour
             foreach (Good g in Market.AllGoods)
             {
                 if (!p.TradesGood(g)) continue;   // this station does not deal in it
-                GUILayout.Label("    " + g + " " + p.Price(g).ToString("F1") + Trend(p.Price(g), before.Exists ? before.Price(g) : p.Price(g)) + "   credits per unit");
+                GUILayout.Label("    " + g + "   buy at " + p.Ask(g).ToString("F1") + Trend(p.Ask(g), before.Exists ? before.Ask(g) : p.Ask(g))
+                                + "   sell at " + p.Bid(g).ToString("F1") + Trend(p.Bid(g), before.Exists ? before.Bid(g) : p.Bid(g)) + "   credits per unit");
             }
         }
 
@@ -163,17 +164,17 @@ public class CommsPanel : MonoBehaviour
         GUILayout.Label("Best known trades (from the latest pings, which may be out of date):");
         foreach (Good g in Market.AllGoods)
         {
-            int buy = -1, sell = -1;
+            int buy = -1, sell = -1;   // buy where the station charges least, sell where one pays most
             for (int k = 0; k < n; k++)
             {
                 if (!pings[k].Exists || !pings[k].TradesGood(g)) continue;
-                if (buy < 0 || pings[k].Price(g) < pings[buy].Price(g)) buy = k;
-                if (sell < 0 || pings[k].Price(g) > pings[sell].Price(g)) sell = k;
+                if (buy < 0 || pings[k].Ask(g) < pings[buy].Ask(g)) buy = k;
+                if (sell < 0 || pings[k].Bid(g) > pings[sell].Bid(g)) sell = k;
             }
             if (buy < 0 || buy == sell) { GUILayout.Label("    " + g + ": nothing to compare yet."); continue; }
-            double margin = pings[sell].Price(g) - pings[buy].Price(g);
-            GUILayout.Label("    " + g + ": buy at " + _ship.Stations[known[buy]].Name + " (" + pings[buy].Price(g).ToString("F1") + "), sell at "
-                            + _ship.Stations[known[sell]].Name + " (" + pings[sell].Price(g).ToString("F1") + "), margin "
+            double margin = pings[sell].Bid(g) - pings[buy].Ask(g);
+            GUILayout.Label("    " + g + ": buy at " + _ship.Stations[known[buy]].Name + " (" + pings[buy].Ask(g).ToString("F1") + "), sell at "
+                            + _ship.Stations[known[sell]].Name + " (" + pings[sell].Bid(g).ToString("F1") + "), margin "
                             + margin.ToString("F1") + " per unit");
         }
     }
@@ -223,7 +224,7 @@ public class CommsPanel : MonoBehaviour
         {
             StationInventory inv = _ship.Inventory;
             double mid = Market.PriceAt(station, g, stationNow, inv);
-            double ask = Market.AskPrice(mid) * _buyFactor, bid = Market.BidPrice(mid) * _sellFactor;
+            double ask = Market.AskPrice(station, g, mid) * _buyFactor, bid = Market.BidPrice(station, g, mid) * _sellFactor;
             int have = hold.Count(g, ship);
             int canBuy = inv.MaxBuy(station, g, stationNow), canSell = inv.MaxSell(station, g, stationNow);
 

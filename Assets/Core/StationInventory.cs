@@ -50,7 +50,7 @@ namespace RelativisticTrader.Core
         /// <summary>The stock the station settles at for a good: large where it is made, small where it is wanted.</summary>
         public double Normal(int station, Good good)
         {
-            double factor = Math.Min(2.5, Math.Max(0.5, 1.0 / Market.EconomyFactor(Market.EconomyOf(station), good)));
+            double factor = Math.Min(2.5, Math.Max(0.5, 1.0 / Market.AskFactor(Market.EconomyOf(station), good)));
             double jitter = 0.7 + 0.7 * Market.Unit(station, good.Salt(20));
             return StockPerHold * HoldCapacity * factor * jitter;
         }
@@ -110,7 +110,7 @@ namespace RelativisticTrader.Core
             double stock = Stock(station, good, stationYears);
             double halfway = playerBuys ? stock - 0.5 * quantity : stock + 0.5 * quantity;
             double mid = Market.PriceAt(station, good, stationYears) * PressureFor(station, good, halfway);
-            return playerBuys ? Market.AskPrice(mid) : Market.BidPrice(mid);
+            return playerBuys ? Market.AskPrice(station, good, mid) : Market.BidPrice(station, good, mid);
         }
 
         /// <summary>Records a trade that went through. The station's stock falls when the player buys and rises when the player sells.</summary>

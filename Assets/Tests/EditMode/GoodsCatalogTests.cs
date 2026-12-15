@@ -49,9 +49,79 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(g.Price, Is.EqualTo(12.5));
             Assert.That(g.ShelfLifeDays, Is.EqualTo(30.0));
             Assert.That(g.Legal, Is.EqualTo("restricted"));
-            Assert.That(g.FactorFor("farm"), Is.EqualTo(0.5));
-            Assert.That(g.FactorFor("mining"), Is.EqualTo(2.0));
-            Assert.That(g.FactorFor("trade"), Is.EqualTo(1.0));
+            // One number means the usual gap either side of it.
+            Assert.That(g.SellsFactor("farm"), Is.EqualTo(0.5 * (1.0 + 0.5 * Market.Spread)).Within(1e-12));
+            Assert.That(g.BuysFactor("farm"), Is.EqualTo(0.5 * (1.0 - 0.5 * Market.Spread)).Within(1e-12));
+            Assert.That(g.SellsFactor("mining"), Is.EqualTo(2.0 * (1.0 + 0.5 * Market.Spread)).Within(1e-12));
+            // An economy the file does not name gets the usual gap round one.
+            Assert.That(g.SellsFactor("trade"), Is.EqualTo(1.0 + 0.5 * Market.Spread).Within(1e-12));
+            Assert.That(g.BuysFactor("trade"), Is.EqualTo(1.0 - 0.5 * Market.Spread).Within(1e-12));
+        }
+
+        [Test]
+        public void BuysAndSellsCanBeGivenSeparatelyInAnyOrderWithOrWithoutPunctuation()
+        {
+            var problems = new List<string>();
+            GoodDef g = GoodsCatalog.ParseGood(
+                "id: a\nprice: 1\naffinity: industrial, buys : 1.5 sells: 1.2\naffinity: mining sells 0.4 buys 0.3\naffinity: farm,sells,0.9,buys,0.8", "a", "a.txt", problems);
+            Assert.That(problems, Is.Empty);
+            Assert.That(g.BuysFactor("industrial"), Is.EqualTo(1.5));
+            Assert.That(g.SellsFactor("industrial"), Is.EqualTo(1.2));
+            Assert.That(g.BuysFactor("mining"), Is.EqualTo(0.3));
+            Assert.That(g.SellsFactor("mining"), Is.EqualTo(0.4));
+            Assert.That(g.BuysFactor("farm"), Is.EqualTo(0.8));
+            Assert.That(g.SellsFactor("farm"), Is.EqualTo(0.9));
+        }
+
+        [Test]
+        public void AFactorLeftOutFollowsTheOtherWithTheUsualGap()
+        {
+            var problems = new List<string>();
+            GoodDef g = GoodsCatalog.ParseGood("id: a\nprice: 1\naffinity: farm sells 2.0\naffinity: mining buys 1.0", "a", "a.txt", problems);
+            Assert.That(problems, Is.Empty);
+            Assert.That(g.BuysFactor("farm"), Is.EqualTo(2.0 * Market.MinBidOverAsk).Within(1e-12));
+            Assert.That(g.SellsFactor("mining"), Is.EqualTo(1.0 / Market.MinBidOverAsk).Within(1e-12));
+        }
+
+        [Test]
+        public void ABadBuysOrSellsLineSkipsTheGood()
+        {
+            var problems = new List<string>();
+            Assert.That(GoodsCatalog.ParseGood("id: a\nprice: 1\naffinity: farm buys", "a", "a.txt", problems), Is.Null);
+            Assert.That(GoodsCatalog.ParseGood("id: b\nprice: 1\naffinity: farm sells 1 buys", "b", "b.txt", problems), Is.Null);
+            Assert.That(GoodsCatalog.ParseGood("id: c\nprice: 1\naffinity: farm swaps 1.0", "c", "c.txt", problems), Is.Null);
+            Assert.That(GoodsCatalog.ParseGood("id: d\nprice: 1\naffinity: farm buys -1 sells 1", "d", "d.txt", problems), Is.Null);
+        }
+
+        [Test]
+        public void AStationThatWantsAGoodPaysMoreForItThanOneThatMakesIt()
+        {
+            string wanted = "id: iso\nprice: 40\naffinity: farm buys 1.1 sells 1.3\naffinity: mining buys 0.35 sells 0.4\naffinity: trade 1.0";
+            TestGoods.WithCatalogue(Economies, new[] { wanted }, () =>
+            {
+                Good iso = GoodsCatalog.Find("iso");
+                int farm = TestGoods.Economy("farm"), mining = TestGoods.Economy("mining");
+                Assert.That(Market.BidFactor(farm, iso), Is.GreaterThan(Market.BidFactor(mining, iso)));
+                Assert.That(Market.AskFactor(farm, iso), Is.GreaterThan(Market.AskFactor(mining, iso)));
+            });
+        }
+
+        [Test]
+        public void AStationNeverPaysMoreThanItCharges()
+        {
+            // The file says the station buys for more than it sells for. The least gap is enforced anyway.
+            string greedy = "id: iso\nprice: 40\naffinity: farm buys 2.0 sells 1.0\naffinity: trade 1.0\naffinity: mining 1.0";
+            TestGoods.WithCatalogue(Economies, new[] { greedy }, () =>
+            {
+                Good iso = GoodsCatalog.Find("iso");
+                int farm = TestGoods.Economy("farm");
+                Assert.That(Market.BidFactor(farm, iso), Is.EqualTo(Market.AskFactor(farm, iso) * Market.MinBidOverAsk).Within(1e-12));
+                for (int s = 3; s < 200; s++)
+                {
+                    double mid = Market.BasePrice(s, iso);
+                    Assert.That(Market.BidPrice(s, iso, mid), Is.LessThan(Market.AskPrice(s, iso, mid)), "station " + s);
+                }
+            });
         }
 
         [Test]
