@@ -34,7 +34,8 @@ public class HudPanels : MonoBehaviour
 
     // Time panel.
     private Label _timeNote, _shipClock, _targetKey, _targetClock;
-    private Star _clockStar;
+    private Star _clockStar;   // a struct, so whether it has been set is kept separately
+    private bool _hasClockStar;
     private float _nextClockStar;
 
     // Gauges.
@@ -403,13 +404,14 @@ public class HudPanels : MonoBehaviour
         // Time: the ship clock, and the clock of the target (or of the nearest star when there is no target).
         HudStyle.SetText(_timeNote, _ship.TimeRateLabel);
         HudStyle.SetText(_shipClock, GameCalendar.FormatDate(GameCalendar.FromYears(shipYears, _ship.startYear)));
-        if (_hud != null && (_ship.HasTarget || _clockStar == null || Time.unscaledTime >= _nextClockStar))
+        if (_hud != null && (_ship.HasTarget || !_hasClockStar || Time.unscaledTime >= _nextClockStar))
         {
             string ignored;
             _clockStar = _hud.ClockStar(s, out ignored);
+            _hasClockStar = true;
             _nextClockStar = Time.unscaledTime + 0.5f;
         }
-        if (_clockStar != null)
+        if (_hasClockStar)
             HudStyle.SetText(_targetClock, GameCalendar.FormatDate(GameCalendar.FromYears(StarClock.Reading(_clockStar, s), _ship.startYear)));
         HudStyle.SetText(_targetKey, _ship.HasTarget ? "TARGET" : "NEAREST");
 
