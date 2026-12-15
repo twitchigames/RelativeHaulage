@@ -14,14 +14,15 @@ public class FlightHud : MonoBehaviour
     private GUIStyle _statusStyle;
     private readonly StringBuilder _sb = new StringBuilder();
 
-    [Tooltip("Show Debug Overlay: The plain text readouts (speed against Sol, gamma, rapidity, power lines, nearest star). F3 turns it on and off in play. It stays on until the cockpit panels replace it.")]
-    public bool showDebugOverlay = true;
+    [Tooltip("Show Debug Overlay: The plain text readouts (speed against Sol, gamma, rapidity, power lines, nearest star). F3 turns it on and off in play. Off by default now that the cockpit panels show the main readouts.")]
+    public bool showDebugOverlay = false;
 
     private void Start()
     {
         _ship = GetComponent<ShipController>();
         if (GetComponent<CommsPanel>() == null) gameObject.AddComponent<CommsPanel>();
         if (GetComponent<HudLayout>() == null) gameObject.AddComponent<HudLayout>();
+        if (GetComponent<HudPanels>() == null) gameObject.AddComponent<HudPanels>();
     }
 
     private void Update()
@@ -195,7 +196,7 @@ public class FlightHud : MonoBehaviour
     }
 
     // The star whose clock is shown: the target if there is one, otherwise the nearest star.
-    private Star ClockStar(ShipState s, out string name)
+    public Star ClockStar(ShipState s, out string name)
     {
         if (_ship.HasTarget) { name = _ship.TargetName; return _ship.Target; }
 
@@ -234,7 +235,7 @@ public class FlightHud : MonoBehaviour
     }
 
     // Total power with an SI prefix.
-    private static string FormatWatts(double w)
+    public static string FormatWatts(double w)
     {
         string[] units = { "W", "kW", "MW", "GW", "TW", "PW" };
         int u = 0;
@@ -243,7 +244,7 @@ public class FlightHud : MonoBehaviour
     }
 
     // Power per square metre with an SI prefix.
-    private static string FormatPower(double w)
+    public static string FormatPower(double w)
     {
         if (w < 1e-3) return "0 W/m2";
         string[] units = { "W", "kW", "MW", "GW", "TW", "PW" };

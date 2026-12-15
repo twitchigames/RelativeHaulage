@@ -59,7 +59,13 @@ public class HudLayout : MonoBehaviour
         }
     }
 
-    private static float Scale { get { return Mathf.Max(0.1f, Screen.height / 900f); } }
+    /// <summary>Screen pixels per layout unit. The layout is drawn for a 900 pixel tall screen and scales with the height.</summary>
+    public static float Scale { get { return Mathf.Max(0.1f, Screen.height / 900f); } }
+
+    /// <summary>Panels that are drawn for real, so the placeholder frame is not drawn for them. Set by the panel drawing code.</summary>
+    public static readonly bool[] Covered = new bool[8];
+
+    private static bool AnyCovered { get { for (int i = 0; i < Covered.Length; i++) if (Covered[i]) return true; return false; } }
 
     /// <summary>The outer rectangle of a panel, casing included.</summary>
     public static Rect PanelRect(HudPanel panel)
@@ -121,11 +127,15 @@ public class HudLayout : MonoBehaviour
         Texture2D tex = Texture2D.whiteTexture;
         Rect view = View;
 
-        GUI.color = new Color(0.008f, 0.027f, 0.024f, 1f);
-        FillAround(new Rect(0f, 0f, Screen.width, Screen.height), view, tex);
+        if (!AnyCovered)   // once the real panels are drawn they bring their own backdrop
+        {
+            GUI.color = new Color(0.008f, 0.027f, 0.024f, 1f);
+            FillAround(new Rect(0f, 0f, Screen.width, Screen.height), view, tex);
+        }
 
         for (int i = 0; i < Names.Length; i++)
         {
+            if (Covered[i]) continue;
             Rect r = PanelRect((HudPanel)i);
             GUI.color = new Color(0.03f, 0.1f, 0.07f, 1f);
             if (i == (int)HudPanel.Main) FillAround(r, view, tex);   // the casing only; the sky shows through the window

@@ -1,0 +1,278 @@
+using System;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+/// <summary>Colours and text helpers shared by the cockpit panels.</summary>
+public static class HudStyle
+{
+    public static readonly Color Bright = new Color32(0x7d, 0xff, 0xb0, 255);
+    public static readonly Color Mid = new Color32(0x3f, 0xcf, 0x80, 255);
+    public static readonly Color Dim = new Color32(0x3f, 0xae, 0x6b, 255);
+    public static readonly Color Rim = new Color32(0x1c, 0x7a, 0x45, 255);
+    public static readonly Color Track = new Color32(0x0a, 0x1a, 0x10, 255);
+    public static readonly Color ScreenFill = new Color32(0x03, 0x09, 0x05, 255);
+    public static readonly Color Casing = new Color32(0x0c, 0x1a, 0x14, 255);
+    public static readonly Color Backdrop = new Color32(0x02, 0x07, 0x06, 255);
+    public static readonly Color Warn = new Color32(0xff, 0x8a, 0x1f, 255);
+
+    public static Font Title;       // Orbitron, for the panel titles
+    public static Font TitleBold;   // Orbitron Bold
+    public static Font Mono;        // Share Tech Mono, for the numbers
+
+    /// <summary>A single line of text with no margins or padding, ready to drop into a row.</summary>
+    public static Label Text(string text, float size, Color colour, Font font, TextAnchor align, float letterSpacing)
+    {
+        Label l = new Label(text);
+        l.pickingMode = PickingMode.Ignore;
+        l.style.fontSize = size;
+        l.style.color = colour;
+        if (font != null) l.style.unityFont = font;
+        l.style.unityTextAlign = align;
+        l.style.letterSpacing = letterSpacing;
+        l.style.whiteSpace = WhiteSpace.NoWrap;
+        l.style.overflow = Overflow.Hidden;
+        l.style.marginLeft = 0f; l.style.marginRight = 0f; l.style.marginTop = 0f; l.style.marginBottom = 0f;
+        l.style.paddingLeft = 0f; l.style.paddingRight = 0f; l.style.paddingTop = 0f; l.style.paddingBottom = 0f;
+        return l;
+    }
+
+    /// <summary>A panel title: small spaced capitals in Orbitron.</summary>
+    public static Label TitleLabel(string text)
+    {
+        return Text(text, 11f, Mid, Title, TextAnchor.MiddleLeft, 2.2f);
+    }
+
+    /// <summary>A number or short phrase in Share Tech Mono.</summary>
+    public static Label MonoLabel(string text, float size, Color colour, TextAnchor align)
+    {
+        return Text(text, size, colour, Mono, align, 0f);
+    }
+
+    /// <summary>A thin dark-green line across a panel, under its title.</summary>
+    public static VisualElement Hairline(float marginTop, float marginBottom)
+    {
+        VisualElement v = new VisualElement();
+        v.pickingMode = PickingMode.Ignore;
+        v.style.height = 1f;
+        v.style.flexShrink = 0f;
+        v.style.backgroundColor = Rim;
+        v.style.marginTop = marginTop;
+        v.style.marginBottom = marginBottom;
+        return v;
+    }
+
+    public static void SetText(Label l, string text)
+    {
+        if (l != null && l.text != text) l.text = text;
+    }
+
+    /// <summary>Blends along a list of colour stops. positions run from 0 to 1.</summary>
+    public static Color Blend(float t, float[] positions, Color[] colours)
+    {
+        if (t <= positions[0]) return colours[0];
+        for (int i = 1; i < positions.Length; i++)
+        {
+            if (t <= positions[i])
+            {
+                float k = (t - positions[i - 1]) / Mathf.Max(1e-6f, positions[i] - positions[i - 1]);
+                return Color.Lerp(colours[i - 1], colours[i], k);
+            }
+        }
+        return colours[colours.Length - 1];
+    }
+
+    private static readonly float[] Stops = { 0f, 0.45f, 1f };
+    private static readonly Color[] BatteryColours = { new Color32(0xd6, 0x2d, 0x20, 255), new Color32(0xff, 0x8a, 0x1f, 255), new Color32(0xff, 0xe9, 0x4a, 255) };
+    private static readonly Color[] ShieldColours = { new Color32(0x06, 0x20, 0x4a, 255), new Color32(0x16, 0x64, 0xc4, 255), new Color32(0x7f, 0xd0, 0xff, 255) };
+
+    /// <summary>Red when low, through orange, to yellow when full.</summary>
+    public static Color BatteryColour(float t) { return Blend(t, Stops, BatteryColours); }
+
+    /// <summary>Dark blue to light blue.</summary>
+    public static Color ShieldColour(float t) { return Blend(t, Stops, ShieldColours); }
+
+    /// <summary>A flat green.</summary>
+    public static Color GreenColour(float t) { return new Color32(0x3f, 0xe0, 0x7e, 255); }
+}
+
+/// <summary>
+/// A panel in a chamfered dark green-grey casing like the edge of a CRT, with a flat screen inside and bright corner
+/// brackets. Put the contents in <see cref="Content"/>. A panel with a hole shows what is behind its screen, which is how
+/// the main view lets the sky through.
+/// </summary>
+public class CasedPanel : VisualElement
+{
+    public const float Chamfer = 10f;
+    public const float Pad = 7f;
+
+    public readonly VisualElement Content;
+    public bool HoleInScreen;
+
+    /// <summary>The colour of the thin line round the screen. Time warp will tint this.</summary>
+    public Color RimColour = HudStyle.Rim;
+
+    public CasedPanel()
+    {
+        pickingMode = PickingMode.Ignore;
+        style.position = Position.Absolute;
+
+        Content = new VisualElement();
+        Content.pickingMode = PickingMode.Ignore;
+        Content.style.position = Position.Absolute;
+        Content.style.left = Pad; Content.style.top = Pad; Content.style.right = Pad; Content.style.bottom = Pad;
+        Content.style.overflow = Overflow.Hidden;
+        Add(Content);
+
+        generateVisualContent += Draw;
+    }
+
+    private static void Box(Painter2D p, float x, float y, float w, float h)
+    {
+        p.MoveTo(new Vector2(x, y));
+        p.LineTo(new Vector2(x + w, y));
+        p.LineTo(new Vector2(x + w, y + h));
+        p.LineTo(new Vector2(x, y + h));
+        p.ClosePath();
+    }
+
+    private static void Bracket(Painter2D p, Vector2 corner, float dx, float dy, float len)
+    {
+        p.BeginPath();
+        p.MoveTo(new Vector2(corner.x, corner.y + dy * len));
+        p.LineTo(corner);
+        p.LineTo(new Vector2(corner.x + dx * len, corner.y));
+        p.Stroke();
+    }
+
+    private void Draw(MeshGenerationContext mgc)
+    {
+        Painter2D p = mgc.painter2D;
+        float w = contentRect.width, h = contentRect.height;
+        if (w < 4f * Pad || h < 4f * Pad) return;
+        float c = Mathf.Min(Chamfer, Mathf.Min(w, h) * 0.3f);
+        float sx = Pad, sy = Pad, sw = w - Pad * 2f, sh = h - Pad * 2f;
+
+        // The casing: the chamfered outline with the screen cut out of it.
+        p.fillColor = HudStyle.Casing;
+        p.BeginPath();
+        p.MoveTo(new Vector2(c, 0f));
+        p.LineTo(new Vector2(w - c, 0f));
+        p.LineTo(new Vector2(w, c));
+        p.LineTo(new Vector2(w, h - c));
+        p.LineTo(new Vector2(w - c, h));
+        p.LineTo(new Vector2(c, h));
+        p.LineTo(new Vector2(0f, h - c));
+        p.LineTo(new Vector2(0f, c));
+        p.ClosePath();
+        Box(p, sx, sy, sw, sh);
+        p.Fill(FillRule.OddEven);
+
+        // The outer edge.
+        p.strokeColor = RimColour;
+        p.lineWidth = 1.5f;
+        p.BeginPath();
+        p.MoveTo(new Vector2(c, 0f));
+        p.LineTo(new Vector2(w - c, 0f));
+        p.LineTo(new Vector2(w, c));
+        p.LineTo(new Vector2(w, h - c));
+        p.LineTo(new Vector2(w - c, h));
+        p.LineTo(new Vector2(c, h));
+        p.LineTo(new Vector2(0f, h - c));
+        p.LineTo(new Vector2(0f, c));
+        p.ClosePath();
+        p.Stroke();
+
+        // The screen.
+        if (!HoleInScreen)
+        {
+            p.fillColor = HudStyle.ScreenFill;
+            p.BeginPath();
+            Box(p, sx, sy, sw, sh);
+            p.Fill();
+        }
+        p.strokeColor = RimColour;
+        p.lineWidth = 1f;
+        p.BeginPath();
+        Box(p, sx, sy, sw, sh);
+        p.Stroke();
+
+        // Bright corner brackets on the screen.
+        float len = Mathf.Min(12f, Mathf.Min(sw, sh) * 0.3f);
+        p.strokeColor = HudStyle.Bright;
+        p.lineWidth = 2f;
+        Bracket(p, new Vector2(sx, sy), 1f, 1f, len);
+        Bracket(p, new Vector2(sx + sw, sy), -1f, 1f, len);
+        Bracket(p, new Vector2(sx, sy + sh), 1f, -1f, len);
+        Bracket(p, new Vector2(sx + sw, sy + sh), -1f, -1f, len);
+    }
+}
+
+/// <summary>A horizontal gauge: a dark track with a coloured fill up to a level, the colour changing along the bar.</summary>
+public class GaugeBar : VisualElement
+{
+    private readonly Func<float, Color> _colour;
+    private readonly bool _ghost;
+    private float _level;
+    private float _shown = -1f;
+
+    /// <param name="colour">The colour at a position along the bar, 0 at the left and 1 at the right.</param>
+    /// <param name="ghost">Also draw the whole bar, dimly, behind the fill, so the scale can be seen.</param>
+    public GaugeBar(Func<float, Color> colour, bool ghost)
+    {
+        _colour = colour;
+        _ghost = ghost;
+        pickingMode = PickingMode.Ignore;
+        generateVisualContent += Draw;
+    }
+
+    public void Set(float level)
+    {
+        level = Mathf.Clamp01(level);
+        if (Mathf.Abs(level - _shown) < 0.002f) return;
+        _shown = level;
+        _level = level;
+        MarkDirtyRepaint();
+    }
+
+    private static void Box(Painter2D p, float x, float y, float w, float h)
+    {
+        p.BeginPath();
+        p.MoveTo(new Vector2(x, y));
+        p.LineTo(new Vector2(x + w, y));
+        p.LineTo(new Vector2(x + w, y + h));
+        p.LineTo(new Vector2(x, y + h));
+        p.ClosePath();
+    }
+
+    private void Draw(MeshGenerationContext mgc)
+    {
+        Painter2D p = mgc.painter2D;
+        float w = contentRect.width, h = contentRect.height;
+        if (w < 4f || h < 3f) return;
+
+        p.fillColor = HudStyle.Track;
+        Box(p, 0f, 0f, w, h);
+        p.Fill();
+
+        // The fill is drawn as thin slices, each its own colour, which gives the gradient.
+        float inner = w - 2f;
+        int n = Mathf.Max(1, Mathf.CeilToInt(inner / 2f));
+        float sw = inner / n;
+        int lit = Mathf.RoundToInt(_level * n);
+        for (int i = 0; i < n; i++)
+        {
+            bool on = i < lit;
+            if (!on && !_ghost) break;
+            Color col = _colour((i + 0.5f) / n);
+            if (!on) col.a = 0.3f;
+            p.fillColor = col;
+            Box(p, 1f + i * sw, 1f, sw + 0.4f, h - 2f);
+            p.Fill();
+        }
+
+        p.strokeColor = HudStyle.Rim;
+        p.lineWidth = 1f;
+        Box(p, 0.5f, 0.5f, w - 1f, h - 1f);
+        p.Stroke();
+    }
+}
