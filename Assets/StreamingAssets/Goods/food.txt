@@ -1,0 +1,15 @@
+# A good: one kind of cargo.
+# price           recommended retail price, credits per unit
+# spoils-in-days  ship days until it is worthless (leave out if it never spoils)
+# legal           default legal status. Stored, but nothing reads it yet.
+# affinity        "economy factor": below 1 where it is made (cheap), above 1 where it is needed (dear).
+#                 A station always trades a good that names its economy here. Others only sometimes.
+id: food
+name: Food
+price: 25
+spoils-in-days: 600
+legal: legal
+affinity: trade 1.0
+affinity: farm 0.4
+affinity: mining 1.6
+affinity: industrial 1.4

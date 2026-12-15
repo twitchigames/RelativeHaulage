@@ -126,7 +126,7 @@ public class CommsPanel : MonoBehaviour
             int st = known[k];
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("X", GUILayout.Width(26f))) remove = st;
-            GUILayout.Label(_ship.Stations[st].Name + "   [" + Market.EconomyOf(st) + (_ship.Stations[st].Shipyard ? ", shipyard" : "") + "]");
+            GUILayout.Label(_ship.Stations[st].Name + "   [" + Market.EconomyDefOf(st).Name + (_ship.Stations[st].Shipyard ? ", shipyard" : "") + "]");
             GUILayout.EndHorizontal();
         }
         if (remove >= 0) _ship.ForgetStation(remove);
@@ -153,7 +153,10 @@ public class CommsPanel : MonoBehaviour
             GUILayout.Label(_ship.Stations[st].Name + "   ping of " + GameCalendar.FormatDate(GameCalendar.FromYears(p.StationYears, _ship.startYear))
                             + "   (" + GameCalendar.FormatDuration(lags[k]) + " old)");
             foreach (Good g in Market.AllGoods)
+            {
+                if (!p.TradesGood(g)) continue;   // this station does not deal in it
                 GUILayout.Label("    " + g + " " + p.Price(g).ToString("F1") + Trend(p.Price(g), before.Exists ? before.Price(g) : p.Price(g)) + "   credits per unit");
+            }
         }
 
         GUILayout.Space(6f);
@@ -163,7 +166,7 @@ public class CommsPanel : MonoBehaviour
             int buy = -1, sell = -1;
             for (int k = 0; k < n; k++)
             {
-                if (!pings[k].Exists) continue;
+                if (!pings[k].Exists || !pings[k].TradesGood(g)) continue;
                 if (buy < 0 || pings[k].Price(g) < pings[buy].Price(g)) buy = k;
                 if (sell < 0 || pings[k].Price(g) > pings[sell].Price(g)) sell = k;
             }
@@ -216,7 +219,7 @@ public class CommsPanel : MonoBehaviour
         GUILayout.Label("Credits " + hold.Credits.ToString("F0") + "     Hold " + hold.Used + " / " + hold.Capacity);
         GUILayout.Space(4f);
 
-        foreach (Good g in Market.AllGoods)
+        foreach (Good g in Market.TradedGoods(station))
         {
             StationInventory inv = _ship.Inventory;
             double mid = Market.PriceAt(station, g, stationNow, inv);
@@ -224,18 +227,19 @@ public class CommsPanel : MonoBehaviour
             int have = hold.Count(g, ship);
             int canBuy = inv.MaxBuy(station, g, stationNow), canSell = inv.MaxSell(station, g, stationNow);
 
-            double quality = g == Good.Food ? hold.FoodQuality(ship) : 1.0;
+            bool spoils = g.Def.Spoils;
+            double quality = hold.Quality(g, ship);
             GUILayout.Label(g + "   buy at " + ask.ToString("F1") + "   sell at " + (bid * quality).ToString("F1")
-                            + (g == Good.Food ? " (quality " + (quality * 100.0).ToString("F0") + "%)" : "")
+                            + (spoils ? " (quality " + (quality * 100.0).ToString("F0") + "%)" : "")
                             + "   (you have " + have + ")");
             GUILayout.Label("    station stock " + inv.Stock(station, g, stationNow).ToString("F0") + " of " + inv.Capacity(station, g).ToString("F0")
                             + (canBuy == 0 ? "   OUT OF STOCK" : "") + (canSell == 0 ? "   STORES FULL" : ""));
-            if (g == Good.Food)
+            if (spoils)
             {
-                int spoiled = hold.FoodSpoiled(ship);
-                double days = hold.OldestFreshExpiresInDays(ship);
-                GUILayout.Label("    loses value over " + CargoHold.FoodShelfLifeDays.ToString("F0") + " ship days"
-                                + (days >= 0.0 ? "   oldest food is worthless in " + days.ToString("F0") + " days" : "")
+                int spoiled = hold.Spoiled(g, ship);
+                double days = hold.OldestFreshExpiresInDays(g, ship);
+                GUILayout.Label("    loses value over " + hold.ShelfLifeDaysOf(g).ToString("F0") + " ship days"
+                                + (days >= 0.0 ? "   oldest is worthless in " + days.ToString("F0") + " days" : "")
                                 + (spoiled > 0 ? "   " + spoiled + " spoiled" : ""));
             }
 
@@ -250,10 +254,10 @@ public class CommsPanel : MonoBehaviour
             GUILayout.Space(4f);
         }
 
-        if (hold.FoodSpoiled(ship) > 0 && GUILayout.Button("Dump spoiled food"))
+        if (hold.SpoiledTotal(ship) > 0 && GUILayout.Button("Dump spoiled cargo"))
         {
             int n = hold.DumpSpoiled(ship);
-            _ship.SetStatus("Dumped " + n + " spoiled food.");
+            _ship.SetStatus("Dumped " + n + " spoiled units.");
         }
     }
 

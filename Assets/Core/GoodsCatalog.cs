@@ -1,0 +1,326 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+
+namespace RelativisticTrader.Core
+{
+    /// <summary>
+    /// What a kind of station is for. It is read from a text file, so mods can add more. It decides which goods are cheap
+    /// there and which are dear (each good lists its own factor for each economy), the shape of the station's icon and the
+    /// words its stations are named with.
+    /// </summary>
+    public sealed class EconomyDef
+    {
+        public string Id;
+        public string Name;
+        /// <summary>The name of a SolidKind (Cube, Octahedron and so on) for the station icon. Empty means the game picks one.</summary>
+        public string Solid = "";
+        /// <summary>Words a station of this economy can be named with, such as "Trading Post".</summary>
+        public string[] Suffixes = { "Station" };
+    }
+
+    /// <summary>One kind of cargo, as read from a text file.</summary>
+    public sealed class GoodDef
+    {
+        public string Id;
+        public string Name;
+        /// <summary>The recommended retail price in credits per unit, before any economy or market effect.</summary>
+        public double Price;
+        /// <summary>Ship days until the good is worthless. Zero means it never spoils.</summary>
+        public double ShelfLifeDays;
+        /// <summary>
+        /// The good's default legal status, as written in its file. It is only stored for now. Nothing reads it until the
+        /// design says what the law does.
+        /// </summary>
+        public string Legal = "";
+        /// <summary>Economy id to price factor: below 1 where the good is made (cheap), above 1 where it is needed (dear).</summary>
+        public readonly Dictionary<string, double> Affinity = new Dictionary<string, double>();
+        /// <summary>A number made from the id alone, so a good keeps its prices and stock when other goods are added or removed.</summary>
+        public uint Hash;
+
+        public bool Spoils { get { return ShelfLifeDays > 0.0; } }
+        public double FactorFor(string economyId) { double f; return Affinity.TryGetValue(economyId, out f) ? f : 1.0; }
+    }
+
+    /// <summary>A good, as its place in the catalogue. Ask <see cref="GoodsCatalog"/> for one by id.</summary>
+    public readonly struct Good : IEquatable<Good>
+    {
+        public readonly int Index;
+        public Good(int index) { Index = index; }
+
+        public GoodDef Def { get { return GoodsCatalog.Goods[Index]; } }
+        public string Id { get { return Def.Id; } }
+        public string Name { get { return Def.Name; } }
+
+        /// <summary>A repeatable number for this good and a purpose, for picking random numbers that do not move when goods are added.</summary>
+        public int Salt(int purpose) { return unchecked((int)Market.Hash(Def.Hash + (uint)purpose * 0x9E3779B9u)); }   // wraps on purpose
+
+        public bool Equals(Good other) { return Index == other.Index; }
+        public override bool Equals(object obj) { return obj is Good && Equals((Good)obj); }
+        public override int GetHashCode() { return Index; }
+        public static bool operator ==(Good a, Good b) { return a.Index == b.Index; }
+        public static bool operator !=(Good a, Good b) { return a.Index != b.Index; }
+        public override string ToString() { return Name; }
+    }
+
+    /// <summary>
+    /// Every good and every economy in the game, read from text files so that they can be changed or added to without touching
+    /// code. The base game's own goods are ordinary files in the same folders. A file in a later folder with the same id
+    /// replaces the earlier one. Files hold one definition each, as lines of "key: value", with # for comments:
+    ///
+    ///   Goods:      id, name, price, spoils-in-days, legal, and any number of "affinity: economy factor" lines.
+    ///   Economies:  id, name, solid, and any number of "suffix: words" lines.
+    /// </summary>
+    public static class GoodsCatalog
+    {
+        private static IList<GoodDef> _goods = new GoodDef[0];
+        private static IList<EconomyDef> _economies = new EconomyDef[0];
+        private static Good[] _all = new Good[0];
+        private static List<string> _problems = new List<string>();
+
+        /// <summary>The goods, in order of id. A good's index is its place in this list.</summary>
+        public static IList<GoodDef> Goods { get { return _goods; } }
+        public static IList<EconomyDef> Economies { get { return _economies; } }
+        public static Good[] AllGoods { get { return _all; } }
+        public static int Count { get { return _goods.Count; } }
+        public static bool IsLoaded { get { return _goods.Count > 0 && _economies.Count > 0; } }
+
+        /// <summary>Goes up each time the catalogue is replaced, so anything cached from it can tell it is stale.</summary>
+        public static int Version { get; private set; }
+
+        /// <summary>Things that were wrong in the files at the last load (a bad number, an unknown key). Bad definitions are skipped.</summary>
+        public static IList<string> Problems { get { return _problems; } }
+
+        public static bool TryFind(string id, out Good good)
+        {
+            good = default(Good);
+            if (id == null) return false;
+            string key = id.Trim().ToLowerInvariant();
+            for (int i = 0; i < _goods.Count; i++)
+                if (_goods[i].Id == key) { good = new Good(i); return true; }
+            return false;
+        }
+
+        /// <summary>The good with this id. Throws if there is none, so a typo in code or a missing file is loud.</summary>
+        public static Good Find(string id)
+        {
+            Good g;
+            if (!TryFind(id, out g)) throw new KeyNotFoundException("No good with id '" + id + "' in the goods catalogue.");
+            return g;
+        }
+
+        /// <summary>The place of an economy in <see cref="Economies"/>, or -1 if there is none with this id.</summary>
+        public static int EconomyIndex(string id)
+        {
+            if (id == null) return -1;
+            string key = id.Trim().ToLowerInvariant();
+            for (int i = 0; i < _economies.Count; i++)
+                if (_economies[i].Id == key) return i;
+            return -1;
+        }
+
+        // ---- Loading ----
+
+        /// <summary>
+        /// Loads the base files from a root folder (its Economies and Goods folders), then each folder inside its Mods folder,
+        /// in name order, so a mod can replace or add to what came before. Throws if no economy or no good could be read.
+        /// </summary>
+        public static void LoadFolder(string root)
+        {
+            var economyFiles = new List<KeyValuePair<string, string>>();
+            var goodFiles = new List<KeyValuePair<string, string>>();
+            ReadFolders(root, economyFiles, goodFiles);
+
+            string mods = Path.Combine(root, "Mods");
+            if (Directory.Exists(mods))
+            {
+                string[] dirs = Directory.GetDirectories(mods);
+                Array.Sort(dirs, StringComparer.Ordinal);
+                foreach (string dir in dirs) ReadFolders(dir, economyFiles, goodFiles);
+            }
+            Load(economyFiles, goodFiles);
+        }
+
+        private static void ReadFolders(string dir, List<KeyValuePair<string, string>> economyFiles, List<KeyValuePair<string, string>> goodFiles)
+        {
+            ReadTexts(Path.Combine(dir, "Economies"), economyFiles);
+            ReadTexts(Path.Combine(dir, "Goods"), goodFiles);
+        }
+
+        private static void ReadTexts(string dir, List<KeyValuePair<string, string>> into)
+        {
+            if (!Directory.Exists(dir)) return;
+            string[] files = Directory.GetFiles(dir, "*.txt");
+            Array.Sort(files, StringComparer.Ordinal);
+            foreach (string file in files) into.Add(new KeyValuePair<string, string>(file, File.ReadAllText(file)));
+        }
+
+        /// <summary>
+        /// Builds the catalogue from file names and contents, earlier files first. A later definition with the same id replaces
+        /// an earlier one. If nothing usable is found the old catalogue is kept and this throws.
+        /// </summary>
+        public static void Load(IList<KeyValuePair<string, string>> economyFiles, IList<KeyValuePair<string, string>> goodFiles)
+        {
+            var problems = new List<string>();
+            var economies = new Dictionary<string, EconomyDef>();
+            var goods = new Dictionary<string, GoodDef>();
+
+            foreach (KeyValuePair<string, string> f in economyFiles)
+            {
+                EconomyDef e = ParseEconomy(f.Value, Path.GetFileNameWithoutExtension(f.Key), f.Key, problems);
+                if (e != null) economies[e.Id] = e;
+            }
+            foreach (KeyValuePair<string, string> f in goodFiles)
+            {
+                GoodDef g = ParseGood(f.Value, Path.GetFileNameWithoutExtension(f.Key), f.Key, problems);
+                if (g != null) goods[g.Id] = g;
+            }
+
+            if (economies.Count == 0 || goods.Count == 0)
+                throw new InvalidOperationException("No usable " + (economies.Count == 0 ? "economies" : "goods") + " were found.\n" + string.Join("\n", problems.ToArray()));
+
+            var economyList = new List<EconomyDef>(economies.Values);
+            economyList.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+            var goodList = new List<GoodDef>(goods.Values);
+            goodList.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+
+            foreach (GoodDef g in goodList)
+                foreach (string economyId in g.Affinity.Keys)
+                    if (!economies.ContainsKey(economyId))
+                        problems.Add("Good '" + g.Id + "' names an economy '" + economyId + "' that does not exist (ignored).");
+
+            _economies = economyList;
+            _goods = goodList;
+            _all = new Good[goodList.Count];
+            for (int i = 0; i < _all.Length; i++) _all[i] = new Good(i);
+            _problems = problems;
+            Version++;
+        }
+
+        // ---- Parsing ----
+
+        private static string Where(string source, int lineIndex) { return source + " line " + (lineIndex + 1) + ": "; }
+
+        private static string[] Lines(string text) { return (text ?? "").TrimStart('﻿').Replace("\r", "").Split('\n'); }
+
+        private static bool Split(string line, out string key, out string value)
+        {
+            key = value = null;
+            int colon = line.IndexOf(':');
+            if (colon <= 0) return false;
+            key = line.Substring(0, colon).Trim().ToLowerInvariant();
+            value = line.Substring(colon + 1).Trim();
+            return true;
+        }
+
+        private static string CleanId(string raw)
+        {
+            string id = (raw ?? "").Trim().ToLowerInvariant();
+            if (id.Length == 0) return null;
+            foreach (char c in id)
+                if (!(char.IsLetterOrDigit(c) || c == '-' || c == '_')) return null;
+            return id;
+        }
+
+        private static bool Number(string text, out double value)
+        {
+            return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && !double.IsNaN(value) && !double.IsInfinity(value);
+        }
+
+        private static uint HashOf(string id)
+        {
+            uint h = 2166136261u;
+            foreach (char c in id) { h ^= c; h *= 16777619u; }
+            return h;
+        }
+
+        /// <summary>Reads one good. Returns null, with the reason added to problems, if it cannot be used.</summary>
+        public static GoodDef ParseGood(string text, string fallbackId, string source, List<string> problems)
+        {
+            var def = new GoodDef();
+            string idText = null;
+            bool bad = false;
+            string[] lines = Lines(text);
+            for (int n = 0; n < lines.Length; n++)
+            {
+                string line = lines[n].Trim();
+                if (line.Length == 0 || line[0] == '#') continue;
+                string key, value;
+                if (!Split(line, out key, out value)) { problems.Add(Where(source, n) + "expected 'key: value'."); continue; }
+
+                double number;
+                switch (key)
+                {
+                    case "id": idText = value; break;
+                    case "name": def.Name = value; break;
+                    case "legal": def.Legal = value; break;
+                    case "price":
+                        if (Number(value, out number) && number > 0.0) def.Price = number;
+                        else { problems.Add(Where(source, n) + "price must be a number above zero."); bad = true; }
+                        break;
+                    case "spoils-in-days":
+                        if (Number(value, out number) && number >= 0.0) def.ShelfLifeDays = number;
+                        else { problems.Add(Where(source, n) + "spoils-in-days must be zero (never) or more."); bad = true; }
+                        break;
+                    case "affinity":
+                    {
+                        string[] parts = value.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                        string economyId = parts.Length == 2 ? CleanId(parts[0]) : null;
+                        if (economyId != null && Number(parts[1], out number) && number > 0.0) def.Affinity[economyId] = number;
+                        else { problems.Add(Where(source, n) + "affinity must be 'economy-id factor' with a factor above zero."); bad = true; }
+                        break;
+                    }
+                    default:
+                        problems.Add(Where(source, n) + "unknown key '" + key + "' (ignored).");
+                        break;
+                }
+            }
+
+            string id = CleanId(idText ?? fallbackId);
+            if (id == null) { problems.Add(source + ": the id is missing or has characters other than letters, digits, - and _."); return null; }
+            if (def.Price <= 0.0 && !bad) { problems.Add(source + ": a price is required."); bad = true; }
+            if (bad) return null;
+
+            def.Id = id;
+            if (string.IsNullOrEmpty(def.Name)) def.Name = id;
+            def.Hash = HashOf(id);
+            return def;
+        }
+
+        /// <summary>Reads one economy. Returns null, with the reason added to problems, if it cannot be used.</summary>
+        public static EconomyDef ParseEconomy(string text, string fallbackId, string source, List<string> problems)
+        {
+            var def = new EconomyDef();
+            string idText = null;
+            var suffixes = new List<string>();
+            string[] lines = Lines(text);
+            for (int n = 0; n < lines.Length; n++)
+            {
+                string line = lines[n].Trim();
+                if (line.Length == 0 || line[0] == '#') continue;
+                string key, value;
+                if (!Split(line, out key, out value)) { problems.Add(Where(source, n) + "expected 'key: value'."); continue; }
+
+                switch (key)
+                {
+                    case "id": idText = value; break;
+                    case "name": def.Name = value; break;
+                    case "solid": def.Solid = value; break;
+                    case "suffix": if (value.Length > 0) suffixes.Add(value); break;
+                    default:
+                        problems.Add(Where(source, n) + "unknown key '" + key + "' (ignored).");
+                        break;
+                }
+            }
+
+            string id = CleanId(idText ?? fallbackId);
+            if (id == null) { problems.Add(source + ": the id is missing or has characters other than letters, digits, - and _."); return null; }
+
+            def.Id = id;
+            if (string.IsNullOrEmpty(def.Name)) def.Name = id;
+            if (suffixes.Count > 0) def.Suffixes = suffixes.ToArray();
+            return def;
+        }
+    }
+}

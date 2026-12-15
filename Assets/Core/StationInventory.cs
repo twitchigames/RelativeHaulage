@@ -9,7 +9,7 @@ namespace RelativisticTrader.Core
     /// effect fades by half every <see cref="HalfLifeYears"/> of the station's own clock. Nothing is stepped: the stock at
     /// any time is worked out from the ledger when it is asked for, so a long trip lets the market refill by itself.
     /// A low stock makes the price dearer and a glut makes it cheaper. A station will not sell what it does not have,
-    /// and will not buy once its stores are full.
+    /// and will not buy once its stores are full. A station does not deal in a good it does not trade at all.
     /// </summary>
     public sealed class StationInventory
     {
@@ -33,9 +33,9 @@ namespace RelativisticTrader.Core
 
         private struct Entry { public double Time; public double Units; }
 
-        private readonly Dictionary<int, List<Entry>> _ledger = new Dictionary<int, List<Entry>>();
+        private readonly Dictionary<long, List<Entry>> _ledger = new Dictionary<long, List<Entry>>();
 
-        private static int Key(int station, Good good) { return station * 8 + (int)good; }
+        private static long Key(int station, Good good) { return (long)station * 65536L + good.Index; }
 
         public StationInventory() { }
 
@@ -51,7 +51,7 @@ namespace RelativisticTrader.Core
         public double Normal(int station, Good good)
         {
             double factor = Math.Min(2.5, Math.Max(0.5, 1.0 / Market.EconomyFactor(Market.EconomyOf(station), good)));
-            double jitter = 0.7 + 0.7 * Market.Unit(station, 20 + (int)good);
+            double jitter = 0.7 + 0.7 * Market.Unit(station, good.Salt(20));
             return StockPerHold * HoldCapacity * factor * jitter;
         }
 
@@ -90,12 +90,14 @@ namespace RelativisticTrader.Core
         /// <summary>The most units the station can sell the player now.</summary>
         public int MaxBuy(int station, Good good, double stationYears)
         {
+            if (!Market.Trades(station, good)) return 0;
             return (int)Math.Max(0.0, Math.Floor(Stock(station, good, stationYears)));
         }
 
         /// <summary>The most units the station can take from the player now before its stores are full.</summary>
         public int MaxSell(int station, Good good, double stationYears)
         {
+            if (!Market.Trades(station, good)) return 0;
             return (int)Math.Max(0.0, Math.Floor(Capacity(station, good) - Stock(station, good, stationYears)));
         }
 
@@ -114,7 +116,7 @@ namespace RelativisticTrader.Core
         /// <summary>Records a trade that went through. The station's stock falls when the player buys and rises when the player sells.</summary>
         public void Record(int station, Good good, double stationYears, int quantity, bool playerBuys)
         {
-            int key = Key(station, good);
+            long key = Key(station, good);
             List<Entry> list;
             if (!_ledger.TryGetValue(key, out list)) { list = new List<Entry>(); _ledger.Add(key, list); }
             list.Add(new Entry { Time = stationYears, Units = playerBuys ? -quantity : quantity });

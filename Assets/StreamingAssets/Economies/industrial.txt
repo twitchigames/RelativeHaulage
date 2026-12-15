@@ -1,0 +1,7 @@
+id: industrial
+name: Industrial
+solid: Octahedron
+suffix: Works
+suffix: Foundry Station
+suffix: Assembly Yard
+suffix: Forge Station

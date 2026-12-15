@@ -3,28 +3,25 @@ using System.Collections.Generic;
 namespace RelativisticTrader.Core
 {
     /// <summary>
-    /// The player's credits and cargo hold. Food ages on the ship's own clock: each purchase is a batch with the
-    /// ship time it was bought. Its quality, and so what it sells for, falls steadily from 100% when bought to nothing
-    /// at the shelf life. Spoiled food cannot be sold and still takes up room until it is dumped. Refrigeration, later,
-    /// will lengthen the shelf life through ShelfLifeMultiplier.
+    /// The player's credits and cargo hold. Any good whose file gives it a shelf life ages on the ship's own clock: each
+    /// purchase is a batch with the ship time it was bought. Its quality, and so what it sells for, falls steadily from 100%
+    /// when bought to nothing at the shelf life. A spoiled unit cannot be sold and still takes up room until it is dumped.
+    /// A good with no shelf life never ages. Refrigeration, later, will lengthen shelf lives through ShelfLifeMultiplier.
     /// </summary>
     public sealed class CargoHold
     {
-        public const double FoodShelfLifeDays = 600.0;
-        public const double FoodShelfLifeYears = FoodShelfLifeDays / 365.25;
+        private const double DaysPerYear = 365.25;
 
         private struct Batch { public int Quantity; public double BoughtShipYears; }
 
-        private readonly List<Batch> _food = new List<Batch>();
+        // Goods are kept by id, so the hold does not care if the catalogue changes order underneath it.
+        private readonly Dictionary<string, List<Batch>> _batches = new Dictionary<string, List<Batch>>();
 
-        /// <summary>1 normally. A better fridge raises it, and the food keeps its value for longer.</summary>
+        /// <summary>1 normally. A better fridge raises it, and spoiling goods keep their value for longer.</summary>
         public double ShelfLifeMultiplier = 1.0;
 
         public double Credits { get; private set; }
         public int Capacity { get; private set; }
-        private readonly int[] _stock = new int[System.Enum.GetValues(typeof(Good)).Length];   // everything but food, which is in batches
-
-        public int Isotopes { get { return _stock[(int)Good.Isotopes]; } }
 
         public CargoHold(double credits, int capacity)
         {
@@ -32,65 +29,117 @@ namespace RelativisticTrader.Core
             Capacity = capacity;
         }
 
-        public int FoodTotal
+        private List<Batch> BatchesOf(Good good)
         {
-            get { int n = 0; foreach (Batch b in _food) n += b.Quantity; return n; }
+            List<Batch> list;
+            if (!_batches.TryGetValue(good.Id, out list)) { list = new List<Batch>(); _batches.Add(good.Id, list); }
+            return list;
         }
 
-        public int Used { get { int n = FoodTotal; foreach (Good g in Market.AllGoods) if (g != Good.Food) n += _stock[(int)g]; return n; } }
+        /// <summary>Everything in the hold of a good, fresh or spoiled.</summary>
+        public int Total(Good good)
+        {
+            List<Batch> list;
+            if (!_batches.TryGetValue(good.Id, out list)) return 0;
+            int n = 0;
+            foreach (Batch b in list) n += b.Quantity;
+            return n;
+        }
+
+        public int Used
+        {
+            get
+            {
+                int n = 0;
+                foreach (List<Batch> list in _batches.Values) foreach (Batch b in list) n += b.Quantity;
+                return n;
+            }
+        }
+
         public int Free { get { return Capacity - Used; } }
 
-        private double ShelfLife { get { return FoodShelfLifeYears * ShelfLifeMultiplier; } }
-
-        private bool IsFresh(Batch b, double shipYears)
+        /// <summary>The goods in the hold, in catalogue order, including any that have spoiled (they still take room).</summary>
+        public List<Good> HeldGoods()
         {
-            return shipYears - b.BoughtShipYears < ShelfLife;
+            var held = new List<Good>();
+            foreach (Good g in GoodsCatalog.AllGoods) if (Total(g) > 0) held.Add(g);
+            return held;
         }
 
-        /// <summary>The quality of a batch, from 1 when bought down to 0 at the shelf life.</summary>
-        private double QualityOf(Batch b, double shipYears)
+        /// <summary>The shelf life of a good in ship days with the fridge counted, or zero if it never spoils.</summary>
+        public double ShelfLifeDaysOf(Good good)
         {
-            return System.Math.Max(0.0, 1.0 - (shipYears - b.BoughtShipYears) / ShelfLife);
+            return good.Def.Spoils ? good.Def.ShelfLifeDays * ShelfLifeMultiplier : 0.0;
         }
 
-        /// <summary>The average quality of the food that can still be sold, from 0 to 1. Zero when there is none.</summary>
-        public double FoodQuality(double shipYears)
+        private double ShelfLifeYears(Good good) { return ShelfLifeDaysOf(good) / DaysPerYear; }
+
+        private bool IsFresh(Good good, Batch b, double shipYears)
         {
+            if (!good.Def.Spoils) return true;
+            return shipYears - b.BoughtShipYears < ShelfLifeYears(good);
+        }
+
+        /// <summary>The quality of a batch, from 1 when bought down to 0 at the shelf life. Always 1 for a good that never spoils.</summary>
+        private double QualityOf(Good good, Batch b, double shipYears)
+        {
+            if (!good.Def.Spoils) return 1.0;
+            return System.Math.Max(0.0, 1.0 - (shipYears - b.BoughtShipYears) / ShelfLifeYears(good));
+        }
+
+        /// <summary>
+        /// The average quality of the units that can still be sold, from 0 to 1. A good that never spoils is always 1.
+        /// A spoiling good with nothing sellable is 0.
+        /// </summary>
+        public double Quality(Good good, double shipYears)
+        {
+            if (!good.Def.Spoils) return 1.0;
+            List<Batch> list;
+            if (!_batches.TryGetValue(good.Id, out list)) return 0.0;
             double total = 0.0; int n = 0;
-            foreach (Batch b in _food)
+            foreach (Batch b in list)
             {
-                if (!IsFresh(b, shipYears)) continue;
-                total += QualityOf(b, shipYears) * b.Quantity;
+                if (!IsFresh(good, b, shipYears)) continue;
+                total += QualityOf(good, b, shipYears) * b.Quantity;
                 n += b.Quantity;
             }
             return n > 0 ? total / n : 0.0;
         }
 
-        public int FoodFresh(double shipYears)
+        /// <summary>How many units can be sold: everything that has not spoiled.</summary>
+        public int Count(Good good, double shipYears)
         {
+            List<Batch> list;
+            if (!_batches.TryGetValue(good.Id, out list)) return 0;
             int n = 0;
-            foreach (Batch b in _food) if (IsFresh(b, shipYears)) n += b.Quantity;
+            foreach (Batch b in list) if (IsFresh(good, b, shipYears)) n += b.Quantity;
             return n;
         }
 
-        public int FoodSpoiled(double shipYears) { return FoodTotal - FoodFresh(shipYears); }
+        public int Spoiled(Good good, double shipYears) { return Total(good) - Count(good, shipYears); }
 
-        /// <summary>Ship days until the oldest sellable food is worthless, or a negative number if there is none.</summary>
-        public double OldestFreshExpiresInDays(double shipYears)
+        /// <summary>Spoiled units of every good together.</summary>
+        public int SpoiledTotal(double shipYears)
         {
+            int n = 0;
+            foreach (Good g in GoodsCatalog.AllGoods) n += Spoiled(g, shipYears);
+            return n;
+        }
+
+        /// <summary>Ship days until the oldest sellable unit is worthless, or a negative number if there is none or the good never spoils.</summary>
+        public double OldestFreshExpiresInDays(Good good, double shipYears)
+        {
+            if (!good.Def.Spoils) return -1.0;
+            List<Batch> list;
+            if (!_batches.TryGetValue(good.Id, out list)) return -1.0;
             double best = -1.0;
-            foreach (Batch b in _food)
+            foreach (Batch b in list)
             {
-                if (!IsFresh(b, shipYears)) continue;
-                double left = (ShelfLife - (shipYears - b.BoughtShipYears)) * 365.25;
+                if (!IsFresh(good, b, shipYears)) continue;
+                double left = (ShelfLifeYears(good) - (shipYears - b.BoughtShipYears)) * DaysPerYear;
                 if (best < 0.0 || left < best) best = left;
             }
             return best;
-        }
-
-        public int Count(Good good, double shipYears)
-        {
-            return good == Good.Food ? FoodFresh(shipYears) : _stock[(int)good];
         }
 
         public bool TryBuy(Good good, int quantity, double unitPrice, double shipYears, out string reason)
@@ -102,8 +151,10 @@ namespace RelativisticTrader.Core
             if (cost > Credits) { reason = "Not enough credits."; return false; }
 
             Credits -= cost;
-            if (good == Good.Food) _food.Add(new Batch { Quantity = quantity, BoughtShipYears = shipYears });
-            else _stock[(int)good] += quantity;
+            List<Batch> list = BatchesOf(good);
+            if (good.Def.Spoils) list.Add(new Batch { Quantity = quantity, BoughtShipYears = shipYears });
+            else if (list.Count == 0) list.Add(new Batch { Quantity = quantity, BoughtShipYears = shipYears });
+            else { Batch b = list[0]; b.Quantity += quantity; list[0] = b; }   // a good that never ages needs only one batch
             return true;
         }
 
@@ -113,34 +164,37 @@ namespace RelativisticTrader.Core
             if (quantity <= 0) { reason = "Nothing to sell."; return false; }
             if (quantity > Count(good, shipYears)) { reason = "You do not have that much to sell."; return false; }
 
-            double proceeds = quantity * unitPrice;
-            if (good != Good.Food) _stock[(int)good] -= quantity;
-            else
+            double proceeds = 0.0;
+            List<Batch> list = BatchesOf(good);
+            // The oldest fresh units go first, and each is paid for by its own quality.
+            int left = quantity;
+            for (int i = 0; i < list.Count && left > 0; i++)
             {
-                proceeds = 0.0;
-                // Oldest fresh food goes first.
-                int left = quantity;
-                for (int i = 0; i < _food.Count && left > 0; i++)
-                {
-                    Batch b = _food[i];
-                    if (!IsFresh(b, shipYears)) continue;
-                    int take = System.Math.Min(b.Quantity, left);
-                    proceeds += take * unitPrice * QualityOf(b, shipYears);
-                    b.Quantity -= take;
-                    left -= take;
-                    _food[i] = b;
-                }
-                _food.RemoveAll(b => b.Quantity == 0);
+                Batch b = list[i];
+                if (!IsFresh(good, b, shipYears)) continue;
+                int take = System.Math.Min(b.Quantity, left);
+                proceeds += take * unitPrice * QualityOf(good, b, shipYears);
+                b.Quantity -= take;
+                left -= take;
+                list[i] = b;
             }
+            list.RemoveAll(b => b.Quantity == 0);
             Credits += proceeds;
             return true;
         }
 
-        /// <summary>Throw out the spoiled food to make room. Returns how many units went.</summary>
+        /// <summary>Throw out every spoiled unit to make room. Returns how many units went.</summary>
         public int DumpSpoiled(double shipYears)
         {
-            int dumped = FoodSpoiled(shipYears);
-            _food.RemoveAll(b => !IsFresh(b, shipYears));
+            int dumped = 0;
+            foreach (Good g in GoodsCatalog.AllGoods)
+            {
+                List<Batch> list;
+                if (!_batches.TryGetValue(g.Id, out list)) continue;
+                Good good = g;
+                dumped += Spoiled(good, shipYears);
+                list.RemoveAll(b => !IsFresh(good, b, shipYears));
+            }
             return dumped;
         }
     }

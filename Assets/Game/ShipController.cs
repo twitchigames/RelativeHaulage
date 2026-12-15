@@ -228,6 +228,16 @@ public class ShipController : MonoBehaviour
             return;
         }
         Stars = StarCatalogue.Load(asset.bytes);
+
+        // Goods and economies come from text files, so they can be changed or added to without touching code.
+        try { GoodsCatalog.LoadFolder(Application.streamingAssetsPath); }
+        catch (System.Exception e)
+        {
+            Debug.LogError("ShipController: could not load goods from " + Application.streamingAssetsPath + ". " + e.Message);
+            return;
+        }
+        foreach (string problem in GoodsCatalog.Problems) Debug.LogWarning("Goods data: " + problem);
+
         Market.WorldSeed = universeSeed;
         Stations = StationCatalogue.CreateWithProceduralStations(Stars, settlementSpeedC, shipyardChance);
         _knownStations.Clear();

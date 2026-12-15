@@ -1,0 +1,7 @@
+id: mining
+name: Mining
+solid: Tetrahedron
+suffix: Mining Outpost
+suffix: Ore Depot
+suffix: Quarry Station
+suffix: Isotope Works

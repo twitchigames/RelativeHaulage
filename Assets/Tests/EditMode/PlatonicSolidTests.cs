@@ -34,11 +34,12 @@ namespace RelativisticTrader.Core.Tests
         [Test]
         public void EachEconomyHasItsOwnShapeAndAShipyardIsAnIcosahedron()
         {
-            Assert.That(PlatonicSolid.ForStation(Market.Economy.Mining, false), Is.EqualTo(SolidKind.Tetrahedron));
-            Assert.That(PlatonicSolid.ForStation(Market.Economy.Trade, false), Is.EqualTo(SolidKind.Cube));
-            Assert.That(PlatonicSolid.ForStation(Market.Economy.Industrial, false), Is.EqualTo(SolidKind.Octahedron));
-            Assert.That(PlatonicSolid.ForStation(Market.Economy.Farm, false), Is.EqualTo(SolidKind.Dodecahedron));
-            Assert.That(PlatonicSolid.ForStation(Market.Economy.Mining, true), Is.EqualTo(SolidKind.Icosahedron));
+            int mining = TestGoods.Economy("mining"), trade = TestGoods.Economy("trade"), works = TestGoods.Economy("industrial"), farm = TestGoods.Economy("farm");
+            Assert.That(PlatonicSolid.ForStation(mining, false), Is.EqualTo(SolidKind.Tetrahedron));
+            Assert.That(PlatonicSolid.ForStation(trade, false), Is.EqualTo(SolidKind.Cube));
+            Assert.That(PlatonicSolid.ForStation(works, false), Is.EqualTo(SolidKind.Octahedron));
+            Assert.That(PlatonicSolid.ForStation(farm, false), Is.EqualTo(SolidKind.Dodecahedron));
+            Assert.That(PlatonicSolid.ForStation(mining, true), Is.EqualTo(SolidKind.Icosahedron));
         }
     }
 }
