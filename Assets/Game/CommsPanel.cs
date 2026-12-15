@@ -34,7 +34,7 @@ public class CommsPanel : MonoBehaviour
 
     private void Update()
     {
-        if (ShipInput.Pressed(Ctl.Comms)) _visible = !_visible;
+        if (ShipInput.Pressed(Ctl.LegacyComms)) _visible = !_visible;   // C now opens the new comms panel
     }
 
     private void OnGUI()
@@ -48,7 +48,7 @@ public class CommsPanel : MonoBehaviour
         }
         _window.height = Mathf.Min(600f, Screen.height - 90f);   // never taller than the screen; the contents scroll
         _window.y = Mathf.Clamp(_window.y, 0f, Mathf.Max(0f, Screen.height - _window.height));
-        _window = GUI.Window(7421, _window, DrawWindow, "COMMS   (C to close)");
+        _window = GUI.Window(7421, _window, DrawWindow, "OLD COMMS   (P to close)");
     }
 
     private void DrawWindow(int id)

@@ -1,0 +1,315 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using RelativisticTrader.Core;
+
+/// <summary>
+/// The comms panel's behaviour. C opens it on the targeted station, in the space of the target panel. A numbered menu sends requests
+/// and each answer comes back after the light delay, so the ship keeps flying and the menu stays usable while one is awaited.
+/// The state of the menu lives in Core (CommsMenu) and the timing and the replies in Core too (CommsLink, CommsReplies). This class
+/// reads the keys, sends the requests, settles the replies and turns it all into lines for HudPanels to draw.
+/// </summary>
+public class CommsView : MonoBehaviour
+{
+    public enum LineStyle { Normal, Dim, Warn, Bright }
+
+    public struct Line
+    {
+        public string Text;
+        public LineStyle Style;
+        public Line(string text, LineStyle style) { Text = text; Style = style; }
+    }
+
+    [Tooltip("Replies Shown: How many of the latest replies the panel keeps and shows under the menu.")]
+    public int repliesShown = 3;
+
+    public CommsMenu Menu { get; private set; }
+    public CommsLink Link { get; private set; }
+
+    private struct ReplyEntry { public string Title; public List<string> Lines; public bool Failed; }
+
+    private ShipController _ship;
+    private readonly List<ReplyEntry> _log = new List<ReplyEntry>();   // newest first
+    private string _note = "";
+    private float _noteUntil;
+
+    private void Awake()
+    {
+        Menu = new CommsMenu();
+        Link = new CommsLink();
+    }
+
+    private void Start()
+    {
+        _ship = GetComponent<ShipController>();
+    }
+
+    /// <summary>The station being talked to: the targeted one, or -1 when none is.</summary>
+    private int TalkingTo { get { return _ship != null && _ship.TargetIsStation ? _ship.TargetStationIndex : -1; } }
+
+    private void Update()
+    {
+        if (_ship == null || _ship.Ship == null || _ship.Stations == null) return;
+
+        if (ShipInput.Pressed(Ctl.Comms)) Menu.Toggle();
+        if (Menu.IsOpen) ReadKeys();
+
+        foreach (CommsRequest r in Link.CollectReplies(_ship.Ship)) Settle(r);
+    }
+
+    private void ReadKeys()
+    {
+        if (ShipInput.PressedMenuKey(MenuKey.Escape)) { Menu.Back(); return; }
+        int st = TalkingTo;
+        if (st < 0) return;
+
+        int digit = ShipInput.PressedDigit();
+        if (digit >= 0)
+        {
+            if (Menu.Page == MenuPage.Order) Menu.TypeDigit(digit);
+            else
+            {
+                Good[] goods = Market.TradedGoods(st);
+                double[] limits = SuggestedLimits(st, goods);
+                Act(Menu.Press(digit, goods, limits), st);
+            }
+        }
+        if (ShipInput.PressedMenuKey(MenuKey.Backspace)) Menu.Backspace();
+        if (ShipInput.PressedMenuKey(MenuKey.Tab)) Menu.SwitchField();
+        if (ShipInput.PressedMenuKey(MenuKey.Enter) && Menu.Page == MenuPage.Order) SendOrder(st);
+    }
+
+    // The latest ping that has reached the ship, which is the price the player last knew. Zero where none has.
+    private MarketPing LatestPing(int st)
+    {
+        double lag;
+        double seen = StarClock.Observed(_ship.Stations.Body(st), _ship.Ship, out lag);
+        return Market.LatestPing(st, seen, _ship.Inventory);
+    }
+
+    private double[] SuggestedLimits(int st, Good[] goods)
+    {
+        MarketPing p = LatestPing(st);
+        var limits = new double[goods.Length];
+        for (int i = 0; i < goods.Length; i++) limits[i] = p.Exists ? p.Ask(goods[i]) : 0.0;
+        return limits;
+    }
+
+    private void Act(MenuAction action, int st)
+    {
+        switch (action)
+        {
+            case MenuAction.SendDocking: Send(CommsKind.DockingPermission, st); break;
+            case MenuAction.SendPrices: Send(CommsKind.Prices, st); break;
+            case MenuAction.SendStationInfo: Send(CommsKind.StationInfo, st); break;
+        }
+    }
+
+    private void Send(CommsKind kind, int st)
+    {
+        CommsRequest r;
+        string why;
+        if (Link.TrySend(kind, st, _ship.Stations.Body(st), _ship.Ship, _ship.Hold, out r, out why))
+            Note(kind == CommsKind.Prices ? "REQUEST SENT   " + CommsLink.PricesCharge.ToString("F0") + " CR TAKEN" : "REQUEST SENT");
+        else Note(why);
+    }
+
+    private void SendOrder(int st)
+    {
+        int quantity;
+        double limit;
+        if (!Menu.TryOrder(out quantity, out limit))
+        {
+            Note(Menu.Buying ? "ENTER A QUANTITY AND A PRICE LIMIT" : "ENTER A QUANTITY");
+            return;
+        }
+        CommsRequest r;
+        string why;
+        if (Link.TrySendTrade(st, _ship.Stations.Body(st), _ship.Ship, _ship.Hold, Menu.Picked, quantity, Menu.Buying, limit, out r, out why))
+        {
+            Note("ORDER SENT");
+            Menu.CompleteOrder();
+        }
+        else Note(why);
+    }
+
+    private void Note(string text)
+    {
+        _note = text.ToUpperInvariant();
+        _noteUntil = Time.unscaledTime + 4f;
+    }
+
+    // ---------------- replies ----------------
+
+    // Standing with the owner scales what a station charges and pays, as it does in the old trade window.
+    private void Factors(int station, double galaxyTime, out double buy, out double sell)
+    {
+        buy = 1.0; sell = 1.0;
+        if (_ship.Ownership == null || _ship.Relations == null) return;
+        int owner = _ship.Ownership.OwnerOf(station, Math.Max(galaxyTime, _ship.Stations[station].FoundedYears));
+        double standing = _ship.StandingWith(owner);
+        buy = _ship.Relations.BuyFactor(standing);
+        sell = _ship.Relations.SellFactor(standing);
+    }
+
+    private void Settle(CommsRequest r)
+    {
+        int st = r.Station;
+        Star body = _ship.Stations.Body(st);
+        double stationYears = CommsReplies.StationYearsAt(r, body);
+        Station station = _ship.Stations[st];
+        double buyFactor, sellFactor;
+        Factors(st, r.ReceivedAt, out buyFactor, out sellFactor);
+
+        var entry = new ReplyEntry { Lines = new List<string>() };
+        string date = GameCalendar.FormatDate(GameCalendar.FromYears(stationYears, _ship.startYear));
+
+        switch (r.Kind)
+        {
+            case CommsKind.StationInfo:
+            {
+                int owner = _ship.Ownership != null ? _ship.Ownership.OwnerOf(st, Math.Max(r.ReceivedAt, station.FoundedYears)) : -1;
+                CommsReply info = CommsReplies.StationInfo(r, stationYears, station.Name, _ship.StarName(station.HostIndex), station.Shipyard, owner);
+                entry.Title = "STATION INFO   " + date;
+                entry.Lines.Add(info.StationName.ToUpperInvariant());
+                entry.Lines.Add("STAR     " + info.HostName.ToUpperInvariant());
+                entry.Lines.Add("ECONOMY  " + GoodsCatalog.Economies[info.Economy].Name.ToUpperInvariant() + (info.Shipyard ? "   SHIPYARD" : ""));
+                entry.Lines.Add("OWNER    " + (info.Owner >= 0 ? _ship.Factions[info.Owner].Name.ToUpperInvariant() : "NOBODY"));
+                break;
+            }
+            case CommsKind.Prices:
+            {
+                CommsReply prices = CommsReplies.Prices(r, stationYears, _ship.Inventory, buyFactor, sellFactor);
+                entry.Title = "PRICES   " + date;
+                foreach (PriceLine line in prices.Prices)
+                    entry.Lines.Add(line.Good.ToString().ToUpperInvariant() + "   BUY " + (line.Ask > 0.0 ? line.Ask.ToString("F1") : "--")
+                                    + "   SELL " + (line.Bid > 0.0 ? line.Bid.ToString("F1") : "--") + "   STOCK " + line.Stock.ToString("F0"));
+                break;
+            }
+            case CommsKind.DockingPermission:
+            {
+                CommsReply dock = CommsReplies.DockingPermission(r, stationYears);
+                entry.Title = "DOCKING   " + date;
+                entry.Lines.Add((dock.Granted ? "GRANTED" : "REFUSED") + "   " + dock.Note.ToUpperInvariant());
+                break;
+            }
+            default:
+            {
+                CommsReply trade = CommsReplies.Trade(r, stationYears, _ship.Inventory, _ship.Hold, Link.ShipYearsAt(r.ReceivedAt), buyFactor, sellFactor);
+                entry.Title = "TRADE   " + date;
+                entry.Failed = !trade.Success;
+                string good = trade.TradedGood.ToString().ToUpperInvariant();
+                if (trade.Success)
+                    entry.Lines.Add((trade.Bought ? "BOUGHT " : "SOLD ") + trade.Quantity + " " + good + " AT " + trade.UnitPrice.ToString("F1") + " EACH");
+                else
+                {
+                    entry.Lines.Add("NOT TRADED   " + trade.Quantity + " " + good);
+                    entry.Lines.Add(trade.Reason.ToUpperInvariant());
+                    entry.Lines.Add(trade.Bought ? "THE CREDITS HELD WERE RETURNED" : "YOUR GOODS WERE RETURNED");
+                }
+                break;
+            }
+        }
+
+        entry.Title = station.Name.ToUpperInvariant() + "   " + entry.Title;
+        _log.Insert(0, entry);
+        while (_log.Count > Mathf.Max(1, repliesShown)) _log.RemoveAt(_log.Count - 1);
+    }
+
+    // ---------------- what the panel shows ----------------
+
+    private static string DelayText(double seconds)
+    {
+        if (seconds < 120.0) return seconds.ToString("G3") + " S";
+        if (seconds < 7200.0) return (seconds / 60.0).ToString("G3") + " MIN";
+        if (seconds < 172800.0) return (seconds / 3600.0).ToString("G3") + " HOURS";
+        if (seconds < 31557600.0) return (seconds / 86400.0).ToString("G3") + " DAYS";
+        return (seconds / 31557600.0).ToString("G3") + " YEARS";
+    }
+
+    /// <summary>The lines the panel draws, top to bottom. Cleared and refilled by the caller each frame.</summary>
+    public void BuildLines(List<Line> o)
+    {
+        int st = TalkingTo;
+        if (st < 0)
+        {
+            o.Add(new Line("NO STATION TARGETED", LineStyle.Warn));
+            o.Add(new Line("TARGET A STATION TO TALK TO IT", LineStyle.Dim));
+            o.Add(new Line("C OR ESC TO CLOSE", LineStyle.Dim));
+            AddReplies(o);
+            return;
+        }
+
+        double oneWay = Targeting.Distance(_ship.Ship, _ship.Stations.Body(st)) * Units.SecondsPerYear;
+        o.Add(new Line(_ship.Stations[st].Name.ToUpperInvariant(), LineStyle.Bright));
+        o.Add(new Line("DELAY " + DelayText(oneWay) + " EACH WAY", LineStyle.Dim));
+        if (Link.Pending > 0) o.Add(new Line("AWAITING REPLY (" + Link.Pending + ")", LineStyle.Warn));
+        else o.Add(new Line("", LineStyle.Dim));
+        o.Add(new Line("", LineStyle.Dim));
+
+        switch (Menu.Page)
+        {
+            case MenuPage.Root:
+                o.Add(new Line("1  DOCKING PERMISSION", LineStyle.Normal));
+                o.Add(new Line("2  CURRENT PRICES   " + CommsLink.PricesCharge.ToString("F0") + " CR", LineStyle.Normal));
+                o.Add(new Line("3  TRADE", LineStyle.Normal));
+                o.Add(new Line("4  PEOPLE AND SERVICES", LineStyle.Normal));
+                o.Add(new Line("C OR ESC TO CLOSE", LineStyle.Dim));
+                break;
+
+            case MenuPage.People:
+                o.Add(new Line("PEOPLE AND SERVICES", LineStyle.Bright));
+                o.Add(new Line("1  STATION INFO", LineStyle.Normal));
+                o.Add(new Line("0 OR ESC  BACK", LineStyle.Dim));
+                break;
+
+            case MenuPage.Goods:
+            {
+                o.Add(new Line("TRADE   PICK A GOOD", LineStyle.Bright));
+                Good[] goods = Market.TradedGoods(st);
+                MarketPing p = LatestPing(st);
+                for (int i = 0; i < goods.Length && i < 9; i++)
+                {
+                    string price = p.Exists ? "BUY " + (p.Ask(goods[i]) > 0.0 ? p.Ask(goods[i]).ToString("F1") : "--")
+                                              + "  SELL " + (p.Bid(goods[i]) > 0.0 ? p.Bid(goods[i]).ToString("F1") : "--")
+                                            : "NO PRICE KNOWN";
+                    o.Add(new Line((i + 1) + "  " + goods[i].ToString().ToUpperInvariant() + "   " + price, LineStyle.Normal));
+                }
+                o.Add(new Line("0 OR ESC  BACK", LineStyle.Dim));
+                break;
+            }
+
+            case MenuPage.Side:
+                o.Add(new Line(Menu.Picked.ToString().ToUpperInvariant(), LineStyle.Bright));
+                o.Add(new Line("1  BUY", LineStyle.Normal));
+                o.Add(new Line("2  SELL", LineStyle.Normal));
+                o.Add(new Line("0 OR ESC  BACK", LineStyle.Dim));
+                break;
+
+            default:
+                o.Add(new Line((Menu.Buying ? "BUY   " : "SELL   ") + Menu.Picked.ToString().ToUpperInvariant(), LineStyle.Bright));
+                o.Add(new Line((Menu.EditingLimit ? "  " : "> ") + "QUANTITY        " + Menu.Quantity + (Menu.EditingLimit ? "" : "_"), LineStyle.Normal));
+                if (Menu.Buying)
+                    o.Add(new Line((Menu.EditingLimit ? "> " : "  ") + "LIMIT PER UNIT  " + Menu.Limit + (Menu.EditingLimit ? "_" : ""), LineStyle.Normal));
+                o.Add(new Line("ENTER SEND   TAB NEXT FIELD   ESC BACK", LineStyle.Dim));
+                if (_ship.Hold != null)
+                    o.Add(new Line("CREDITS " + _ship.Hold.Credits.ToString("N0") + "   FREE ROOM " + _ship.Hold.Free, LineStyle.Dim));
+                break;
+        }
+
+        if (Time.unscaledTime < _noteUntil) o.Add(new Line(_note, LineStyle.Warn));
+        AddReplies(o);
+    }
+
+    private void AddReplies(List<Line> o)
+    {
+        if (_log.Count == 0) return;
+        o.Add(new Line("", LineStyle.Dim));
+        o.Add(new Line("REPLIES", LineStyle.Dim));
+        for (int i = 0; i < _log.Count; i++)
+        {
+            o.Add(new Line(_log[i].Title, LineStyle.Bright));
+            foreach (string text in _log[i].Lines) o.Add(new Line(text, _log[i].Failed ? LineStyle.Warn : LineStyle.Normal));
+        }
+    }
+}

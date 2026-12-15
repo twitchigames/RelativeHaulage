@@ -68,7 +68,7 @@ public class HelpCard : MonoBehaviour
         GUILayout.Space(4f);
         GUILayout.Label("1.  Press <b>]</b> until Earth Station is your target. It is close by.", _body);
         GUILayout.Label("2.  Press <b>N</b>. The autopilot flies there, speeds up time on its own, and stops you at the station.", _body);
-        GUILayout.Label("3.  Press <b>C</b> for comms and open the <b>Trade</b> tab. Buy machinery.", _body);
+        GUILayout.Label("3.  Target a station, press <b>C</b> for comms, then <b>3</b> for trade. Buy machinery.", _body);
         GUILayout.Label("4.  Click Proxima Centauri in the sky (or aim at it and press <b>T</b>). Press <b>N</b> again. It stops about 1 AU from the star.", _body);
         GUILayout.Label("5.  Press <b>]</b> to target the Proxima c Outpost, then <b>N</b> once more. Open <b>C</b> and sell.", _body);
         GUILayout.Space(4f);
@@ -85,7 +85,7 @@ public class HelpCard : MonoBehaviour
         GUILayout.Label("<b>Time</b>   , slower   . faster   (the autopilot manages this itself)", _body);
         GUILayout.Label("<b>Target</b>   double-click a star   T star at the nose   [ ] cycle   Y clear\n              N autopilot to target   H brake to target", _body);
         GUILayout.Label("<b>Look</b>   hold V to look back   Z spectrum filter   U reset the filter window", _body);
-        GUILayout.Label("<b>Other</b>   C comms and trading   F2 mute   F3 debug readouts   F1 this card", _body);
+        GUILayout.Label("<b>Other</b>   C comms and trading (number keys pick, Esc goes back)   P old comms window   F2 mute   F3 debug readouts   F1 this card", _body);
         GUILayout.Space(6f);
         GUILayout.Label("Time does not stop while this card is open.", _small);
         GUILayout.EndVertical();

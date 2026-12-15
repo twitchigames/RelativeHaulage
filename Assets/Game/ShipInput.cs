@@ -12,8 +12,11 @@ public enum Ctl
     TimeSlower, TimeFaster,
     TargetAtNose, TargetNext, TargetPrevious, TargetClear,
     FilterToggle, FilterReset, Autopilot, BrakeToTarget, Comms,
-    RearView, Help, Mute, DebugOverlay
+    RearView, Help, Mute, DebugOverlay, LegacyComms
 }
+
+/// <summary>Keys the comms menu reads while it is open.</summary>
+public enum MenuKey { Enter, Backspace, Escape, Tab }
 
 public static class ShipInput
 {
@@ -49,6 +52,7 @@ public static class ShipInput
             case Ctl.Help: return Key.F1;
             case Ctl.Mute: return Key.F2;
             case Ctl.DebugOverlay: return Key.F3;
+            case Ctl.LegacyComms: return Key.P;
             default: return Key.Space;
         }
     }
@@ -89,6 +93,7 @@ public static class ShipInput
             case Ctl.Help: return KeyCode.F1;
             case Ctl.Mute: return KeyCode.F2;
             case Ctl.DebugOverlay: return KeyCode.F3;
+            case Ctl.LegacyComms: return KeyCode.P;
             default: return KeyCode.Space;
         }
     }
@@ -98,7 +103,7 @@ public static class ShipInput
 
     // "Pressed" is worked out here, once per frame, from whether the key is held now and was not held last frame.
     // This means a single tap is always exactly one press, however many scripts ask about it in a frame.
-    private const int Count = (int)Ctl.DebugOverlay + 1;
+    private const int Count = (int)Ctl.LegacyComms + 1;
     private static readonly bool[] _held = new bool[Count];
     private static readonly bool[] _pressed = new bool[Count];
     private static int _frame = -1;
@@ -117,6 +122,48 @@ public static class ShipInput
 
     public static bool Held(Ctl c) { Refresh(); return _held[(int)c]; }
     public static bool Pressed(Ctl c) { Refresh(); return _pressed[(int)c]; }
+
+    /// <summary>The number key (0 to 9) pressed this frame, or -1 if none was. Only the comms menu reads these.</summary>
+    public static int PressedDigit()
+    {
+#if ENABLE_INPUT_SYSTEM
+        Keyboard kb = Keyboard.current;
+        if (kb == null) return -1;
+        for (int i = 0; i < 10; i++)
+        {
+            Key k = i == 0 ? Key.Digit0 : (Key)((int)Key.Digit1 + i - 1);   // the digit keys run 1 to 9, then 0
+            if (kb[k].wasPressedThisFrame) return i;
+        }
+        return -1;
+#else
+        for (int i = 0; i < 10; i++) if (Input.GetKeyDown(KeyCode.Alpha0 + i)) return i;
+        return -1;
+#endif
+    }
+
+    /// <summary>True on the frame a comms menu key went down.</summary>
+    public static bool PressedMenuKey(MenuKey key)
+    {
+#if ENABLE_INPUT_SYSTEM
+        Keyboard kb = Keyboard.current;
+        if (kb == null) return false;
+        switch (key)
+        {
+            case MenuKey.Enter: return kb[Key.Enter].wasPressedThisFrame || kb[Key.NumpadEnter].wasPressedThisFrame;
+            case MenuKey.Backspace: return kb[Key.Backspace].wasPressedThisFrame;
+            case MenuKey.Escape: return kb[Key.Escape].wasPressedThisFrame;
+            default: return kb[Key.Tab].wasPressedThisFrame;
+        }
+#else
+        switch (key)
+        {
+            case MenuKey.Enter: return Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
+            case MenuKey.Backspace: return Input.GetKeyDown(KeyCode.Backspace);
+            case MenuKey.Escape: return Input.GetKeyDown(KeyCode.Escape);
+            default: return Input.GetKeyDown(KeyCode.Tab);
+        }
+#endif
+    }
 
     /// <summary>-1, 0 or +1 from a pair of keys.</summary>
     public static float Axis(Ctl negative, Ctl positive)

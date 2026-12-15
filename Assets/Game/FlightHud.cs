@@ -21,6 +21,7 @@ public class FlightHud : MonoBehaviour
     {
         _ship = GetComponent<ShipController>();
         if (GetComponent<CommsPanel>() == null) gameObject.AddComponent<CommsPanel>();
+        if (GetComponent<CommsView>() == null) gameObject.AddComponent<CommsView>();
         if (GetComponent<HudLayout>() == null) gameObject.AddComponent<HudLayout>();
         if (GetComponent<HudPanels>() == null) gameObject.AddComponent<HudPanels>();
     }
@@ -85,7 +86,7 @@ public class FlightHud : MonoBehaviour
         if (!string.IsNullOrEmpty(_ship.StatusMessage) && Time.time < _ship.StatusUntil)
             GUI.Label(new Rect(view.x, view.y + view.height * 0.72f, view.width, 30f), _ship.StatusMessage, _statusStyle);
 
-        GUI.Label(new Rect(view.x + 10f, view.y + 6f, view.width - 20f, 24f), "F1 help and controls   C comms   Z spectrum filter   F3 debug readouts", _helpStyle);
+        GUI.Label(new Rect(view.x + 10f, view.y + 6f, view.width - 20f, 24f), "F1 help and controls   C comms   P old comms window   Z spectrum filter   F3 debug readouts", _helpStyle);
     }
 
     // The plain text readouts that were the whole HUD before the cockpit panels. Gamma and the speed against Sol are only here.
