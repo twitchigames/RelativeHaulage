@@ -100,13 +100,14 @@ namespace RelativisticTrader.Core
         }
 
         /// <summary>
-        /// The station's answer to a trade order, settled when the reply reaches the ship. The station prices and stocks it as it
-        /// stood when it heard the order (stationYears). All or nothing: if the station cannot fill it, or a buy's price is over the
-        /// limit, nothing is traded and what was held comes back. A sale is paid at the quality of the goods at settlement, so goods
-        /// that spoil while the order is in flight are the trader's risk.
+        /// The station's answer to a trade order, settled when the reply reaches the ship. Everything is as it stood at the moment the
+        /// station heard the order: its clock (stationYears), its price and stock, and the ship's own clock then (shipYearsAtHearing, from
+        /// CommsLink.ShipYearsAt). Goods go on ageing on the ship's clock whether or not they have been collected, so a purchase starts ageing
+        /// at that moment and a sale is paid at the quality the goods had then. All or nothing: if the station cannot fill it, or a buy's price
+        /// is over the limit, nothing is traded and what was held comes back.
         /// </summary>
         public static CommsReply Trade(CommsRequest request, double stationYears, StationInventory inventory, CargoHold hold,
-                                       double shipYears, double buyFactor = 1.0, double sellFactor = 1.0)
+                                       double shipYearsAtHearing, double buyFactor = 1.0, double sellFactor = 1.0)
         {
             TradeOrder o = request.Order;
             var reply = new CommsReply
@@ -127,7 +128,7 @@ namespace RelativisticTrader.Core
                     double price = inventory.UnitPrice(st, o.Good, stationYears, o.Quantity, true) * buyFactor;
                     reply.UnitPrice = price;
                     if (price > o.LimitPerUnit) reason = "The price rose above your limit.";
-                    else if (hold.TryBuy(o.Good, o.Quantity, price, shipYears, out reason)) reason = null;
+                    else if (hold.TryBuy(o.Good, o.Quantity, price, shipYearsAtHearing, out reason)) reason = null;
                 }
                 if (reason == null) inventory.Record(st, o.Good, stationYears, o.Quantity, true);
             }
@@ -140,7 +141,7 @@ namespace RelativisticTrader.Core
                 {
                     double price = inventory.UnitPrice(st, o.Good, stationYears, o.Quantity, false) * sellFactor;
                     reply.UnitPrice = price;
-                    if (hold.TrySell(o.Good, o.Quantity, price, shipYears, out reason)) reason = null;
+                    if (hold.TrySell(o.Good, o.Quantity, price, shipYearsAtHearing, out reason)) reason = null;
                 }
                 if (reason == null) inventory.Record(st, o.Good, stationYears, o.Quantity, false);
             }

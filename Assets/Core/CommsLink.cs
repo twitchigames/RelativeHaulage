@@ -110,6 +110,52 @@ namespace RelativisticTrader.Core
         private readonly List<CommsRequest> _requests = new List<CommsRequest>();
         private int _nextId = 1;
 
+        // The ship's clock against galaxy time, sampled as it flies. It lets a reply that arrives later find what the ship's own
+        // clock read at the moment the station heard the request, which is when a trade is settled.
+        private readonly List<double> _trackTime = new List<double>();
+        private readonly List<double> _trackProper = new List<double>();
+
+        /// <summary>Note the ship's clock. Called every frame by the game, and by every send and collect.</summary>
+        public void Observe(ShipState ship)
+        {
+            int n = _trackTime.Count;
+            if (n > 0 && ship.Time <= _trackTime[n - 1]) return;
+            _trackTime.Add(ship.Time);
+            _trackProper.Add(ship.ProperTime);
+        }
+
+        /// <summary>
+        /// What the ship's own clock read at a galaxy time the ship has already passed, found between the nearest samples. Before the
+        /// first sample it gives the first, and after the last it gives the last.
+        /// </summary>
+        public double ShipYearsAt(double galaxyTime)
+        {
+            int n = _trackTime.Count;
+            if (n == 0) return 0.0;
+            if (galaxyTime <= _trackTime[0]) return _trackProper[0];
+            if (galaxyTime >= _trackTime[n - 1]) return _trackProper[n - 1];
+            int lo = 0, hi = n - 1;
+            while (hi - lo > 1)
+            {
+                int mid = (lo + hi) / 2;
+                if (_trackTime[mid] <= galaxyTime) lo = mid; else hi = mid;
+            }
+            double f = (galaxyTime - _trackTime[lo]) / (_trackTime[hi] - _trackTime[lo]);
+            return _trackProper[lo] + f * (_trackProper[hi] - _trackProper[lo]);
+        }
+
+        // Samples from before the oldest request still waiting are no longer needed, apart from the one just before it.
+        private void TrimTrack()
+        {
+            double oldest = double.PositiveInfinity;
+            for (int i = 0; i < _requests.Count; i++)
+                if (!_requests[i].Answered && _requests[i].ReceivedAt < oldest) oldest = _requests[i].ReceivedAt;
+            if (double.IsPositiveInfinity(oldest)) oldest = _trackTime.Count > 0 ? _trackTime[_trackTime.Count - 1] : 0.0;
+            int drop = 0;
+            while (drop + 1 < _trackTime.Count && _trackTime[drop + 1] <= oldest) drop++;
+            if (drop > 0) { _trackTime.RemoveRange(0, drop); _trackProper.RemoveRange(0, drop); }
+        }
+
         /// <summary>Every request, oldest first, answered or not.</summary>
         public IList<CommsRequest> Requests { get { return _requests; } }
 
@@ -136,6 +182,7 @@ namespace RelativisticTrader.Core
                             out CommsRequest request, out string reason)
         {
             request = null;
+            Observe(ship);
             double charge = ChargeFor(kind);
             if (!hold.TryCharge(charge, out reason)) return false;
 
@@ -155,6 +202,7 @@ namespace RelativisticTrader.Core
         {
             request = null;
             reason = null;
+            Observe(ship);
             if (quantity <= 0) { reason = "Nothing to trade."; return false; }
 
             double held = 0.0;
@@ -181,6 +229,8 @@ namespace RelativisticTrader.Core
         public List<CommsRequest> CollectReplies(ShipState ship)
         {
             var arrived = new List<CommsRequest>();
+            TrimTrack();
+            Observe(ship);
             for (int i = 0; i < _requests.Count; i++)
             {
                 CommsRequest r = _requests[i];
@@ -190,6 +240,7 @@ namespace RelativisticTrader.Core
                 r.AnsweredAt = ship.Time;
                 arrived.Add(r);
             }
+            // The clock history is kept until the caller has had time to settle these (see ShipYearsAt), so it is trimmed on the next call.
             return arrived;
         }
     }

@@ -145,5 +145,46 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(hold.Reserved(g), Is.EqualTo(0));
             Assert.That(hold.Credits, Is.EqualTo(before));
         }
+
+        [Test]
+        public void ShipClockAtAPastMoment_IsFoundBetweenSamples()
+        {
+            var link = new CommsLink();
+            var ship = new ShipState(Vec3.Zero, 0.0, new Vec3(0.6, 0.0, 0.0));   // gamma 1.25
+            link.Observe(ship);
+            ship.Coast(4.0);   // 5 years of galaxy time
+            link.Observe(ship);
+            Assert.That(link.ShipYearsAt(2.5), Is.EqualTo(2.0).Within(1e-6));
+            Assert.That(link.ShipYearsAt(-1.0), Is.EqualTo(0.0).Within(1e-9));
+            Assert.That(link.ShipYearsAt(99.0), Is.EqualTo(4.0).Within(1e-6));
+        }
+
+        [Test]
+        public void APurchaseStartsAgeingWhenTheStationSellsItNotWhenTheReplyArrives()
+        {
+            var inv = new StationInventory();
+            Good food = TestGoods.Food;
+            int st = -1;
+            for (int s = 0; s < 200 && st < 0; s++)
+                if (Market.Sells(s, food) && inv.MaxBuy(s, food, StationYears) >= 20) st = s;
+            if (st < 0) Assert.Ignore("No station sells food in the test data.");
+
+            double day = 1.0 / 365.25;
+            var body = new Star(0, new Vec3(day, 0.0, 0.0), Vec3.Zero, 5f, 0.6f, false, false, "Body");
+            var hold = new CargoHold(1e6, 50);
+            var link = new CommsLink();
+            var ship = new ShipState(Vec3.Zero, 0.0);
+            CommsRequest r;
+            Assert.That(link.TrySendTrade(st, body, ship, hold, food, 5, true, 1e5, out r, out Reason), Is.True, Reason);
+            Assert.That(r.ReceivedAt, Is.EqualTo(day).Within(1e-9));
+
+            ship.Coast(2.0 * day);   // the reply arrives two days after sending
+            link.Observe(ship);
+            CommsReply reply = CommsReplies.Trade(r, StationYears, inv, hold, link.ShipYearsAt(r.ReceivedAt));
+            Assert.That(reply.Success, Is.True, reply.Reason);
+
+            // One day has passed since the station sold it, so one day of shelf life is gone.
+            Assert.That(hold.Quality(food, ship.ProperTime), Is.EqualTo(1.0 - 1.0 / food.Def.ShelfLifeDays).Within(1e-6));
+        }
     }
 }
