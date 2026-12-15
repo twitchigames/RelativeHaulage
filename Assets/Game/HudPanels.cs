@@ -51,6 +51,18 @@ public class HudPanels : MonoBehaviour
 
     private struct CargoRow { public Label Name; public GaugeBar Bar; public Label Count; }
 
+    // The ship readout pages: Ship, Pings, Trade and News. Tab flips through them.
+    private const int ListRows = 7;
+    private static readonly string[] PageNames = { "SHIP", "PINGS", "TRADE", "NEWS" };
+    private ShipReadoutView _readout;
+    private VisualElement _shipPage, _listPage;
+    private Label _pageNote;
+    private readonly List<Label> _pageTabs = new List<Label>();
+    private readonly List<Label> _listMark = new List<Label>();
+    private readonly List<Label> _listName = new List<Label>();
+    private readonly List<Label> _listInfo = new List<Label>();
+    private readonly List<ShipReadoutView.Row> _listRows = new List<ShipReadoutView.Row>();
+
     // Target panel.
     private TargetIcon _icon;
     private Label _tgtName, _tgtSub, _tgtInfo1, _tgtInfo2;
@@ -375,15 +387,53 @@ public class HudPanels : MonoBehaviour
     private void BuildShip(CasedPanel f)
     {
         VisualElement c = f.Content;
-        c.style.flexDirection = FlexDirection.Row;
+        c.style.flexDirection = FlexDirection.Column;
         Pad(c, 9f, 20f, 9f, 20f);
+
+        // The page names along the top, the current one bright. The note on the right says how to flip and where a list is scrolled to.
+        VisualElement head = Row();
+        head.style.justifyContent = Justify.SpaceBetween;
+        VisualElement tabs = Row();
+        for (int i = 0; i < PageNames.Length; i++)
+        {
+            Label tab = HudStyle.TitleLabel(PageNames[i]);
+            tab.style.marginRight = 22f;
+            tabs.Add(tab);
+            _pageTabs.Add(tab);
+        }
+        _pageNote = HudStyle.MonoLabel("", 12f, HudStyle.Dim, TextAnchor.MiddleRight);
+        head.Add(tabs);
+        head.Add(_pageNote);
+        c.Add(head);
+        c.Add(HudStyle.Hairline(7f, 6f));
+
+        _shipPage = Row();
+        _shipPage.style.flexGrow = 1f;
+        c.Add(_shipPage);
+
+        _listPage = Column();
+        _listPage.style.flexGrow = 1f;
+        _listPage.style.overflow = Overflow.Hidden;
+        _listPage.style.display = DisplayStyle.None;
+        for (int i = 0; i < ListRows; i++)
+        {
+            VisualElement row = Row();
+            row.style.height = 20f;
+            Label mark = ListCell(14f, 26f, TextAnchor.MiddleCenter);
+            Label name = ListCell(14f, 210f, TextAnchor.MiddleLeft);
+            Label info = ListCell(14f, 0f, TextAnchor.MiddleLeft);
+            info.style.flexGrow = 1f;
+            info.style.flexShrink = 1f;
+            row.Add(mark); row.Add(name); row.Add(info);
+            _listPage.Add(row);
+            _listMark.Add(mark); _listName.Add(name); _listInfo.Add(info);
+        }
+        c.Add(_listPage);
 
         VisualElement left = Column();
         left.style.width = 236f;
         left.style.flexShrink = 0f;
         left.style.marginRight = 32f;
-        left.Add(HudStyle.TitleLabel("SHIP"));
-        left.Add(HudStyle.Hairline(7f, 10f));
         left.Add(HudStyle.TitleLabel("CREDITS"));
         _credits = HudStyle.MonoLabel("", 32f, HudStyle.Bright, TextAnchor.MiddleLeft);
         left.Add(_credits);
@@ -399,7 +449,7 @@ public class HudPanels : MonoBehaviour
         holdRow.Add(_holdBar);
         holdRow.Add(_holdText);
         left.Add(holdRow);
-        c.Add(left);
+        _shipPage.Add(left);
 
         VisualElement right = Column();
         right.style.flexGrow = 1f;
@@ -410,7 +460,17 @@ public class HudPanels : MonoBehaviour
         _cargoRows.style.flexGrow = 1f;
         _cargoRows.style.overflow = Overflow.Hidden;
         right.Add(_cargoRows);
-        c.Add(right);
+        _shipPage.Add(right);
+    }
+
+    private static Label ListCell(float size, float width, TextAnchor align)
+    {
+        Label l = HudStyle.MonoLabel("", size, HudStyle.Mid, align);
+        if (width > 0f) l.style.width = width;
+        l.style.flexShrink = 0f;
+        l.style.whiteSpace = WhiteSpace.NoWrap;
+        l.style.overflow = Overflow.Hidden;
+        return l;
     }
 
     private void BuildRelSpeed(CasedPanel f)
@@ -616,8 +676,76 @@ public class HudPanels : MonoBehaviour
         }
     }
 
+    // Which page of the ship readout shows, the list rows on the list pages, and the clicks on them.
+    private void RefreshReadout()
+    {
+        if (_readout == null) { _readout = new ShipReadoutView(); _readout.Bind(_ship); }
+        if (_comms == null) _comms = GetComponent<CommsView>();
+
+        // Tab switches field on the comms order screen, so it only flips pages when that screen is not up.
+        bool ordering = _comms != null && _comms.Menu.IsOpen && _comms.Menu.Page == MenuPage.Order;
+        _readout.ReadInput(!ordering);
+        ShipReadout ro = _readout.Readout;
+        ReadoutPage page = ro.Page;
+        bool isList = page == ReadoutPage.Pings || page == ReadoutPage.Trade;
+
+        for (int i = 0; i < _pageTabs.Count; i++) _pageTabs[i].style.color = i == (int)page ? HudStyle.Bright : HudStyle.Dim;
+        _shipPage.style.display = page == ReadoutPage.Ship ? DisplayStyle.Flex : DisplayStyle.None;
+        _listPage.style.display = isList ? DisplayStyle.Flex : DisplayStyle.None;
+        if (!isList) { HudStyle.SetText(_pageNote, "TAB"); return; }
+
+        _readout.BuildRows(page, _listRows);
+        ro.Clamp(_listRows.Count, ListRows);
+
+        // The mouse over a cell, and the wheel over the panel.
+        VisualElement root = _doc != null ? _doc.rootVisualElement : null;
+        bool havePoint = root != null && root.panel != null;
+        Vector2 p = Vector2.zero;
+        if (havePoint)
+        {
+            Vector2 mouse = ShipInput.MouseScreenPosition();
+            p = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(mouse.x, Screen.height - mouse.y));
+            int wheel = ShipInput.WheelSteps();
+            if (wheel != 0 && _frames[(int)HudPanel.Ship].worldBound.Contains(p)) ro.ScrollBy(-wheel, _listRows.Count, ListRows);
+        }
+
+        bool click = ShipInput.PressedMouse();
+        for (int i = 0; i < ListRows; i++)
+        {
+            int at = ro.Scroll + i;
+            if (at >= _listRows.Count)
+            {
+                HudStyle.SetText(_listMark[i], ""); HudStyle.SetText(_listName[i], ""); HudStyle.SetText(_listInfo[i], "");
+                _listMark[i].style.backgroundColor = Color.clear; _listName[i].style.backgroundColor = Color.clear;
+                continue;
+            }
+            ShipReadoutView.Row row = _listRows[at];
+            bool overMark = havePoint && row.MarkStation >= 0 && _listMark[i].worldBound.Contains(p);
+            bool overName = havePoint && row.NameStation >= 0 && _listName[i].worldBound.Contains(p);
+
+            HudStyle.SetText(_listMark[i], row.MarkStation >= 0 ? row.Mark : "");
+            HudStyle.SetText(_listName[i], row.Name ?? "");
+            HudStyle.SetText(_listInfo[i], row.Info ?? "");
+            _listMark[i].style.color = overMark ? HudStyle.Warn : HudStyle.Mid;
+            _listMark[i].style.backgroundColor = overMark ? HoverFill : Color.clear;
+            _listName[i].style.color = overName || (row.NameStation >= 0 && !row.Dim) ? HudStyle.Bright : (row.Dim ? HudStyle.Dim : HudStyle.Bright);
+            _listName[i].style.backgroundColor = overName ? HoverFill : Color.clear;
+            _listInfo[i].style.color = row.Warn ? HudStyle.Warn : (row.Dim ? HudStyle.Dim : HudStyle.Mid);
+
+            if (click && overMark) { _readout.ClickMark(row.MarkStation); click = false; }
+            else if (click && overName) { _readout.ClickName(row.NameStation); click = false; }
+        }
+
+        string note = "TAB";
+        if (_listRows.Count > ListRows)
+            note = (ro.Scroll + 1) + "-" + System.Math.Min(ro.Scroll + ListRows, _listRows.Count) + " OF " + _listRows.Count + "  WHEEL   TAB";
+        HudStyle.SetText(_pageNote, note);
+    }
+
     private void RefreshShip(double shipYears)
     {
+        RefreshReadout();
+
         CargoHold hold = _ship.Hold;
         if (hold == null) return;
 

@@ -163,6 +163,18 @@ public static class ShipInput
 #endif
     }
 
+    /// <summary>The mouse wheel this frame: positive for up, zero if it did not move. Only the direction is given.</summary>
+    public static int WheelSteps()
+    {
+#if ENABLE_INPUT_SYSTEM
+        Mouse m = Mouse.current;
+        return m != null ? (int)Mathf.Sign(m.scroll.ReadValue().y) * (Mathf.Abs(m.scroll.ReadValue().y) > 0.01f ? 1 : 0) : 0;
+#else
+        float y = Input.mouseScrollDelta.y;
+        return Mathf.Abs(y) > 0.01f ? (int)Mathf.Sign(y) : 0;
+#endif
+    }
+
     /// <summary>True on the frame a comms menu key went down.</summary>
     public static bool PressedMenuKey(MenuKey key)
     {
