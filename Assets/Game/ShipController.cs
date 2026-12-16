@@ -342,7 +342,7 @@ public class ShipController : MonoBehaviour
     {
         if (Stars == null || starIndex < 0 || starIndex >= Stars.Count) return;
         bool changed = TargetStationIndex >= 0 || starIndex != TargetIndex;
-        if (changed && AutopilotOn) { StopAutopilot(); Throttle = 0f; AccelerationG = 0f; SetStatus("Autopilot cancelled: new target."); }
+        if (changed && AutopilotOn) { StopAutopilot(); Throttle = 0f; AccelerationG = 0f; }
         TargetIndex = starIndex;
         TargetStationIndex = -1;
         int found = 0;
@@ -358,7 +358,7 @@ public class ShipController : MonoBehaviour
     {
         if (Stations == null || stationIndex < 0 || stationIndex >= Stations.Count) return;
         bool changed = stationIndex != TargetStationIndex;
-        if (changed && AutopilotOn) { StopAutopilot(); Throttle = 0f; AccelerationG = 0f; SetStatus("Autopilot cancelled: new target."); }
+        if (changed && AutopilotOn) { StopAutopilot(); Throttle = 0f; AccelerationG = 0f; }
         TargetStationIndex = stationIndex;
         TargetIndex = -1;
         if (changed) SetStatus("TARGET: " + Stations[stationIndex].Name);
