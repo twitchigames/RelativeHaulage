@@ -36,13 +36,10 @@ public class FlightHud : MonoBehaviour
         return "[" + new string('#', n) + new string('-', 10 - n) + "]";
     }
 
-    // Light-years are unreadable up close, so switch to AU and then kilometres.
+    // A distance in light-years as a person would say it: 12,390 km, 14.9M km, 2.35 AU, 4.37 ly.
     public static string Distance(double ly)
     {
-        double au = ly * 63241.0770843;
-        if (ly >= 0.1) return ly.ToString("G4") + " ly";
-        if (au >= 0.1) return au.ToString("G4") + " AU";
-        return (au * 149597870.7).ToString("G4") + " km";
+        return DistanceFormat.FromLightYears(ly);
     }
 
     // Debug text only. It has no place on the cockpit panels and may be removed once nothing else needs it.
@@ -100,7 +97,7 @@ public class FlightHud : MonoBehaviour
         _sb.AppendLine("SHIP CLOCK    " + GameCalendar.FormatDate(GameCalendar.FromYears(s.ProperTime, _ship.startYear)));
         _sb.AppendLine("LOCAL DATE    " + GameCalendar.FormatDate(GameCalendar.FromYears(local, _ship.startYear)) + "   (" + clockName + " clock)");
         _sb.AppendLine();
-        _sb.AppendLine("SPEED vs SOL  " + s.Speed.ToString("F8") + " c   (" + (s.Speed * 299792.458).ToString("G5") + " km/s)");
+        _sb.AppendLine("SPEED vs SOL  " + s.Speed.ToString("F8") + " c   (" + NumberFormat.Plain(s.Speed * 299792.458, 5) + " km/s)");
         _sb.AppendLine("GAMMA         " + s.Gamma.ToString("G6") + (s.Gamma > 10.0 ? "   (" + System.Math.Log10(2.0 * s.Gamma * s.Gamma).ToString("F2") + " nines)" : ""));
         {
             ShieldEffect shield = _ship.GetComponent<ShieldEffect>();
@@ -126,7 +123,7 @@ public class FlightHud : MonoBehaviour
             _sb.AppendLine("CAPACITOR     " + Bar((float)pw.CapacitorFraction) + " " + (pw.CapacitorFraction * 100.0).ToString("F0") + " %"
                            + "   REACTOR  " + (pw.OutputWatts / pw.Settings.ReactorWatts * 100.0).ToString("F1") + " % of new, "
                            + pw.YearsUntilDeath.ToString("F0") + " ship years to life-support limit"
-                           + "   top speed it can hold: gamma " + pw.SustainableGamma(_ship.maxGamma).ToString("G4"));
+                           + "   top speed it can hold: gamma " + NumberFormat.Plain(pw.SustainableGamma(_ship.maxGamma), 4));
         }
         _sb.AppendLine("RAPIDITY      " + s.Rapidity.ToString("F4"));
         _sb.AppendLine("THROTTLE      " + Bar(_ship.Throttle) + " " + (_ship.Throttle * 100f).ToString("F0")
@@ -149,10 +146,10 @@ public class FlightHud : MonoBehaviour
 
     private static string ShipTimeText(double seconds)
     {
-        if (seconds < 120.0) return seconds.ToString("G3") + " s";
-        if (seconds < 7200.0) return (seconds / 60.0).ToString("G3") + " min";
-        if (seconds < 172800.0) return (seconds / 3600.0).ToString("G3") + " hours";
-        return (seconds / 86400.0).ToString("G3") + " days";
+        if (seconds < 120.0) return NumberFormat.Plain(seconds, 3) + " s";
+        if (seconds < 7200.0) return NumberFormat.Plain(seconds / 60.0, 3) + " min";
+        if (seconds < 172800.0) return NumberFormat.Plain(seconds / 3600.0, 3) + " hours";
+        return NumberFormat.Plain(seconds / 86400.0, 3) + " days";
     }
 
     // The nearest station, wherever it is, with its distance, relative speed and whether trade is possible.
@@ -162,7 +159,7 @@ public class FlightHud : MonoBehaviour
         if (!_ship.NearestStation(out i, out d)) return "-";
 
         double rel = _ship.StationRelativeSpeed(i);
-        string relText = rel >= 1000.0 ? (rel / 1000.0).ToString("G4") + " km/s" : rel.ToString("G4") + " m/s";
+        string relText = rel >= 1000.0 ? NumberFormat.Plain(rel / 1000.0, 4) + " km/s" : NumberFormat.Plain(rel, 4) + " m/s";
 
         string state;
         if (_ship.InTradeRange(i)) state = "IN TRADE RANGE";
@@ -191,7 +188,7 @@ public class FlightHud : MonoBehaviour
 
     private static string SpeedKms(double c)
     {
-        return (c * 299792.458).ToString("G5") + " km/s";
+        return NumberFormat.Plain(c * 299792.458, 5) + " km/s";
     }
 
     // The star whose clock is shown: the target if there is one, otherwise the nearest star.

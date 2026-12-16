@@ -628,10 +628,10 @@ public class ShipController : MonoBehaviour
         if (stopOnly)
         {
             if (arrived) SetStatus("AT REST relative to " + name + ". Ready for local flight.");
-            else SetStatus("Brake finished, not quite at rest. " + name + ": " + rel.ToString("G4") + " km/s relative.");
+            else SetStatus("Brake finished, not quite at rest. " + name + ": " + NumberFormat.Plain(rel, 4) + " km/s relative.");
         }
         else if (arrived) SetStatus(contact ? "ARRIVED at " + name + ". In trade range." : "ARRIVED: at rest near " + name + ".");
-        else SetStatus("Autopilot finished, not quite at rest. " + name + ": " + FlightHud.Distance(dist) + " away, " + rel.ToString("G4") + " km/s relative.");
+        else SetStatus("Autopilot finished, not quite at rest. " + name + ": " + FlightHud.Distance(dist) + " away, " + NumberFormat.Plain(rel, 4) + " km/s relative.");
     }
 
     private void StopAutopilot()
@@ -647,10 +647,10 @@ public class ShipController : MonoBehaviour
     private static string Fmt(double years)
     {
         double sec = years * Units.SecondsPerYear;
-        if (sec < 120.0) return sec.ToString("G3") + " s";
-        if (sec < 7200.0) return (sec / 60.0).ToString("G3") + " min";
-        if (sec < 172800.0) return (sec / 3600.0).ToString("G3") + " hours";
-        return (sec / 86400.0).ToString("G3") + " days";
+        if (sec < 120.0) return NumberFormat.Plain(sec, 3) + " s";
+        if (sec < 7200.0) return NumberFormat.Plain(sec / 60.0, 3) + " min";
+        if (sec < 172800.0) return NumberFormat.Plain(sec / 3600.0, 3) + " hours";
+        return NumberFormat.Plain(sec / 86400.0, 3) + " days";
     }
 
     private void Update()
@@ -824,7 +824,7 @@ public class ShipController : MonoBehaviour
             {
                 accel = 0.0;
                 shownThrottle = 0f;
-                SetStatus("DRIVE LIMITER: numeric ceiling reached (gamma " + maxGamma.ToString("G4") + "). Flip and brake to slow down.");
+                SetStatus("DRIVE LIMITER: numeric ceiling reached (gamma " + NumberFormat.Plain(maxGamma, 4) + "). Flip and brake to slow down.");
             }
         }
         Vec3 thrust = new Vec3(0.0, 0.0, -accel);   // forward is -z
