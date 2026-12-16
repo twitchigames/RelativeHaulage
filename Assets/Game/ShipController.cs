@@ -315,6 +315,7 @@ public class ShipController : MonoBehaviour
         _forgotten.Clear();
         _knownReady = false;
         Ship = new ShipState(new Vec3(startDistanceAu * AuInLightYears, 0.0, 0.0), 0.0, Vec3.Zero);
+        FaceEarthStation();
         Throttle = 0f;
         AccelerationG = 0.0;
         Assist = PointAssist.Off;
@@ -325,6 +326,18 @@ public class ShipController : MonoBehaviour
         AutopilotStopOnly = false;
         AutopilotPhase = null;
         _director = null;
+    }
+
+    // At the start the nose points at the Earth station, so there is something in view to judge distance and direction by.
+    private void FaceEarthStation()
+    {
+        if (Stations == null) return;
+        for (int i = 0; i < Stations.Count; i++)
+        {
+            if (Stations[i].Name != "Earth Station") continue;
+            Ship.FaceAtRest(Stations.Body(i).Position - Ship.Position);
+            return;
+        }
     }
 
     public void SetStatus(string message) { SetStatus(message, 5f); }

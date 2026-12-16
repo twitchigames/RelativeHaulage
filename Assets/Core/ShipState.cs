@@ -143,6 +143,35 @@ namespace RelativisticTrader.Core
         // ------------------------------------------------------------------
 
         /// <summary>
+        /// Turn a ship that is at rest so its nose (forward is -z in the ship's axes) points along a direction in the galaxy frame,
+        /// by the shortest turn. The turn is about an axis at right angles to both, so the roll is not otherwise changed.
+        /// Meant for setting up a start: a moving ship's axes mix space and time, so it is refused.
+        /// </summary>
+        public void FaceAtRest(Vec3 direction)
+        {
+            if (Speed > 1e-9) throw new InvalidOperationException("The ship must be at rest to be turned to face a direction.");
+            Vec3 d = direction.Normalized();
+            if (d.SqrLength == 0.0) return;
+
+            // The direction in the ship's own axes. At rest each axis is a plain space vector.
+            Vec4 ax = Axis(0), ay = Axis(1), az = Axis(2);
+            double dx = d.X * ax.X + d.Y * ax.Y + d.Z * ax.Z;
+            double dy = d.X * ay.X + d.Y * ay.Y + d.Z * ay.Z;
+            double dz = d.X * az.X + d.Y * az.Y + d.Z * az.Z;
+
+            // The nose is (0, 0, -1). Its dot product with the direction is -dz and its cross product is (dy, -dx, 0).
+            double dot = -dz;
+            double sine = Math.Sqrt(dx * dx + dy * dy);
+            if (sine < 1e-12)
+            {
+                if (dot > 0.0) return;                              // already facing it
+                RotateBody(new Vec3(0.0, 1.0, 0.0), Math.PI);       // facing directly away: half a turn about the up axis
+                return;
+            }
+            RotateBody(new Vec3(dy / sine, -dx / sine, 0.0), Math.Atan2(sine, dot));
+        }
+
+        /// <summary>
         /// Advance by dTau of ship proper time.
         /// </summary>
         /// <param name="properAcceleration">Thrust in the ship's own axes, in ly/yr^2 (see Units.OneG). Held constant for the step.</param>
