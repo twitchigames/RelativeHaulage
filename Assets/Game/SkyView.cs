@@ -79,6 +79,12 @@ public class SkyView : MonoBehaviour
         get { return float.IsNaN(_exposureReference) ? 0f : Mathf.Max(0f, _exposureReference - ExposureTargetMagnitude); }
     }
     private int[] _candidates = new int[0];
+    // Per candidate, kept between frames. Radius (ly) and temperature (K) come from the catalogue entry alone, so they are worked
+    // out once. The emission time is where last frame's solve for the star's position ended, which starts this frame's close to
+    // the answer.
+    private double[] _radius = new double[0];
+    private double[] _temperature = new double[0];
+    private double[] _emission = new double[0];
     private Dot[] _dots = new Dot[0];
     private int _dotCount;
 
@@ -219,6 +225,17 @@ public class SkyView : MonoBehaviour
         for (int i = 0; i < near; i++) _candidates[i] = i;
         for (int i = 0; i < bright; i++) _candidates[near + i] = items[i];
         _dots = new Dot[_candidates.Length];
+
+        _radius = new double[_candidates.Length];
+        _temperature = new double[_candidates.Length];
+        _emission = new double[_candidates.Length];
+        for (int n = 0; n < _candidates.Length; n++)
+        {
+            Star s = cat[_candidates[n]];
+            _radius[n] = Optics.StellarRadius(s.AbsoluteMagnitude, s.ColourIndex);
+            _temperature[n] = Optics.EffectiveTemperature(s.ColourIndex);
+            _emission[n] = double.NaN;
+        }
     }
 
     // How wide a star's disc looks, in pixels. Aberration scales an angular size by about 1/Doppler:
@@ -258,14 +275,17 @@ public class SkyView : MonoBehaviour
             Star star = cat[_candidates[n]];
 
             Vec3 dir; double doppler, dist;
-            if (!Optics.TryApparentView(ship, star, out dir, out doppler, out dist)) continue;
+            double emission = _emission[n];
+            bool seen = Optics.TryApparentView(ship, star, ref emission, out dir, out doppler, out dist);
+            _emission[n] = emission;
+            if (!seen) continue;
 
             // Close stars have a visible size. The radius is estimated from the star's brightness and colour.
-            double radius = Optics.StellarRadius(star.AbsoluteMagnitude, star.ColourIndex);
+            double radius = _radius[n];
 
             // A blackbody stays a blackbody under a Doppler shift, at D times the temperature. That gives the
             // colour, and the same physics gives how much brighter or fainter the star looks.
-            double temperature = Optics.EffectiveTemperature(star.ColourIndex);
+            double temperature = _temperature[n];
             Color starColour = Color.white;
             if (dist <= radius)
             {
@@ -295,11 +315,15 @@ public class SkyView : MonoBehaviour
             }
             else
             {
-                double ignored;
-                starColour = StarLook(doppler, temperature, out ignored);
                 m = mRest - 2.5 * Math.Log10(Optics.ObservedFluxFactor(doppler, temperature));
             }
             if (m > magnitudeLimit) continue;
+            if (!filtering)
+            {
+                // The colour is only needed for a star that will be drawn, so it is worked out after the brightness cut.
+                double ignored;
+                starColour = StarLook(doppler, temperature, out ignored);
+            }
 
             float brightness = Mathf.Clamp01((float)((magnitudeLimit - m) / (magnitudeLimit + 2.0)));
             float size = Mathf.Clamp(1.5f + (float)(magnitudeLimit - m) * 0.45f, 1.5f, 16f);
