@@ -477,29 +477,29 @@ public class ShipController : MonoBehaviour
         return d * Units.MetersPerLightYear / 1000.0 <= tradeRangeKm;
     }
 
-    // The cycle list: stations in range (nearest first), then the named stars (nearest first).
+    // The cycle list: the stations within the list range and every star, in order of distance from the ship. ] steps to the next
+    // one farther and [ to the next one nearer, so after flying somewhere the stations beside you are the next entries either way.
     // A star is stored as its index, a station as -1 - its index.
     private void CycleTarget(int direction)
     {
-        if (Stars == null) return;
+        if (Stars == null || Ship == null) return;
 
-        var entries = new List<int>();
-        foreach (int s in StationsInRange()) entries.Add(-1 - s);
-        foreach (int s in Stars.ProperNamed) entries.Add(s);
-        if (entries.Count == 0) return;
-
-        int current = -1;
-        if (HasTarget)
+        int currentCode = 0;
+        double currentDistance = 0.0;
+        bool hasCurrent = HasTarget;
+        if (hasCurrent)
         {
-            int code = TargetStationIndex >= 0 ? -1 - TargetStationIndex : TargetIndex;
-            current = entries.IndexOf(code);
+            currentCode = TargetStationIndex >= 0 ? -1 - TargetStationIndex : TargetIndex;
+            currentDistance = TargetStationIndex >= 0 ? Stations.Distance(TargetStationIndex, Ship) : Targeting.Distance(Ship, Stars[TargetIndex]);
         }
 
-        int next;
-        if (current < 0) next = direction > 0 ? 0 : entries.Count - 1;
-        else next = (current + direction + entries.Count) % entries.Count;
+        // One pass over the catalogue, keeping only the best candidate, so a press allocates nothing however many stars there are.
+        var picker = new TargetPicker(hasCurrent, currentCode, currentDistance, direction);
+        foreach (int s in StationsInRange()) picker.Offer(-1 - s, Stations.Distance(s, Ship));
+        for (int i = 0; i < Stars.Count; i++) picker.Offer(i, Targeting.Distance(Ship, Stars[i]));
 
-        int pick = entries[next];
+        int pick;
+        if (!picker.TryGet(out pick)) return;
         if (pick < 0) SetStationTarget(-1 - pick); else SetTarget(pick);
     }
 
