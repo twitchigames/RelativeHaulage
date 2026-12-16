@@ -116,8 +116,10 @@ public class ShipController : MonoBehaviour
     public int autopilotTopRate = 8;
     [Tooltip("Autopilot Min Real Seconds: The autopilot picks the fastest preset that still leaves at least this many real seconds of the burn, so it steps the rate down as the end of a burn nears.")]
     public float autopilotMinRealSeconds = 1.5f;
-    [Tooltip("Autopilot Align Degrees: A turn counts as finished, and the burn is locked in, when the nose is this many degrees from the wanted direction. Smaller is more accurate and takes a moment longer.")]
+    [Tooltip("Autopilot Align Degrees: The loosest a turn may be left, in degrees. A turn counts as finished, and the burn is locked in, when the nose is this close to the wanted direction. Short trips use this. Longer ones aim more finely, as Autopilot Aim Miss Km says.")]
     public float autopilotAlignDegrees = 0.001f;
+    [Tooltip("Autopilot Aim Miss Km: How far the aim may put the ship off line at the far end of a burn, in kilometres. A small angle error costs distance times angle, so the turn before a burn is finished when the nose is within this divided by the trip distance, never looser than Autopilot Align Degrees. Smaller lands closer on the first leg and takes a moment longer to line up. Zero uses Autopilot Align Degrees alone.")]
+    public float autopilotAimMissKm = 500f;
     [Tooltip("Autopilot Max Turn Seconds: A turn that has not settled within this many seconds is accepted as it is, so a turn can never hang the autopilot.")]
     public float autopilotMaxTurnSeconds = 20f;
     [Tooltip("Autopilot Opening Stop Meters Per Second: Before the main leg the autopilot does not bother to stop a ship moving slower than this, in metres per second.")]
@@ -148,14 +150,14 @@ public class ShipController : MonoBehaviour
     public float settlementSpeedC = 0.1f;
     [Tooltip("Shipyard Chance: The chance that a generated station is a shipyard. 0.01 is one in a hundred.")]
     public float shipyardChance = 0.01f;
-    [Tooltip("Station Standoff Km: The autopilot stops this far from a station, in kilometres.")]
-    public float stationStandoffKm = 10000f;
-    [Tooltip("Trade Range Km: A trade request is refused unless the ship is within this many kilometres of the station. Keep it a little above Station Standoff Km, so a ship the autopilot has just stopped can trade.")]
+    [Tooltip("Trade Range Km: A trade request is refused, and the trade menu greyed out, unless the ship is within this many kilometres of the station. The autopilot's station standoff follows it.")]
     public float tradeRangeKm = 11000f;
-    [Tooltip("Contact Range Au: A station is in contact when the ship is within this many AU of it...")]
-    public float contactRangeAu = 0.05f;
-    [Tooltip("Contact Speed Meters Per Second: ...and moving slower than this relative to it, in metres per second.")]
-    public float contactSpeedMetersPerSecond = 1000f;
+    [Tooltip("Autopilot Standoff Fraction: The autopilot aims to stop at a station at this fraction of Trade Range Km. It only counts as arrived once it is inside Trade Range Km, and trims in closer if it stops outside it.")]
+    [Range(0.1f, 1f)]
+    public float autopilotStandoffFraction = 0.9f;
+
+    /// <summary>How far from a station the autopilot stops, in kilometres. It is set from the trade range, not the other way round.</summary>
+    public double StationStandoffKm { get { return tradeRangeKm * autopilotStandoffFraction; } }
 
     public ShipState Ship { get; private set; }
     public StarCatalogue Stars { get; private set; }
@@ -468,36 +470,36 @@ public class ShipController : MonoBehaviour
         return Targeting.RelativeSpeed(Ship, reference) * Units.MetersPerSecondPerC;
     }
 
-    /// <summary>True when the ship is close enough to a station, and slow enough relative to it, to trade.</summary>
-    public bool InContact(int stationIndex)
+    /// <summary>True when the ship is close enough to a station to trade with it.</summary>
+    public bool InTradeRange(int stationIndex)
     {
         double d = Targeting.Distance(Ship, Stations.Body(stationIndex));
-        return d <= contactRangeAu * AuInLightYears && StationRelativeSpeed(stationIndex) <= contactSpeedMetersPerSecond;
+        return d * Units.MetersPerLightYear / 1000.0 <= tradeRangeKm;
     }
 
-    // The cycle list: stations in range (nearest first), then the named stars (nearest first).
+    // The cycle list: the stations within the list range and every star, in order of distance from the ship. ] steps to the next
+    // one farther and [ to the next one nearer, so after flying somewhere the stations beside you are the next entries either way.
     // A star is stored as its index, a station as -1 - its index.
     private void CycleTarget(int direction)
     {
-        if (Stars == null) return;
+        if (Stars == null || Ship == null) return;
 
-        var entries = new List<int>();
-        foreach (int s in StationsInRange()) entries.Add(-1 - s);
-        foreach (int s in Stars.ProperNamed) entries.Add(s);
-        if (entries.Count == 0) return;
-
-        int current = -1;
-        if (HasTarget)
+        int currentCode = 0;
+        double currentDistance = 0.0;
+        bool hasCurrent = HasTarget;
+        if (hasCurrent)
         {
-            int code = TargetStationIndex >= 0 ? -1 - TargetStationIndex : TargetIndex;
-            current = entries.IndexOf(code);
+            currentCode = TargetStationIndex >= 0 ? -1 - TargetStationIndex : TargetIndex;
+            currentDistance = TargetStationIndex >= 0 ? Stations.Distance(TargetStationIndex, Ship) : Targeting.Distance(Ship, Stars[TargetIndex]);
         }
 
-        int next;
-        if (current < 0) next = direction > 0 ? 0 : entries.Count - 1;
-        else next = (current + direction + entries.Count) % entries.Count;
+        // One pass over the catalogue, keeping only the best candidate, so a press allocates nothing however many stars there are.
+        var picker = new TargetPicker(hasCurrent, currentCode, currentDistance, direction);
+        foreach (int s in StationsInRange()) picker.Offer(-1 - s, Stations.Distance(s, Ship));
+        for (int i = 0; i < Stars.Count; i++) picker.Offer(i, Targeting.Distance(Ship, Stars[i]));
 
-        int pick = entries[next];
+        int pick;
+        if (!picker.TryGet(out pick)) return;
         if (pick < 0) SetStationTarget(-1 - pick); else SetTarget(pick);
     }
 
@@ -544,12 +546,14 @@ public class ShipController : MonoBehaviour
         {
             FullAcceleration = maxAccelerationG * Units.OneG,
             Throttle = autopilotThrottle,
-            StandoffLy = TargetIsStation ? stationStandoffKm * 1000.0 / Units.MetersPerLightYear : StarStandoffLy(),
+            StandoffLy = TargetIsStation ? StationStandoffKm * 1000.0 / Units.MetersPerLightYear : StarStandoffLy(),
+            ArrivalLy = TargetIsStation ? tradeRangeKm * 1000.0 / Units.MetersPerLightYear : 0.0,
             StopSpeed = autoStopSpeedMetersPerSecond / Units.MetersPerSecondPerC,
             OpeningStopSpeed = autopilotOpeningStopMetersPerSecond / Units.MetersPerSecondPerC,
             TurnRadiansPerSecond = turnRateDegreesPerSecond * Math.PI / 180.0,
             TurnGain = assistGain,
             AlignRadians = autopilotAlignDegrees * Math.PI / 180.0,
+            AimMissLy = autopilotAimMissKm * 1000.0 / Units.MetersPerLightYear,
             MaxGamma = Math.Max(1.5, Math.Min(maxGamma, Power.SustainableGamma(maxGamma) * autopilotPowerMargin)),
             MinBurnSeconds = autopilotMinBurnSeconds,
             MaxTurnSeconds = autopilotMaxTurnSeconds
@@ -612,7 +616,7 @@ public class ShipController : MonoBehaviour
         bool arrived = _director.Phase == DirectorPhase.Done;
         bool stopOnly = AutopilotStopOnly;
         string name = TargetName;
-        bool contact = arrived && !stopOnly && TargetIsStation && InContact(TargetStationIndex);
+        bool contact = arrived && !stopOnly && TargetIsStation && InTradeRange(TargetStationIndex);
         double dist = Targeting.Distance(Ship, Target);
         double rel = Targeting.RelativeSpeed(Ship, Targeting.FourVelocity(Target.Velocity)) * Units.MetersPerSecondPerC / 1000.0;
         StopAutopilot();
@@ -626,7 +630,7 @@ public class ShipController : MonoBehaviour
             if (arrived) SetStatus("AT REST relative to " + name + ". Ready for local flight.");
             else SetStatus("Brake finished, not quite at rest. " + name + ": " + NumberFormat.Plain(rel, 4) + " km/s relative.");
         }
-        else if (arrived) SetStatus(contact ? "ARRIVED at " + name + ". In contact, ready to trade." : "ARRIVED: at rest near " + name + ".");
+        else if (arrived) SetStatus(contact ? "ARRIVED at " + name + ". In trade range." : "ARRIVED: at rest near " + name + ".");
         else SetStatus("Autopilot finished, not quite at rest. " + name + ": " + FlightHud.Distance(dist) + " away, " + NumberFormat.Plain(rel, 4) + " km/s relative.");
     }
 
