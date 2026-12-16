@@ -85,11 +85,11 @@ public class SkyView : MonoBehaviour
     [Header("Station icons")]
     [Tooltip("Show Station Icons: Draws each nearby station as a turning Platonic solid: a tetrahedron for a mine, a cube for a trade post, an octahedron for industry, a dodecahedron for a farm and an icosahedron for a shipyard.")]
     public bool showStationIcons = true;
-    [Tooltip("Station Icon Range Au: Stations are drawn when the ship is within this many AU of them.")]
+    [Tooltip("Station Icon Range Au: Stations are drawn when the ship is within this many AU of them. It is also the distance at which the smallest size has shrunk to nothing, so the farthest stations fade out rather than vanishing at the edge.")]
     public float stationIconRangeAu = 5000f;
     [Tooltip("Station Size Km: How big a station is, as the width of the icon's bounding sphere in kilometres. The icon is drawn at its true angular size, so it only grows large when the ship is close.")]
     public float stationSizeKm = 100f;
-    [Tooltip("Station Icon Min Pixels: The smallest the icon's radius is drawn, in pixels, however far away, so a distant station is still a marker you can see. The icon is twice this across.")]
+    [Tooltip("Station Icon Min Pixels: The smallest the icon's radius is drawn, in pixels, from the autopilot's station standoff distance inwards, so a station you are near is always a marker you can see. The icon is twice this across. Beyond the standoff distance this minimum shrinks gently with distance, down to nothing at Station Icon Range Au.")]
     public float stationIconMinPixels = 4f;
     [Tooltip("Station Icon Max Pixels: The largest the icon is drawn, however close.")]
     public float stationIconMaxPixels = 400f;
@@ -498,8 +498,10 @@ public class SkyView : MonoBehaviour
 
             // The true angular size, including the way aberration enlarges things ahead and shrinks them behind.
             double radiusLy = 0.5 * stationSizeKm * 1000.0 / Units.MetersPerLightYear;
+            double floorPixels = IconScale.MinRadiusPixels(d, _ship.stationStandoffKm * 1000.0 / Units.MetersPerLightYear, rangeLy, stationIconMinPixels);
             float radius = Mathf.Clamp(0.5f * DiscDiameter(radiusLy, Math.Max(dist, radiusLy * 1.0001), doppler, f),
-                                       stationIconMinPixels, stationIconMaxPixels);
+                                       (float)floorPixels, stationIconMaxPixels);
+            if (radius < 0.5f) continue;   // too small to see
             Station st = _ship.Stations[i];
             // The colour is the owner as of the last signal from the station, which left d years ago, so a station that has
             // changed hands since still shows its old owner until the news arrives.
