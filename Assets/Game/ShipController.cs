@@ -370,7 +370,7 @@ public class ShipController : MonoBehaviour
             if (!_knownReady) ResetKnownStations();
             foreach (int st in (Ship != null ? Stations.StationsAt(starIndex, Ship.Time) : Stations.StationsAt(starIndex))) { _forgotten.Remove(st); Learn(st); found++; }
         }
-        if (changed) SetStatus("TARGET: " + StarName(starIndex) + (found > 0 ? "   (" + found + (found == 1 ? " station" : " stations") + " listed in comms)" : "   (no stations)"));
+        if (changed) SetStatus("TARGET: " + StarName(starIndex) + (found > 0 ? "   (" + found + (found == 1 ? " station" : " stations") + " added to the Pings page)" : "   (no stations)"));
     }
 
     public void SetStationTarget(int stationIndex)
@@ -413,7 +413,7 @@ public class ShipController : MonoBehaviour
         return Stations.Nearest(Ship, out index, out distanceLy);
     }
 
-    // The stations the player has found out about. They are the ones listed for subscription in the comms panel. Earth Station
+    // The stations the player has found out about. They are the ones listed on the Pings page of the ship readout. Earth Station
     // and the Proxima outpost are known from the start. Others join when the ship comes within the list range of them or when
     // their star is targeted, and stay known after that.
     private readonly List<int> _knownStations = new List<int>();

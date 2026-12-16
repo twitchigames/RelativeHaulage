@@ -66,13 +66,13 @@ public class HelpCard : MonoBehaviour
         GUILayout.Label("YOUR FIRST TRADE", _head);
         GUILayout.Label("Buy <b>machinery</b> at Earth Station. Sell it at the Proxima c Outpost, 4.2 light-years away.", _body);
         GUILayout.Space(4f);
-        GUILayout.Label("1.  Press <b>]</b> until Earth Station is your target. It is close by.", _body);
+        GUILayout.Label("1.  Earth Station is dead ahead. Double-click it to target it (or press <b>]</b> until it is the target).", _body);
         GUILayout.Label("2.  Press <b>N</b>. The autopilot flies there, speeds up time on its own, and stops you at the station.", _body);
-        GUILayout.Label("3.  Target a station, press <b>C</b> for comms, then <b>3</b> for trade. Buy machinery.", _body);
-        GUILayout.Label("4.  Click Proxima Centauri in the sky (or aim at it and press <b>T</b>). Press <b>N</b> again. It stops about 1 AU from the star.", _body);
-        GUILayout.Label("5.  Press <b>]</b> to target the Proxima c Outpost, then <b>N</b> once more. Open <b>C</b> and sell.", _body);
+        GUILayout.Label("3.  Trading only works close in, so wait until the autopilot has stopped you beside the station. Press <b>C</b> for comms, then <b>3</b> for trade. Buy machinery.", _body);
+        GUILayout.Label("4.  Double-click Proxima Centauri in the sky (or aim at it and press <b>T</b>). Press <b>N</b> again. It stops about 1 AU from the star.", _body);
+        GUILayout.Label("5.  Target the Proxima c Outpost (double-click it, or press <b>]</b>), then <b>N</b> once more. Open <b>C</b> and sell.", _body);
         GUILayout.Space(4f);
-        GUILayout.Label("Prices you see are pings from the station, as old as the light that carried them. The <b>Prices</b> tab shows what each station last told you. Food spoils on the way, so machinery is the safe bet.", _small);
+        GUILayout.Label("Prices you see are pings from the station, as old as the light that carried them. The <b>Pings</b> page of the ship readout (press <b>Tab</b>) shows what each station last told you. Food spoils on the way, so machinery is the safe bet.", _small);
         GUILayout.EndVertical();
 
         GUILayout.Space(16f);
@@ -83,7 +83,7 @@ public class HelpCard : MonoBehaviour
         GUILayout.Label("<b>Fly</b>   W/S pitch   A/D yaw   Q/E roll\n          Shift / Ctrl throttle up / down   X cut throttle", _body);
         GUILayout.Label("<b>Assists</b>   F point prograde   B point retrograde", _body);
         GUILayout.Label("<b>Time</b>   , slower   . faster   (the autopilot manages this itself)", _body);
-        GUILayout.Label("<b>Target</b>   double-click a star   T star at the nose   [ ] cycle   Y clear\n              N autopilot to target   H brake to target", _body);
+        GUILayout.Label("<b>Target</b>   double-click a star or station   T star at the nose   [ ] cycle   Y clear\n              N autopilot to target   H brake to target", _body);
         GUILayout.Label("<b>Look</b>   hold V to look back   Z spectrum filter   U reset the filter window", _body);
         GUILayout.Label("<b>Other</b>   C comms and trading (number keys pick, Esc goes back)   Tab flips the ship readout (ship, pings, trade, news; click a station name to target it, X to forget it)   F2 mute   F3 debug readouts   F1 this card", _body);
         GUILayout.Space(6f);
