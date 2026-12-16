@@ -302,9 +302,19 @@ public class TargetIcon : VisualElement
     private Mode _mode = Mode.None;
     private float _starFraction = 0.2f;
     private PlatonicSolid _solid;
+    private SolidKind _kind;
     private Color _colour = Color.white;
     private float _phase;
     private int _stationIndex = -1;
+
+    // A turning icon is redrawn this often. Every redraw rebuilds the wireframe's mesh, which is the costliest thing the HUD
+    // does, and a slow turn looks the same at 20 a second as at 60.
+    private const float TurnRedrawSeconds = 1f / 20f;
+    private float _lastTurnRedraw;
+
+    // Working space for DrawStation, kept so a redraw does not allocate.
+    private Vector2[] _points = new Vector2[0];
+    private bool[] _facing = new bool[0];
 
     public TargetIcon()
     {
@@ -321,12 +331,15 @@ public class TargetIcon : VisualElement
 
     public void ShowStation(SolidKind kind, Color colour, int stationIndex)
     {
+        // This is called every frame while a station is targeted, so do nothing unless something about it changed.
+        if (_mode == Mode.Station && _kind == kind && _colour == colour && _stationIndex == stationIndex) return;
         _mode = Mode.Station;
+        _kind = kind;
         _solid = PlatonicSolid.Of(kind);
         _colour = colour;
         _stationIndex = stationIndex;
         _phase = (stationIndex * 137.5f) % 360f;
-        MarkDirtyRepaint();   // it turns, so it is redrawn every frame
+        MarkDirtyRepaint();
     }
 
     /// <summary>A star disc whose size follows the star's radius in solar radii, on a log scale.</summary>
@@ -400,42 +413,53 @@ public class TargetIcon : VisualElement
         Quaternion q = Quaternion.AngleAxis(spin + _phase, new Vector3(0.3f, 1f, 0.2f).normalized) * Quaternion.Euler(20f, 0f, 0f);
         PlatonicSolid s = _solid;
 
-        Vector2[] pts = new Vector2[s.Vertices.Length];
+        if (_points.Length != s.Vertices.Length) _points = new Vector2[s.Vertices.Length];
+        if (_facing.Length != s.FaceNormals.Length) _facing = new bool[s.FaceNormals.Length];
+        Vector2[] pts = _points;
+        bool[] facing = _facing;
+
         for (int i = 0; i < pts.Length; i++)
         {
             Vector3 v = q * new Vector3((float)s.Vertices[i].X, (float)s.Vertices[i].Y, (float)s.Vertices[i].Z);
             pts[i] = centre + new Vector2(v.x, -v.y) * radius;
         }
 
-        bool[] facing = new bool[s.FaceNormals.Length];
         for (int f = 0; f < facing.Length; f++)
         {
             Vector3 fn = q * new Vector3((float)s.FaceNormals[f].X, (float)s.FaceNormals[f].Y, (float)s.FaceNormals[f].Z);
             facing[f] = fn.z > 0f;   // the viewer is on the +z side
         }
 
+        // Two strokes, not one per edge: the far edges first and dim, then the near edges on top. Each is a single path of
+        // separate segments, which costs far less to turn into a mesh than thirty small strokes.
         p.lineWidth = 2.8f;
-        for (int pass = 0; pass < 2; pass++)   // the far edges first and dim, then the near edges on top
+        for (int pass = 0; pass < 2; pass++)
         {
+            Color c = _colour;
+            c.a = pass == 1 ? 1f : 0.3f;
+            p.strokeColor = c;
+            p.BeginPath();
+            bool any = false;
             for (int e = 0; e < s.EdgeCount; e++)
             {
                 bool near = false;
                 foreach (int f in s.EdgeFaces[e]) if (facing[f]) { near = true; break; }
                 if (near != (pass == 1)) continue;
-                Color c = _colour;
-                c.a = near ? 1f : 0.3f;
-                p.strokeColor = c;
-                p.BeginPath();
                 p.MoveTo(pts[s.Edges[e, 0]]);
                 p.LineTo(pts[s.Edges[e, 1]]);
-                p.Stroke();
+                any = true;
             }
+            if (any) p.Stroke();
         }
     }
 
-    /// <summary>Called every frame: a station icon turns, so it needs redrawing.</summary>
+    /// <summary>Called every frame: a station icon turns, so it needs redrawing, but only as often as the turn can be seen.</summary>
     public void Tick()
     {
-        if (_mode == Mode.Station) MarkDirtyRepaint();
+        if (_mode != Mode.Station) return;
+        float now = Time.unscaledTime;
+        if (now - _lastTurnRedraw < TurnRedrawSeconds) return;
+        _lastTurnRedraw = now;
+        MarkDirtyRepaint();
     }
 }
