@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace RelativisticTrader.Core
 {
-    /// <summary>A distance as a person would say it: 850 km, 12,390 km, 14.9 million km, 2.35 AU, 4.37 ly.</summary>
+    /// <summary>A distance as a person would say it: 850 km, 12,390 km, 14.9M km, 2.35 AU, 4.37 ly.</summary>
     public static class DistanceFormat
     {
         private const double KmPerLightYear = Units.MetersPerLightYear / 1000.0;
@@ -20,7 +20,7 @@ namespace RelativisticTrader.Core
             if (km < 0.0) km = 0.0;
             if (km >= 0.1 * KmPerLightYear) return Sig(km / KmPerLightYear) + " ly";
             if (km >= 0.1 * KmPerAu) return Sig(km / KmPerAu) + " AU";
-            if (km >= 1.0e6) return Sig(km / 1.0e6) + " million km";
+            if (km >= 1.0e6) return Sig(km / 1.0e6) + "M km";
             if (km >= 1.0) return km.ToString("N0", CultureInfo.InvariantCulture) + " km";
             return (km * 1000.0).ToString("N0", CultureInfo.InvariantCulture) + " m";
         }

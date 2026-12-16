@@ -21,10 +21,10 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
-        public void MillionsOfKilometresAreSpelledOut()
+        public void MillionsOfKilometresUseAnM()
         {
-            Assert.That(DistanceFormat.FromKm(4.7e6), Is.EqualTo("4.70 million km"));
-            Assert.That(DistanceFormat.FromKm(12.4e6), Is.EqualTo("12.4 million km"));
+            Assert.That(DistanceFormat.FromKm(4.7e6), Is.EqualTo("4.70M km"));
+            Assert.That(DistanceFormat.FromKm(12.4e6), Is.EqualTo("12.4M km"));
         }
 
         [Test]

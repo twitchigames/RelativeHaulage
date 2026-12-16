@@ -181,7 +181,7 @@ public class CommsView : MonoBehaviour
         return (_ship.Stations.Body(st).PositionAt(_ship.Ship.Time) - _ship.Ship.Position).Length * Units.MetersPerLightYear / 1000.0;
     }
 
-    // A distance in kilometres in the panel's capitals: 4.70 MILLION KM, 820,000 KM, 9,400 KM.
+    // A distance in kilometres in the panel's capitals: 4.70M KM, 820,000 KM, 9,400 KM.
     private static string DistanceText(double km)
     {
         return DistanceFormat.FromKm(km).ToUpperInvariant();
