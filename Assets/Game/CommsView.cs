@@ -60,7 +60,7 @@ public class CommsView : MonoBehaviour
 
         if (ShipInput.Pressed(Ctl.Comms)) Menu.Toggle();
         int talkingTo = TalkingTo;
-        Menu.TradeEnabled = talkingTo >= 0 && DistanceKm(talkingTo) <= _ship.TradeRangeKm;
+        Menu.TradeEnabled = talkingTo >= 0 && DistanceKm(talkingTo) <= _ship.tradeRangeKm;
         if (Menu.IsOpen) ReadKeys();
 
         foreach (CommsRequest r in Link.CollectReplies(_ship.Ship)) Settle(r);
@@ -174,7 +174,7 @@ public class CommsView : MonoBehaviour
         }
     }
 
-    private double TradeRangeLy { get { return _ship.TradeRangeKm * 1000.0 / Units.MetersPerLightYear; } }
+    private double TradeRangeLy { get { return _ship.tradeRangeKm * 1000.0 / Units.MetersPerLightYear; } }
 
     private double DistanceKm(int st)
     {
@@ -331,7 +331,7 @@ public class CommsView : MonoBehaviour
                 o.Add(new Line("4  PEOPLE AND SERVICES", LineStyle.Normal, 4));
                 o.Add(new Line("C OR ESC TO CLOSE", LineStyle.Dim, 0));
                 if (!Menu.TradeEnabled)
-                    o.Add(new Line("TRADE RANGE " + _ship.TradeRangeKm.ToString("N0") + " KM   NOW " + DistanceText(DistanceKm(st)), LineStyle.Warn));
+                    o.Add(new Line("TRADE RANGE " + _ship.tradeRangeKm.ToString("N0") + " KM   NOW " + DistanceText(DistanceKm(st)), LineStyle.Warn));
                 break;
 
             case MenuPage.People:

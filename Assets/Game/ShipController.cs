@@ -148,14 +148,14 @@ public class ShipController : MonoBehaviour
     public float settlementSpeedC = 0.1f;
     [Tooltip("Shipyard Chance: The chance that a generated station is a shipyard. 0.01 is one in a hundred.")]
     public float shipyardChance = 0.01f;
-    [Tooltip("Station Standoff Km: The autopilot stops this far from a station, in kilometres. A ship can trade out to 1.1 times this.")]
-    public float stationStandoffKm = 10000f;
+    [Tooltip("Trade Range Km: A trade request is refused, and the trade menu greyed out, unless the ship is within this many kilometres of the station. The autopilot's station standoff follows it.")]
+    public float tradeRangeKm = 11000f;
+    [Tooltip("Autopilot Standoff Fraction: The autopilot stops a station at this fraction of Trade Range Km, so a ship it has just stopped can always trade. Lower it if the autopilot lands loose.")]
+    [Range(0.1f, 1f)]
+    public float autopilotStandoffFraction = 0.9f;
 
-    /// <summary>How much farther than the autopilot's standoff a ship can still trade, so a ship it has just stopped always can.</summary>
-    public const double TradeRangeMargin = 1.1;
-
-    /// <summary>A trade request is refused unless the ship is within this many kilometres of the station. It follows Station Standoff Km.</summary>
-    public double TradeRangeKm { get { return stationStandoffKm * TradeRangeMargin; } }
+    /// <summary>How far from a station the autopilot stops, in kilometres. It is set from the trade range, not the other way round.</summary>
+    public double StationStandoffKm { get { return tradeRangeKm * autopilotStandoffFraction; } }
 
     public ShipState Ship { get; private set; }
     public StarCatalogue Stars { get; private set; }
@@ -472,7 +472,7 @@ public class ShipController : MonoBehaviour
     public bool InTradeRange(int stationIndex)
     {
         double d = Targeting.Distance(Ship, Stations.Body(stationIndex));
-        return d * Units.MetersPerLightYear / 1000.0 <= TradeRangeKm;
+        return d * Units.MetersPerLightYear / 1000.0 <= tradeRangeKm;
     }
 
     // The cycle list: stations in range (nearest first), then the named stars (nearest first).
@@ -544,7 +544,7 @@ public class ShipController : MonoBehaviour
         {
             FullAcceleration = maxAccelerationG * Units.OneG,
             Throttle = autopilotThrottle,
-            StandoffLy = TargetIsStation ? stationStandoffKm * 1000.0 / Units.MetersPerLightYear : StarStandoffLy(),
+            StandoffLy = TargetIsStation ? StationStandoffKm * 1000.0 / Units.MetersPerLightYear : StarStandoffLy(),
             StopSpeed = autoStopSpeedMetersPerSecond / Units.MetersPerSecondPerC,
             OpeningStopSpeed = autopilotOpeningStopMetersPerSecond / Units.MetersPerSecondPerC,
             TurnRadiansPerSecond = turnRateDegreesPerSecond * Math.PI / 180.0,

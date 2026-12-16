@@ -166,7 +166,7 @@ public class FlightHud : MonoBehaviour
 
         string state;
         if (_ship.InTradeRange(i)) state = "IN TRADE RANGE";
-        else state = "out of trade range (" + _ship.TradeRangeKm.ToString("N0") + " km)";
+        else state = "out of trade range (" + _ship.tradeRangeKm.ToString("N0") + " km)";
 
         return _ship.Stations[i].Name + "  " + Distance(d) + "  relative " + relText + "  [" + state + "]";
     }
