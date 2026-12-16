@@ -96,8 +96,9 @@ namespace RelativisticTrader.Core
                 return;
             }
             closing = -v.Dot(dir);
-            double sq = total * total - closing * closing;
-            sideways = sq > 0.0 ? System.Math.Sqrt(sq) : 0.0;
+            // The part of v across the line, taken as a vector. The square root of total squared minus closing squared is the same
+            // number on paper, but at a high gamma both are almost 1 and it jitters from one frame to the next.
+            sideways = (v + dir * closing).Length;
         }
     }
 }

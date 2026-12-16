@@ -76,6 +76,29 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void RelativeMotion_SidewaysIsSteadyAtHighGamma()
+        {
+            // At a gamma near 10000, working sideways out as sqrt(total^2 - closing^2) moved it by 0.3% from frame to frame.
+            double a = 6.0 * Units.OneG;
+            double frame = 1.0 / 60.0 / Units.SecondsPerYear;
+            var ship = new ShipState();
+            ship.Step(new Vec3(0.0, 0.0, -a), Vec3.Zero, 9.9 / a);
+            ship.Step(Vec3.Zero, new Vec3(0.02 / frame, 0.0, 0.0), frame);   // the nose a little off the line of travel
+            Star star = StarAt(30.0, 0.0, -1e4);
+            double lo = double.MaxValue, hi = 0.0;
+            for (int i = 0; i < 30; i++)
+            {
+                ship.Step(new Vec3(0.0, 0.0, -a), Vec3.Zero, frame);
+                double total, closing, sideways;
+                Targeting.RelativeMotion(ship, star, out total, out closing, out sideways);
+                lo = System.Math.Min(lo, sideways);
+                hi = System.Math.Max(hi, sideways);
+            }
+            Assert.That(hi, Is.GreaterThan(0.0));
+            Assert.That((hi - lo) / hi, Is.LessThan(1e-5));
+        }
+
+        [Test]
         public void RelativeMotion_MatchesTheStarsOwnVelocityWhenTheShipMatchesIt()
         {
             double total, closing, sideways;
