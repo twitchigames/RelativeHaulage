@@ -150,7 +150,7 @@ public class ShipController : MonoBehaviour
     public float shipyardChance = 0.01f;
     [Tooltip("Trade Range Km: A trade request is refused, and the trade menu greyed out, unless the ship is within this many kilometres of the station. The autopilot's station standoff follows it.")]
     public float tradeRangeKm = 11000f;
-    [Tooltip("Autopilot Standoff Fraction: The autopilot stops a station at this fraction of Trade Range Km, so a ship it has just stopped can always trade. Lower it if the autopilot lands loose.")]
+    [Tooltip("Autopilot Standoff Fraction: The autopilot aims to stop at a station at this fraction of Trade Range Km. It only counts as arrived once it is inside Trade Range Km, and trims in closer if it stops outside it.")]
     [Range(0.1f, 1f)]
     public float autopilotStandoffFraction = 0.9f;
 
@@ -545,6 +545,7 @@ public class ShipController : MonoBehaviour
             FullAcceleration = maxAccelerationG * Units.OneG,
             Throttle = autopilotThrottle,
             StandoffLy = TargetIsStation ? StationStandoffKm * 1000.0 / Units.MetersPerLightYear : StarStandoffLy(),
+            ArrivalLy = TargetIsStation ? tradeRangeKm * 1000.0 / Units.MetersPerLightYear : 0.0,
             StopSpeed = autoStopSpeedMetersPerSecond / Units.MetersPerSecondPerC,
             OpeningStopSpeed = autopilotOpeningStopMetersPerSecond / Units.MetersPerSecondPerC,
             TurnRadiansPerSecond = turnRateDegreesPerSecond * Math.PI / 180.0,

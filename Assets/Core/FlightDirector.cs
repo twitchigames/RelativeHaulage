@@ -10,6 +10,11 @@ namespace RelativisticTrader.Core
         public double Throttle;
         /// <summary>The autopilot aims to come to rest this far from the target, in light-years.</summary>
         public double StandoffLy;
+        /// <summary>
+        /// The ship counts as arrived, once at rest, when it is within this many light-years of the target. Zero means 1.5 times the
+        /// standoff. Set it for a station to the distance trading works from, so the autopilot never calls it arrived outside that.
+        /// </summary>
+        public double ArrivalLy;
         /// <summary>Counts as at rest relative to the target below this speed, as a fraction of c.</summary>
         public double StopSpeed;
         /// <summary>Before the main leg, a ship moving slower than this (fraction of c) is not stopped first. Zero means use StopSpeed.</summary>
@@ -143,7 +148,8 @@ namespace RelativisticTrader.Core
                 return;
             }
 
-            if (dist <= 1.5 * _s.StandoffLy && rel < _s.StopSpeed)
+            double arrival = _s.ArrivalLy > 0.0 ? _s.ArrivalLy : 1.5 * _s.StandoffLy;
+            if (dist <= arrival && rel < _s.StopSpeed)
             {
                 // At rest at the mark. The last thing to do is turn and look at the target, if the nose is not already on it.
                 Vec3 look;

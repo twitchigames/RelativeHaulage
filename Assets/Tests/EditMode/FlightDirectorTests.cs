@@ -36,6 +36,49 @@ namespace RelativisticTrader.Core.Tests
             return director;
         }
 
+        // A ship at rest, facing the target, 1.3 standoff distances from it.
+        private static void AtRestAt1p3Standoffs(out ShipState ship, out Star target)
+        {
+            ship = new ShipState(Vec3.Zero, 0.0);
+            target = new Star(1, new Vec3(0.0, 0.0, -1.3 * Settings().StandoffLy), Vec3.Zero, 0f, 0.65f, false, false, null);
+        }
+
+        [Test]
+        public void ByDefaultAShipAtRestWithin1p5StandoffsHasArrived()
+        {
+            ShipState ship; Star target;
+            AtRestAt1p3Standoffs(out ship, out target);
+            var director = new FlightDirector(Settings());
+            director.Begin(ship, target);
+            Assert.That(director.Phase, Is.EqualTo(DirectorPhase.Done));
+        }
+
+        [Test]
+        public void AShipAtRestOutsideTheArrivalDistanceHasNotArrivedAndMovesIn()
+        {
+            ShipState ship; Star target;
+            AtRestAt1p3Standoffs(out ship, out target);
+            DirectorSettings s = Settings();
+            s.ArrivalLy = 1.1 * s.StandoffLy;
+            var director = new FlightDirector(s);
+            director.Begin(ship, target);
+            Assert.That(director.Phase, Is.Not.EqualTo(DirectorPhase.Done));
+            Assert.That(director.Phase, Is.Not.EqualTo(DirectorPhase.FaceTurn));
+            Assert.That(director.Phase, Is.EqualTo(DirectorPhase.AimTurn));
+        }
+
+        [Test]
+        public void AShipAtRestInsideTheArrivalDistanceHasArrived()
+        {
+            ShipState ship; Star target;
+            AtRestAt1p3Standoffs(out ship, out target);
+            DirectorSettings s = Settings();
+            s.ArrivalLy = 1.4 * s.StandoffLy;
+            var director = new FlightDirector(s);
+            director.Begin(ship, target);
+            Assert.That(director.Phase, Is.EqualTo(DirectorPhase.Done));
+        }
+
         [Test]
         public void FliesToAStationaryTargetAndStopsAtTheMark()
         {
