@@ -181,12 +181,10 @@ public class CommsView : MonoBehaviour
         return (_ship.Stations.Body(st).PositionAt(_ship.Ship.Time) - _ship.Ship.Position).Length * Units.MetersPerLightYear / 1000.0;
     }
 
-    // A distance in kilometres, short enough for one line: 4.7M KM, 820,000 KM, 9,400 KM.
+    // A distance in kilometres in the panel's capitals: 4.70M KM, 820,000 KM, 9,400 KM.
     private static string DistanceText(double km)
     {
-        if (km >= 1e9) return (km / 1e9).ToString("G3") + "G KM";
-        if (km >= 1e6) return (km / 1e6).ToString("G3") + "M KM";
-        return km.ToString("N0") + " KM";
+        return DistanceFormat.FromKm(km).ToUpperInvariant();
     }
 
     private void SendOrder(int st)
@@ -294,11 +292,11 @@ public class CommsView : MonoBehaviour
 
     private static string DelayText(double seconds)
     {
-        if (seconds < 120.0) return seconds.ToString("G3") + " S";
-        if (seconds < 7200.0) return (seconds / 60.0).ToString("G3") + " MIN";
-        if (seconds < 172800.0) return (seconds / 3600.0).ToString("G3") + " HOURS";
-        if (seconds < 31557600.0) return (seconds / 86400.0).ToString("G3") + " DAYS";
-        return (seconds / 31557600.0).ToString("G3") + " YEARS";
+        if (seconds < 120.0) return NumberFormat.Plain(seconds, 3) + " S";
+        if (seconds < 7200.0) return NumberFormat.Plain(seconds / 60.0, 3) + " MIN";
+        if (seconds < 172800.0) return NumberFormat.Plain(seconds / 3600.0, 3) + " HOURS";
+        if (seconds < 31557600.0) return NumberFormat.Plain(seconds / 86400.0, 3) + " DAYS";
+        return NumberFormat.Plain(seconds / 31557600.0, 3) + " YEARS";
     }
 
     /// <summary>The lines the panel draws, top to bottom. Cleared and refilled by the caller each frame.</summary>
