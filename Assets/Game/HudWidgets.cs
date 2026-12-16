@@ -9,19 +9,6 @@ public static class HudStyle
     public static readonly Color Bright = new Color32(0x7d, 0xff, 0xb0, 255);
     public static readonly Color Mid = new Color32(0x3f, 0xcf, 0x80, 255);
     public static readonly Color Dim = new Color32(0x3f, 0xae, 0x6b, 255);
-    /// <summary>The casing colour for each time rate, in the order of the ship's rate presets: real time first, a year a second last.</summary>
-    public static readonly Color[] TimeRateColours =
-    {
-        new Color32(0x1b, 0x8f, 0x5e, 255),   // 1:1
-        new Color32(0x24, 0xf2, 0x8b, 255),   // x10
-        new Color32(0x24, 0xf2, 0x24, 255),   // x100
-        new Color32(0x8b, 0xf2, 0x24, 255),   // x1000
-        new Color32(0xf2, 0xf2, 0x24, 255),   // 1 s = 1 hour
-        new Color32(0xf2, 0xae, 0x24, 255),   // 1 s = 1 day
-        new Color32(0xf2, 0x69, 0x24, 255),   // 1 s = 1 week
-        new Color32(0xf2, 0x24, 0x24, 255),   // 1 s = 1 month
-        new Color32(0xf2, 0x24, 0xae, 255),   // 1 s = 1 year
-    };
 
     public static readonly Color Rim = new Color32(0x1c, 0x7a, 0x45, 255);
     public static readonly Color Track = new Color32(0x0a, 0x1a, 0x10, 255);
