@@ -85,12 +85,14 @@ public class SkyView : MonoBehaviour
     [Header("Station icons")]
     [Tooltip("Show Station Icons: Draws each nearby station as a turning Platonic solid: a tetrahedron for a mine, a cube for a trade post, an octahedron for industry, a dodecahedron for a farm and an icosahedron for a shipyard.")]
     public bool showStationIcons = true;
-    [Tooltip("Station Icon Range Au: Stations are drawn when the ship is within this many AU of them. It is also the distance at which the smallest size has shrunk to nothing, so the farthest stations fade out rather than vanishing at the edge.")]
+    [Tooltip("Station Icon Range Au: Stations are drawn when the ship is within this many AU of them.")]
     public float stationIconRangeAu = 5000f;
     [Tooltip("Station Size Km: How big a station is, as the width of the icon's bounding sphere in kilometres. The icon is drawn at its true angular size, so it only grows large when the ship is close.")]
     public float stationSizeKm = 100f;
-    [Tooltip("Station Icon Min Pixels: The smallest the icon's radius is drawn, in pixels, from the autopilot's station standoff distance inwards, so a station you are near is always a marker you can see. The icon is twice this across. Beyond the standoff distance this minimum shrinks gently with distance, down to nothing at Station Icon Range Au.")]
+    [Tooltip("Station Icon Min Pixels: The smallest the icon's radius is drawn, in pixels, from the autopilot's station standoff distance inwards, so a station you are near is always a marker you can see. The icon is twice this across. Beyond the standoff distance this minimum shrinks as Station Icon Fade Power says.")]
     public float stationIconMinPixels = 4f;
+    [Tooltip("Station Icon Fade Power: How fast the smallest icon shrinks beyond the autopilot's station standoff distance: the minimum is multiplied by (standoff / distance) to this power. 1 is the true 1/distance fall-off, so it is a tenth at ten times the standoff distance. Smaller is gentler (0.5 is the square root) and 0 never shrinks. An icon under half a pixel is not drawn.")]
+    public float stationIconFadePower = 1f;
     [Tooltip("Station Icon Max Pixels: The largest the icon is drawn, however close.")]
     public float stationIconMaxPixels = 400f;
     private readonly StationIcons _stationIcons = new StationIcons();
@@ -498,7 +500,7 @@ public class SkyView : MonoBehaviour
 
             // The true angular size, including the way aberration enlarges things ahead and shrinks them behind.
             double radiusLy = 0.5 * stationSizeKm * 1000.0 / Units.MetersPerLightYear;
-            double floorPixels = IconScale.MinRadiusPixels(d, _ship.stationStandoffKm * 1000.0 / Units.MetersPerLightYear, rangeLy, stationIconMinPixels);
+            double floorPixels = IconScale.MinRadiusPixels(d, _ship.stationStandoffKm * 1000.0 / Units.MetersPerLightYear, stationIconFadePower, stationIconMinPixels);
             float radius = Mathf.Clamp(0.5f * DiscDiameter(radiusLy, Math.Max(dist, radiusLy * 1.0001), doppler, f),
                                        (float)floorPixels, stationIconMaxPixels);
             if (radius < 0.5f) continue;   // too small to see

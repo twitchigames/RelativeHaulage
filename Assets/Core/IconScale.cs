@@ -7,16 +7,13 @@ namespace RelativisticTrader.Core
     {
         /// <summary>
         /// The smallest radius, in pixels, a station icon is drawn at. Within the standoff distance it is the full minimum, as always.
-        /// Beyond that the minimum shrinks with the logarithm of the distance, from the full minimum at the standoff distance to
-        /// nothing at the vanishing distance, so a station far enough away cannot be seen. A log curve is gentle: the true angular
-        /// size would fall as 1/distance and the stations would be gone within a few standoff distances.
+        /// Beyond that it falls as (standoff / distance) to a power. A power of 1 is the true 1/distance fall-off of angular size, so
+        /// the minimum is a tenth at ten standoff distances. A smaller power is gentler: 0.5 falls as the square root, and 0 never shrinks.
         /// </summary>
-        public static double MinRadiusPixels(double distanceLy, double standoffLy, double vanishLy, double minPixels)
+        public static double MinRadiusPixels(double distanceLy, double standoffLy, double fadePower, double minPixels)
         {
-            if (distanceLy <= standoffLy || vanishLy <= standoffLy) return distanceLy <= standoffLy ? minPixels : 0.0;
-            if (distanceLy >= vanishLy) return 0.0;
-            double t = Math.Log(distanceLy / standoffLy) / Math.Log(vanishLy / standoffLy);
-            return minPixels * (1.0 - t);
+            if (distanceLy <= standoffLy || standoffLy <= 0.0) return minPixels;
+            return minPixels * Math.Pow(standoffLy / distanceLy, Math.Max(fadePower, 0.0));
         }
     }
 }
