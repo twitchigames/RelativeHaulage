@@ -148,14 +148,14 @@ public class ShipController : MonoBehaviour
     public float settlementSpeedC = 0.1f;
     [Tooltip("Shipyard Chance: The chance that a generated station is a shipyard. 0.01 is one in a hundred.")]
     public float shipyardChance = 0.01f;
-    [Tooltip("Station Standoff Km: The autopilot stops this far from a station, in kilometres.")]
+    [Tooltip("Station Standoff Km: The autopilot stops this far from a station, in kilometres. A ship can trade out to 1.1 times this.")]
     public float stationStandoffKm = 10000f;
-    [Tooltip("Trade Range Km: A trade request is refused unless the ship is within this many kilometres of the station. Keep it a little above Station Standoff Km, so a ship the autopilot has just stopped can trade.")]
-    public float tradeRangeKm = 11000f;
-    [Tooltip("Contact Range Au: A station is in contact when the ship is within this many AU of it...")]
-    public float contactRangeAu = 0.05f;
-    [Tooltip("Contact Speed Meters Per Second: ...and moving slower than this relative to it, in metres per second.")]
-    public float contactSpeedMetersPerSecond = 1000f;
+
+    /// <summary>How much farther than the autopilot's standoff a ship can still trade, so a ship it has just stopped always can.</summary>
+    public const double TradeRangeMargin = 1.1;
+
+    /// <summary>A trade request is refused unless the ship is within this many kilometres of the station. It follows Station Standoff Km.</summary>
+    public double TradeRangeKm { get { return stationStandoffKm * TradeRangeMargin; } }
 
     public ShipState Ship { get; private set; }
     public StarCatalogue Stars { get; private set; }
@@ -468,11 +468,11 @@ public class ShipController : MonoBehaviour
         return Targeting.RelativeSpeed(Ship, reference) * Units.MetersPerSecondPerC;
     }
 
-    /// <summary>True when the ship is close enough to a station, and slow enough relative to it, to trade.</summary>
-    public bool InContact(int stationIndex)
+    /// <summary>True when the ship is close enough to a station to trade with it.</summary>
+    public bool InTradeRange(int stationIndex)
     {
         double d = Targeting.Distance(Ship, Stations.Body(stationIndex));
-        return d <= contactRangeAu * AuInLightYears && StationRelativeSpeed(stationIndex) <= contactSpeedMetersPerSecond;
+        return d * Units.MetersPerLightYear / 1000.0 <= TradeRangeKm;
     }
 
     // The cycle list: stations in range (nearest first), then the named stars (nearest first).
@@ -612,7 +612,7 @@ public class ShipController : MonoBehaviour
         bool arrived = _director.Phase == DirectorPhase.Done;
         bool stopOnly = AutopilotStopOnly;
         string name = TargetName;
-        bool contact = arrived && !stopOnly && TargetIsStation && InContact(TargetStationIndex);
+        bool contact = arrived && !stopOnly && TargetIsStation && InTradeRange(TargetStationIndex);
         double dist = Targeting.Distance(Ship, Target);
         double rel = Targeting.RelativeSpeed(Ship, Targeting.FourVelocity(Target.Velocity)) * Units.MetersPerSecondPerC / 1000.0;
         StopAutopilot();
@@ -626,7 +626,7 @@ public class ShipController : MonoBehaviour
             if (arrived) SetStatus("AT REST relative to " + name + ". Ready for local flight.");
             else SetStatus("Brake finished, not quite at rest. " + name + ": " + rel.ToString("G4") + " km/s relative.");
         }
-        else if (arrived) SetStatus(contact ? "ARRIVED at " + name + ". In contact, ready to trade." : "ARRIVED: at rest near " + name + ".");
+        else if (arrived) SetStatus(contact ? "ARRIVED at " + name + ". In trade range." : "ARRIVED: at rest near " + name + ".");
         else SetStatus("Autopilot finished, not quite at rest. " + name + ": " + FlightHud.Distance(dist) + " away, " + rel.ToString("G4") + " km/s relative.");
     }
 
