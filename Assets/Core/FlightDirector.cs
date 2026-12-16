@@ -25,6 +25,15 @@ namespace RelativisticTrader.Core
         public double TurnGain;
         /// <summary>A turn is finished, and the burn locked in, when the nose is this close to the wanted direction (radians).</summary>
         public double AlignRadians;
+        /// <summary>
+        /// How far the ship may miss its mark sideways because of a turn that is not quite on line, in light-years. When above zero the
+        /// turn before a burn is finished when the nose is within this divided by the distance, but never looser than AlignRadians
+        /// and never tighter than MinAlignRadians. An angle error costs distance times angle, so a long trip needs a finer aim.
+        /// Zero means AlignRadians alone.
+        /// </summary>
+        public double AimMissLy;
+        /// <summary>The finest aim asked for, in radians, so a very long trip does not chase an angle beyond what the numbers can hold. Zero means 1e-7.</summary>
+        public double MinAlignRadians;
         /// <summary>The speed limit as a Lorentz factor.</summary>
         public double MaxGamma;
         /// <summary>The shortest burn the director will plan for a small correction, in seconds of ship time.</summary>
@@ -177,14 +186,30 @@ namespace RelativisticTrader.Core
             if (Finished || _stopOnly) { EtaGalaxyTime = ship.Time; EtaProperTime = ship.ProperTime; return; }
             double d = Math.Max(Targeting.Distance(ship, target) - _s.StandoffLy, 0.0);
             double a = _s.Throttle * _s.FullAcceleration;
-            Transfer.Leg leg = Transfer.Plan(d, a, FlipYears(), _s.MaxGamma);
+            Transfer.Leg leg = Transfer.Plan(d, a, FlipYears(d), _s.MaxGamma);
             EtaGalaxyTime = ship.Time + leg.TotalGalaxyYears;
             EtaProperTime = ship.ProperTime + leg.TotalShipYears;
         }
 
-        private double FlipYears()
+        // How close to line the nose must be before a burn is locked in, for a burn over this distance.
+        private double AimTolerance(double distanceLy)
         {
-            return Transfer.FlipYears(_s.TurnRadiansPerSecond, _s.TurnGain, _s.AlignRadians);
+            if (_s.AimMissLy <= 0.0) return _s.AlignRadians;
+            double floor = _s.MinAlignRadians > 0.0 ? _s.MinAlignRadians : 1e-7;
+            double wanted = _s.AimMissLy / Math.Max(distanceLy, 1e-30);
+            return Math.Max(Math.Min(_s.AlignRadians, wanted), Math.Min(floor, _s.AlignRadians));
+        }
+
+        // The tolerance for the turn that is under way. Stopping and facing the target are not aimed at a distant mark, so they keep the loose one.
+        private double TurnTolerance(ShipState ship, Star target)
+        {
+            if (Phase == DirectorPhase.StopTurn || Phase == DirectorPhase.FaceTurn) return _s.AlignRadians;
+            return AimTolerance(Targeting.Distance(ship, target));
+        }
+
+        private double FlipYears(double distanceLy)
+        {
+            return Transfer.FlipYears(_s.TurnRadiansPerSecond, _s.TurnGain, AimTolerance(distanceLy));
         }
 
         // ---------------- turning ----------------
@@ -209,9 +234,9 @@ namespace RelativisticTrader.Core
             Vec3 want;
             if (!Want(ship, target, out want) || _turnSeconds > _s.MaxTurnSeconds) { OnAligned(ship, target); return 0.0; }
 
-            double cosA = Math.Max(-1.0, Math.Min(1.0, -want.Z));   // the nose is (0, 0, -1)
-            double angle = Math.Acos(cosA);
-            if (angle <= _s.AlignRadians) { OnAligned(ship, target); return 0.0; }
+            // The angle from the nose (0, 0, -1) to the wanted direction. atan2 stays accurate for the very small angles a long trip needs.
+            double angle = Math.Atan2(Math.Sqrt(want.X * want.X + want.Y * want.Y), -want.Z);
+            if (angle <= TurnTolerance(ship, target)) { OnAligned(ship, target); return 0.0; }
 
             double seconds = dTau * Units.SecondsPerYear;
             double rate = Math.Min(_s.TurnRadiansPerSecond, _s.TurnGain * angle);
@@ -249,7 +274,7 @@ namespace RelativisticTrader.Core
             if (Phase == DirectorPhase.AimTurn)
             {
                 double d = Math.Max(dist - _s.StandoffLy, 0.0);
-                Transfer.Leg leg = Transfer.Plan(d, a, FlipYears(), _s.MaxGamma);
+                Transfer.Leg leg = Transfer.Plan(d, a, FlipYears(d), _s.MaxGamma);
                 Throttle = _s.Throttle;
                 PhaseYearsLeft = leg.BurnYears;
                 _cruiseYears = leg.CruiseYears;

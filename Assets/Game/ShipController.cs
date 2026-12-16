@@ -116,8 +116,10 @@ public class ShipController : MonoBehaviour
     public int autopilotTopRate = 8;
     [Tooltip("Autopilot Min Real Seconds: The autopilot picks the fastest preset that still leaves at least this many real seconds of the burn, so it steps the rate down as the end of a burn nears.")]
     public float autopilotMinRealSeconds = 1.5f;
-    [Tooltip("Autopilot Align Degrees: A turn counts as finished, and the burn is locked in, when the nose is this many degrees from the wanted direction. Smaller is more accurate and takes a moment longer.")]
+    [Tooltip("Autopilot Align Degrees: The loosest a turn may be left, in degrees. A turn counts as finished, and the burn is locked in, when the nose is this close to the wanted direction. Short trips use this. Longer ones aim more finely, as Autopilot Aim Miss Km says.")]
     public float autopilotAlignDegrees = 0.001f;
+    [Tooltip("Autopilot Aim Miss Km: How far the aim may put the ship off line at the far end of a burn, in kilometres. A small angle error costs distance times angle, so the turn before a burn is finished when the nose is within this divided by the trip distance, never looser than Autopilot Align Degrees. Smaller lands closer on the first leg and takes a moment longer to line up. Zero uses Autopilot Align Degrees alone.")]
+    public float autopilotAimMissKm = 500f;
     [Tooltip("Autopilot Max Turn Seconds: A turn that has not settled within this many seconds is accepted as it is, so a turn can never hang the autopilot.")]
     public float autopilotMaxTurnSeconds = 20f;
     [Tooltip("Autopilot Opening Stop Meters Per Second: Before the main leg the autopilot does not bother to stop a ship moving slower than this, in metres per second.")]
@@ -551,6 +553,7 @@ public class ShipController : MonoBehaviour
             TurnRadiansPerSecond = turnRateDegreesPerSecond * Math.PI / 180.0,
             TurnGain = assistGain,
             AlignRadians = autopilotAlignDegrees * Math.PI / 180.0,
+            AimMissLy = autopilotAimMissKm * 1000.0 / Units.MetersPerLightYear,
             MaxGamma = Math.Max(1.5, Math.Min(maxGamma, Power.SustainableGamma(maxGamma) * autopilotPowerMargin)),
             MinBurnSeconds = autopilotMinBurnSeconds,
             MaxTurnSeconds = autopilotMaxTurnSeconds
