@@ -482,10 +482,6 @@ public class ShipController : MonoBehaviour
     {
         if (Stars == null || Ship == null) return;
 
-        var entries = new List<TargetEntry>();
-        foreach (int s in StationsInRange()) entries.Add(new TargetEntry(-1 - s, Stations.Distance(s, Ship)));
-        for (int i = 0; i < Stars.Count; i++) entries.Add(new TargetEntry(i, Targeting.Distance(Ship, Stars[i])));
-
         int currentCode = 0;
         double currentDistance = 0.0;
         bool hasCurrent = HasTarget;
@@ -495,8 +491,13 @@ public class ShipController : MonoBehaviour
             currentDistance = TargetStationIndex >= 0 ? Stations.Distance(TargetStationIndex, Ship) : Targeting.Distance(Ship, Stars[TargetIndex]);
         }
 
+        // One pass over the catalogue, keeping only the best candidate, so a press allocates nothing however many stars there are.
+        var picker = new TargetPicker(hasCurrent, currentCode, currentDistance, direction);
+        foreach (int s in StationsInRange()) picker.Offer(-1 - s, Stations.Distance(s, Ship));
+        for (int i = 0; i < Stars.Count; i++) picker.Offer(i, Targeting.Distance(Ship, Stars[i]));
+
         int pick;
-        if (!TargetCycle.Next(entries, hasCurrent, currentCode, currentDistance, direction, out pick)) return;
+        if (!picker.TryGet(out pick)) return;
         if (pick < 0) SetStationTarget(-1 - pick); else SetTarget(pick);
     }
 
