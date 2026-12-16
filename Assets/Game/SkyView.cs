@@ -654,13 +654,19 @@ public class SkyView : MonoBehaviour
         Vector2 mouseScreen = e.mousePosition + view.position;   // the filter bar works in screen coordinates
         bool mouseInView = e.mousePosition.x >= 0f && e.mousePosition.y >= 0f && e.mousePosition.x <= vw && e.mousePosition.y <= vh;
 
-        // A double click on a star makes it the target. A single click does nothing, so a stray click cannot change the target.
+        // A double click on a station or a star makes it the target. A single click does nothing, so a stray click cannot change the target.
+        // A station wins over a star behind it, since its icon is drawn on top.
         if (e.type == EventType.MouseDown && e.button == 0 && e.clickCount >= 2 && _ship != null && _ship.Ship != null
             && mouseInView
             && !(_filter != null && _filter.IsOverBar(mouseScreen)))
         {
-            int hit = PickDot(e.mousePosition, pickRadiusPixels);
-            if (hit >= 0) _ship.SetTarget(_dots[hit].StarIndex);
+            int station = _stationIcons.Pick(e.mousePosition, pickRadiusPixels);
+            if (station >= 0) _ship.SetStationTarget(station);
+            else
+            {
+                int hit = PickDot(e.mousePosition, pickRadiusPixels);
+                if (hit >= 0) _ship.SetTarget(_dots[hit].StarIndex);
+            }
         }
 
         if (e.type != EventType.Repaint) return;
