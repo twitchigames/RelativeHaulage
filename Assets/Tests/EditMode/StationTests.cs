@@ -46,7 +46,7 @@ namespace RelativisticTrader.Core.Tests
             var stars = SampleStars(true);
             var st = StationCatalogue.CreateDefault(stars);
             Assert.That(st.Count, Is.EqualTo(3));   // Earth Station, Proxima c Outpost and the Jovian Shipyard
-            Assert.That(st[0].Name, Is.EqualTo("Earth Station"));
+            Assert.That(st[StationCatalogue.EarthStationIndex].Name, Is.EqualTo("Earth Station"));
             Assert.That(st[1].Name, Is.EqualTo("Proxima c Outpost"));
             Assert.That(st[1].HostIndex, Is.EqualTo(1));
         }
@@ -62,7 +62,7 @@ namespace RelativisticTrader.Core.Tests
         public void EarthStation_IsOneAuFromTheSun()
         {
             var st = StationCatalogue.CreateDefault(SampleStars(true));
-            Assert.That(st.Body(0).Position.Length, Is.EqualTo(StationCatalogue.AuInLightYears).Within(1e-12));
+            Assert.That(st.Body(0).Position.Length, Is.EqualTo(Units.AuInLightYears).Within(1e-12));
         }
 
         [Test]
@@ -75,7 +75,7 @@ namespace RelativisticTrader.Core.Tests
 
             // After 1000 years the station has drifted with Proxima, and is still 1.5 AU from it.
             Vec3 gap = body.PositionAt(1000.0) - stars[1].PositionAt(1000.0);
-            Assert.That(gap.Length, Is.EqualTo(1.5 * StationCatalogue.AuInLightYears).Within(1e-9));
+            Assert.That(gap.Length, Is.EqualTo(1.5 * Units.AuInLightYears).Within(1e-9));
         }
 
         [Test]

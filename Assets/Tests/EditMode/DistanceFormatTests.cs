@@ -30,7 +30,7 @@ namespace RelativisticTrader.Core.Tests
         [Test]
         public void FromATenthOfAnAuItIsAu()
         {
-            double au = StationCatalogue.AuInLightYears * Units.MetersPerLightYear / 1000.0;
+            double au = Units.AuInLightYears * Units.MetersPerLightYear / 1000.0;
             Assert.That(DistanceFormat.FromKm(0.5 * au), Is.EqualTo("0.50 AU"));
             Assert.That(DistanceFormat.FromKm(5.2 * au), Is.EqualTo("5.20 AU"));
             Assert.That(DistanceFormat.FromKm(250.0 * au), Is.EqualTo("250 AU"));

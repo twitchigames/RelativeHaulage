@@ -11,6 +11,8 @@ namespace RelativisticTrader.Core
 
         public const double MetersPerSecondPerC = 299792458.0;
         public const double MetersPerLightYear = 9.4607304725808e15;
+        /// <summary>One astronomical unit in light-years.</summary>
+        public const double AuInLightYears = 1.5812507409819728e-5;
         public const double SecondsPerYear = 31557600.0; // Julian year
         public const double StandardGravity = 9.80665;   // m/s^2
 

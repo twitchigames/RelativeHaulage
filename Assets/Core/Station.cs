@@ -46,7 +46,8 @@ namespace RelativisticTrader.Core
     /// <summary>The stations in the game.</summary>
     public sealed class StationCatalogue
     {
-        public const double AuInLightYears = 1.5812507409819728e-5;
+        /// <summary>Earth Station is the first station built, so it is always at index 0.</summary>
+        public const int EarthStationIndex = 0;
 
         private readonly Station[] _stations;
         private readonly Star[] _bodies;
@@ -177,17 +178,17 @@ namespace RelativisticTrader.Core
             // Earth Station: 1 AU from the Sun, 20 degrees round from the ship's start point so there is a short first trip.
             double angle = 20.0 * Math.PI / 180.0;
             list.Add(new Station("Earth Station", StarCatalogue.SolIndex,
-                new Vec3(Math.Cos(angle), Math.Sin(angle), 0.0) * AuInLightYears));
+                new Vec3(Math.Cos(angle), Math.Sin(angle), 0.0) * Units.AuInLightYears));
 
             // Proxima c: a candidate planet about 1.5 AU from Proxima Centauri.
             int proxima;
             if (stars.TryFindByName("Proxima Centauri", out proxima))
-                list.Add(new Station("Proxima c Outpost", proxima, new Vec3(1.5 * AuInLightYears, 0.0, 0.0)));
+                list.Add(new Station("Proxima c Outpost", proxima, new Vec3(1.5 * Units.AuInLightYears, 0.0, 0.0)));
 
 
             // The Jovian Shipyard: Jupiter's distance from the Sun, there from the start.
             list.Add(new Station("Jovian Shipyard", StarCatalogue.SolIndex,
-                new Vec3(Math.Cos(2.1), Math.Sin(2.1), 0.0) * (5.2 * AuInLightYears), 0.0, true));
+                new Vec3(Math.Cos(2.1), Math.Sin(2.1), 0.0) * (5.2 * Units.AuInLightYears), 0.0, true));
 
             return list;
         }
@@ -213,8 +214,8 @@ namespace RelativisticTrader.Core
             double luminosity = Math.Pow(10.0, -0.4 * (host.AbsoluteMagnitude - 4.83));
             double habitableAu = Math.Sqrt(Math.Max(luminosity, 1e-6));
             double radiusLy = Optics.StellarRadius(host.AbsoluteMagnitude, host.ColourIndex);
-            double distanceLy = Math.Max(habitableAu * (0.5 + 1.5 * Market.Unit(stationIndex, 3)) * AuInLightYears, 4.0 * radiusLy);
-            distanceLy = Math.Min(distanceLy, 40.0 * AuInLightYears);
+            double distanceLy = Math.Max(habitableAu * (0.5 + 1.5 * Market.Unit(stationIndex, 3)) * Units.AuInLightYears, 4.0 * radiusLy);
+            distanceLy = Math.Min(distanceLy, 40.0 * Units.AuInLightYears);
 
             double az = 2.0 * Math.PI * Market.Unit(stationIndex, 4);
             double z = 2.0 * Market.Unit(stationIndex, 5) - 1.0;

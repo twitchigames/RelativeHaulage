@@ -477,7 +477,7 @@ public class SkyView : MonoBehaviour
     private void UpdateStationIcons(ShipState ship, float w, float h, float f)
     {
         if (!showStationIcons || _ship.Stations == null) return;
-        double rangeLy = stationIconRangeAu * StationCatalogue.AuInLightYears;
+        double rangeLy = stationIconRangeAu * Units.AuInLightYears;
 
         if (Time.unscaledTime >= _iconRefreshAt)
         {

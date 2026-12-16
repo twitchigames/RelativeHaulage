@@ -6,7 +6,7 @@ namespace RelativisticTrader.Core
     public static class DistanceFormat
     {
         private const double KmPerLightYear = Units.MetersPerLightYear / 1000.0;
-        private const double KmPerAu = KmPerLightYear * StationCatalogue.AuInLightYears;
+        private const double KmPerAu = KmPerLightYear * Units.AuInLightYears;
 
         /// <summary>A distance given in light-years.</summary>
         public static string FromLightYears(double ly)

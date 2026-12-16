@@ -44,7 +44,7 @@ namespace RelativisticTrader.Core
     /// </summary>
     public sealed class PowerSystem
     {
-        private const double C = 299792458.0, ProtonJoules = 1.5032e-10;
+        private const double C = Units.MetersPerSecondPerC, ProtonJoules = 1.5032e-10;
 
         public PowerSettings Settings { get; private set; }
 
