@@ -7,7 +7,7 @@ namespace RelativisticTrader.Core.Tests
     public class StationTests
     {
         // A tiny catalogue: Sol, and "Proxima Centauri" 4.24 ly along x, drifting along y.
-        private static StarCatalogue SampleStars(bool withProxima)
+        internal static StarCatalogue SampleStars(bool withProxima)
         {
             using (var ms = new MemoryStream())
             using (var w = new BinaryWriter(ms, Encoding.UTF8))

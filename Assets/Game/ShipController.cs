@@ -237,10 +237,7 @@ public class ShipController : MonoBehaviour
 
         Market.WorldSeed = universeSeed;
         Stations = StationCatalogue.CreateWithProceduralStations(Stars, settlementSpeedC, shipyardChance);
-        _knownStations.Clear();
-        _knownSet.Clear();
-        _forgotten.Clear();
-        _knownReady = false;
+        _known.Clear();
 
         var fs = new FactionSettings
         {
@@ -310,10 +307,7 @@ public class ShipController : MonoBehaviour
         _lastPowerState = PowerState.Normal;
         Hold = new CargoHold(startingCredits, holdCapacity);
         Inventory = new StationInventory(holdCapacity, stationStockPerHold, stockHalfLifeYears, priceImpact);
-        _knownStations.Clear();
-        _knownSet.Clear();
-        _forgotten.Clear();
-        _knownReady = false;
+        _known.Clear();
         Ship = new ShipState(new Vec3(startDistanceAu * Units.AuInLightYears, 0.0, 0.0), 0.0, Vec3.Zero);
         FaceEarthStation();
         Throttle = 0f;
@@ -363,8 +357,8 @@ public class ShipController : MonoBehaviour
         int found = 0;
         if (Stations != null)
         {
-            if (!_knownReady) ResetKnownStations();
-            foreach (int st in (Ship != null ? Stations.StationsAt(starIndex, Ship.Time) : Stations.StationsAt(starIndex))) { _forgotten.Remove(st); Learn(st); found++; }
+            EnsureKnownStations();
+            found = _known.LearnAtStar(Stations, starIndex, Ship);
         }
         if (changed) SetStatus("TARGET: " + StarName(starIndex) + (found > 0 ? "   (" + found + (found == 1 ? " station" : " stations") + " added to the Pings page)" : "   (no stations)"));
     }
@@ -409,52 +403,32 @@ public class ShipController : MonoBehaviour
         return Stations.Nearest(Ship, out index, out distanceLy);
     }
 
-    // The stations the player has found out about. They are the ones listed on the Pings page of the ship readout. Earth Station
-    // and the Proxima outpost are known from the start. Others join when the ship comes within the list range of them or when
-    // their star is targeted, and stay known after that.
-    private readonly List<int> _knownStations = new List<int>();
-    private readonly HashSet<int> _knownSet = new HashSet<int>();
+    // The stations the player has found out about, listed on the Pings page of the ship readout. The rules are in KnownStations.
+    private readonly KnownStations _known = new KnownStations();
     private float _knownCheckTime = -1f;
-    private readonly List<int> _scratch = new List<int>();
 
-    public IList<int> KnownStations { get { return _knownStations; } }
-
-    // Stations the player removed from the list. They are not found again just by flying past, only by targeting their star.
-    private readonly HashSet<int> _forgotten = new HashSet<int>();
-
-    private void Learn(int stationIndex)
-    {
-        if (_knownSet.Add(stationIndex)) _knownStations.Add(stationIndex);
-    }
+    public IReadOnlyList<int> KnownStations { get { return _known.Indices; } }
 
     /// <summary>Remove a station from the comms list.</summary>
     public void ForgetStation(int stationIndex)
     {
-        if (_knownSet.Remove(stationIndex)) _knownStations.Remove(stationIndex);
-        _forgotten.Add(stationIndex);
+        _known.Forget(stationIndex);
     }
 
-    private bool _knownReady;
-
-    private void ResetKnownStations()
+    private void EnsureKnownStations()
     {
-        _knownReady = true;
-        _knownStations.Clear();
-        _knownSet.Clear();
-        _forgotten.Clear();
-        if (Stations == null) return;
-        for (int i = 0; i < Stations.Count; i++) if (Stations[i].FoundedYears <= 0.0) Learn(i);   // the hand-made stations, there from the start
+        if (_known.Ready) return;
+        _known.Reset(Stations);
         _knownCheckTime = -1f;
     }
 
     private void UpdateKnownStations()
     {
         if (Stations == null || Ship == null) return;
-        if (!_knownReady) ResetKnownStations();
+        EnsureKnownStations();
         if (Time.unscaledTime - _knownCheckTime < 0.25f) return;
         _knownCheckTime = Time.unscaledTime;
-        Stations.WithinRange(Ship, stationListRangeLy, _scratch);
-        foreach (int i in _scratch) if (!_forgotten.Contains(i)) Learn(i);
+        _known.Update(Stations, Ship, stationListRangeLy);
     }
 
     /// <summary>Ship speed relative to a station, in metres per second.</summary>

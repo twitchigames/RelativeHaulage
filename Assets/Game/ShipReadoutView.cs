@@ -48,7 +48,7 @@ public sealed class ShipReadoutView
     // The latest ping from each known station, worked out a few times a second rather than every frame.
     private void Gather()
     {
-        IList<int> known = _ship.KnownStations;
+        IReadOnlyList<int> known = _ship.KnownStations;
         if (Time.unscaledTime - _built < RefreshSeconds && known.Count == _builtKnown) return;
         _built = Time.unscaledTime;
         _builtKnown = known.Count;
