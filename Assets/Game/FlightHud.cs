@@ -36,13 +36,10 @@ public class FlightHud : MonoBehaviour
         return "[" + new string('#', n) + new string('-', 10 - n) + "]";
     }
 
-    // Light-years are unreadable up close, so switch to AU and then kilometres.
+    // A distance in light-years as a person would say it: 12,390 km, 14.9 million km, 2.35 AU, 4.37 ly.
     public static string Distance(double ly)
     {
-        double au = ly * 63241.0770843;
-        if (ly >= 0.1) return ly.ToString("G4") + " ly";
-        if (au >= 0.1) return au.ToString("G4") + " AU";
-        return (au * 149597870.7).ToString("G4") + " km";
+        return DistanceFormat.FromLightYears(ly);
     }
 
     // Debug text only. It has no place on the cockpit panels and may be removed once nothing else needs it.

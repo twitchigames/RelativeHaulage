@@ -181,12 +181,10 @@ public class CommsView : MonoBehaviour
         return (_ship.Stations.Body(st).PositionAt(_ship.Ship.Time) - _ship.Ship.Position).Length * Units.MetersPerLightYear / 1000.0;
     }
 
-    // A distance in kilometres, short enough for one line: 4.7M KM, 820,000 KM, 9,400 KM.
+    // A distance in kilometres in the panel's capitals: 4.70 MILLION KM, 820,000 KM, 9,400 KM.
     private static string DistanceText(double km)
     {
-        if (km >= 1e9) return (km / 1e9).ToString("G3") + "G KM";
-        if (km >= 1e6) return (km / 1e6).ToString("G3") + "M KM";
-        return km.ToString("N0") + " KM";
+        return DistanceFormat.FromKm(km).ToUpperInvariant();
     }
 
     private void SendOrder(int st)
