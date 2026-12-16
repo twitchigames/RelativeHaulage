@@ -47,6 +47,17 @@ namespace RelativisticTrader.Core
         }
 
         /// <summary>The rapidity of a speed given as a fraction of c.</summary>
+        /// <summary>
+        /// The rapidity for a given gamma times beta (the space part of a four-velocity), which is sinh of the rapidity. Unlike
+        /// <see cref="Rapidity"/>, which starts from the speed, it keeps its precision at huge gamma, where the speed is 1 minus a
+        /// number far below what a double can hold exactly.
+        /// </summary>
+        public static double RapidityFromGammaBeta(double gammaBeta)
+        {
+            if (gammaBeta < 1e-5) return gammaBeta - gammaBeta * gammaBeta * gammaBeta / 6.0;
+            return Math.Log(gammaBeta + Math.Sqrt(gammaBeta * gammaBeta + 1.0));
+        }
+
         public static double Rapidity(double speed)
         {
             if (speed < 1e-6) return speed;

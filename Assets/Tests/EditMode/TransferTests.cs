@@ -55,5 +55,12 @@ namespace RelativisticTrader.Core.Tests
             double seconds = years * Units.SecondsPerYear;
             Assert.That(seconds, Is.InRange(4.0, 10.0));
         }
+
+        [Test]
+        public void RapidityFromGammaBeta_IsTheInverseOfSinh()
+        {
+            foreach (double phi in new[] { 1e-9, 1e-6, 0.01, 1.0, 7.5, 9.9 })
+                Assert.That(Transfer.RapidityFromGammaBeta(Math.Sinh(phi)), Is.EqualTo(phi).Within(1e-9 * Math.Max(phi, 1.0)));
+        }
     }
 }

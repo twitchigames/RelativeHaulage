@@ -52,6 +52,17 @@ namespace RelativisticTrader.Core
         }
 
         /// <summary>
+        /// The rapidity between the ship and a reference frame, taken from gamma times beta, the space part of the reference's
+        /// four-velocity in the ship's frame. Use this, not the speed, wherever the rapidity sizes a burn: at a gamma of a few
+        /// hundred or more the speed is 1 minus something tiny, and a rounding error in the ship's matrix far below anything
+        /// visible turns into a large error in the rapidity (a 150 light-year braking run then ended 0.008 ly late).
+        /// </summary>
+        public static double RelativeRapidity(ShipState ship, Vec4 referenceFourVelocity)
+        {
+            return Transfer.RapidityFromGammaBeta(ship.ToShipFrame(referenceFourVelocity).Space.Length);
+        }
+
+        /// <summary>
         /// The direction, in the ship's own axes, of the straight line from the ship to where the star is now in the
         /// galaxy frame. This is the true line to the target, not the aberrated direction in which its light arrives.
         /// Returns false when the ship is on top of the star.

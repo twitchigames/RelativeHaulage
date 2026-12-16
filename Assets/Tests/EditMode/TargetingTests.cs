@@ -85,6 +85,21 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void RelativeRapidity_KeepsItsPrecisionAtHighGamma()
+        {
+            // A ship that has burned to a rapidity of 7.5 (gamma about 900), then turned round in many small steps like the
+            // autopilot's flip. Working the rapidity out from the speed was wrong here by 4e-5, which is what made long trips miss.
+            double a = 6.0 * Units.OneG;
+            double phi = 7.5;
+            var ship = new ShipState(Vec3.Zero, 0.0);
+            ship.Step(new Vec3(0.0, 0.0, -a), Vec3.Zero, phi / a);
+            double frame = 1.0 / 60.0 / Units.SecondsPerYear;
+            Vec3 turn = new Vec3(0.0, 40.0 * System.Math.PI / 180.0 * Units.SecondsPerYear, 0.0);
+            for (int i = 0; i < 270; i++) ship.Step(Vec3.Zero, turn, frame);
+            Assert.That(Targeting.RelativeRapidity(ship, new Vec4(1, 0, 0, 0)), Is.EqualTo(phi).Within(1e-7));
+        }
+
+        [Test]
         public void RelativeSpeed_AgainstTheGalaxyIsTheShipsSpeed()
         {
             var ship = new ShipState(Vec3.Zero, 0.0, new Vec3(0.3, 0, 0));

@@ -230,6 +230,31 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void ALongTripBrakesToTheMarkOnTheFirstLeg()
+        {
+            // The brake was sized from the speed, which at a gamma of about 900 is wrong by 4e-5 in rapidity: a 300 light-year
+            // trip ended its first leg 0.008 ly past the mark and needed a whole second trip to correct. It should land on the mark.
+            DirectorSettings s = Settings();
+            s.StandoffLy = Units.AuInLightYears;
+            s.AimMissLy = 500.0 * 1000.0 / Units.MetersPerLightYear;
+            var ship = new ShipState(Vec3.Zero, 0.0);
+            var target = new Star(1, new Vec3(0.0, 0.0, -300.0), Vec3.Zero, 0f, 0.65f, false, false, null);
+            var director = new FlightDirector(s);
+            director.Begin(ship, target);
+            double frame = 1.0 / 60.0 / Units.SecondsPerYear;
+            bool braked = false;
+            for (int guard = 0; guard < 400000 && !director.Finished; guard++)
+            {
+                if (director.Phase == DirectorPhase.BrakeBurn) braked = true;
+                else if (braked) break;   // the brake is over, so this is where the first leg ended
+                double dTau = director.NeedsRealTime ? frame : (director.PhaseYearsLeft > 0.0 ? director.PhaseYearsLeft : frame);
+                director.Advance(ship, target, dTau);
+            }
+            Assert.That(braked, Is.True);
+            Assert.That(Targeting.Distance(ship, target), Is.LessThan(0.001));
+        }
+
+        [Test]
         public void StopOnlyFinishesAtOnceWhenAlreadyAtRest()
         {
             var ship = new ShipState(Vec3.Zero, 0.0);
