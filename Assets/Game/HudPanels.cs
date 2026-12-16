@@ -107,7 +107,6 @@ public class HudPanels : MonoBehaviour
 
     private void OnDestroy()
     {
-        for (int i = 0; i < HudLayout.Covered.Length; i++) HudLayout.Covered[i] = false;
         if (_runtimeSettings != null) Destroy(_runtimeSettings);
     }
 
@@ -173,7 +172,6 @@ public class HudPanels : MonoBehaviour
         CasedPanel f = new CasedPanel();
         root.Add(f);
         _frames[(int)panel] = f;
-        HudLayout.Covered[(int)panel] = true;
         return f;
     }
 

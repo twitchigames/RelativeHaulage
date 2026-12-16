@@ -36,9 +36,6 @@ public class HudLayout : MonoBehaviour
     [Tooltip("Metrics: The proportions of the panels. All sizes are for a 900 pixel tall screen and scale with the screen height.")]
     public HudMetrics metrics = new HudMetrics();
 
-    [Tooltip("Draw Placeholders: Draw an empty dark frame for every panel, so the layout can be seen before the panels exist. Turned off when the real panels are drawn.")]
-    public bool drawPlaceholders = true;
-
     private static HudLayout _active;
     private static readonly HudMetrics _fallback = new HudMetrics();
 
@@ -61,11 +58,6 @@ public class HudLayout : MonoBehaviour
 
     /// <summary>Screen pixels per layout unit. The layout is drawn for a 900 pixel tall screen and scales with the height.</summary>
     public static float Scale { get { return Mathf.Max(0.1f, Screen.height / 900f); } }
-
-    /// <summary>Panels that are drawn for real, so the placeholder frame is not drawn for them. Set by the panel drawing code.</summary>
-    public static readonly bool[] Covered = new bool[8];
-
-    private static bool AnyCovered { get { for (int i = 0; i < Covered.Length; i++) if (Covered[i]) return true; return false; } }
 
     /// <summary>The outer rectangle of a panel, casing included.</summary>
     public static Rect PanelRect(HudPanel panel)
@@ -96,58 +88,5 @@ public class HudLayout : MonoBehaviour
             case HudPanel.Ship: return new Rect(margin + gaugeW + gap, rowY, shipW, bottomH);
             default: return new Rect(W - margin - relW, rowY, relW, bottomH);
         }
-    }
-
-    // ---------------- placeholder frames ----------------
-
-    private static readonly string[] Names = { "MAIN VIEW", "TIME", "TARGET", "BATTERY", "SHIELD", "THROTTLE", "SHIP", "REL SPEED" };
-    private GUIStyle _label;
-
-    // Four strips that fill the outer rectangle except the hole, so the sky window is never painted over.
-    private static void FillAround(Rect outer, Rect hole, Texture2D tex)
-    {
-        GUI.DrawTexture(new Rect(outer.x, outer.y, outer.width, hole.y - outer.y), tex);
-        GUI.DrawTexture(new Rect(outer.x, hole.yMax, outer.width, outer.yMax - hole.yMax), tex);
-        GUI.DrawTexture(new Rect(outer.x, hole.y, hole.x - outer.x, hole.height), tex);
-        GUI.DrawTexture(new Rect(hole.xMax, hole.y, outer.xMax - hole.xMax, hole.height), tex);
-    }
-
-    private void OnGUI()
-    {
-        if (!drawPlaceholders || Event.current.type != EventType.Repaint) return;
-        GUI.depth = 5;   // behind the sky and everything else
-        if (_label == null)
-        {
-            _label = new GUIStyle(GUI.skin.label);
-            _label.fontSize = 11;
-            _label.normal.textColor = new Color(0.25f, 0.8f, 0.5f, 0.8f);
-        }
-
-        Color old = GUI.color;
-        Texture2D tex = Texture2D.whiteTexture;
-        Rect view = View;
-
-        if (!AnyCovered)   // once the real panels are drawn they bring their own backdrop
-        {
-            GUI.color = new Color(0.008f, 0.027f, 0.024f, 1f);
-            FillAround(new Rect(0f, 0f, Screen.width, Screen.height), view, tex);
-        }
-
-        for (int i = 0; i < Names.Length; i++)
-        {
-            if (Covered[i]) continue;
-            Rect r = PanelRect((HudPanel)i);
-            GUI.color = new Color(0.03f, 0.1f, 0.07f, 1f);
-            if (i == (int)HudPanel.Main) FillAround(r, view, tex);   // the casing only; the sky shows through the window
-            else GUI.DrawTexture(r, tex);
-            GUI.color = new Color(0.2f, 0.8f, 0.5f, 0.55f);
-            GUI.DrawTexture(new Rect(r.x, r.y, r.width, 1f), tex);
-            GUI.DrawTexture(new Rect(r.x, r.yMax - 1f, r.width, 1f), tex);
-            GUI.DrawTexture(new Rect(r.x, r.y, 1f, r.height), tex);
-            GUI.DrawTexture(new Rect(r.xMax - 1f, r.y, 1f, r.height), tex);
-            GUI.color = Color.white;
-            if (i != (int)HudPanel.Main) GUI.Label(new Rect(r.x + 8f, r.y + 4f, 200f, 18f), Names[i], _label);
-        }
-        GUI.color = old;
     }
 }
