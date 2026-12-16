@@ -16,18 +16,6 @@ public enum PointAssist { Off, Prograde, Retrograde, Target }
 [RequireComponent(typeof(FlightHud))]
 public class ShipController : MonoBehaviour
 {
-    // Time-rate presets: how many seconds of ship time pass per real second.
-    private static readonly string[] RateLabels =
-    {
-        "1:1 (real time)", "x10", "x100", "x1000",
-        "1 s = 1 hour", "1 s = 1 day", "1 s = 1 week", "1 s = 1 month", "1 s = 1 year"
-    };
-    private static readonly double[] RateSeconds =
-    {
-        1.0, 10.0, 100.0, 1000.0,
-        3600.0, 86400.0, 604800.0, 2629800.0, 31557600.0
-    };
-
     [Header("Data")]
     [Tooltip("Universe Seed: Decides which stations exist, what they are and how their markets wander. 0 is the original world. Change it before pressing Play.")]
     public int universeSeed = 0;
@@ -194,8 +182,8 @@ public class ShipController : MonoBehaviour
     public string StatusMessage { get; private set; }
     public float StatusUntil { get; private set; }
 
-    public double ShipYearsPerSecond { get { return RateSeconds[timeRateIndex] / Units.SecondsPerYear; } }
-    public string TimeRateLabel { get { return RateLabels[timeRateIndex]; } }
+    public double ShipYearsPerSecond { get { return TimeRates.All[timeRateIndex].SecondsPerSecond / Units.SecondsPerYear; } }
+    public string TimeRateLabel { get { return TimeRates.All[timeRateIndex].Label; } }
 
     private static readonly Vec4 GalaxyFrame = new Vec4(1.0, 0.0, 0.0, 0.0);
 
@@ -560,9 +548,9 @@ public class ShipController : MonoBehaviour
     {
         double seconds = yearsLeft * Units.SecondsPerYear;
         int best = 0;
-        int top = Mathf.Clamp(autopilotTopRate, 0, RateSeconds.Length - 1);
+        int top = Mathf.Clamp(autopilotTopRate, 0, TimeRates.All.Length - 1);
         for (int i = 0; i <= top; i++)
-            if (RateSeconds[i] * autopilotMinRealSeconds <= seconds) best = i;
+            if (TimeRates.All[i].SecondsPerSecond * autopilotMinRealSeconds <= seconds) best = i;
         return best;
     }
 
@@ -594,7 +582,7 @@ public class ShipController : MonoBehaviour
         StepPower(used);
         Throttle = (float)_director.Throttle;
         AccelerationG = _director.Throttle * maxAccelerationG;
-        ShipSecondsPerSecond = RateSeconds[timeRateIndex];   // the preset itself, not a per-frame measurement that wobbles when a burn ends mid-frame
+        ShipSecondsPerSecond = TimeRates.All[timeRateIndex].SecondsPerSecond;   // the preset itself, not a per-frame measurement that wobbles when a burn ends mid-frame
         AutopilotPhase = PhaseText(_director.Phase);
 
         if (_director.Announcement != null)
@@ -655,14 +643,14 @@ public class ShipController : MonoBehaviour
         {
             // The player's time keys hold the autopilot's rate down, or let it go faster again.
             if (ShipInput.Pressed(Ctl.TimeSlower)) _autoRateCap = Mathf.Max(0, Mathf.Min(_autoRateCap, timeRateIndex) - 1);
-            if (ShipInput.Pressed(Ctl.TimeFaster)) _autoRateCap = Mathf.Min(Mathf.Clamp(autopilotTopRate, 0, RateSeconds.Length - 1), _autoRateCap + 1);
+            if (ShipInput.Pressed(Ctl.TimeFaster)) _autoRateCap = Mathf.Min(Mathf.Clamp(autopilotTopRate, 0, TimeRates.All.Length - 1), _autoRateCap + 1);
         }
         else
         {
             if (ShipInput.Pressed(Ctl.TimeFaster)) timeRateIndex++;
             if (ShipInput.Pressed(Ctl.TimeSlower)) timeRateIndex--;
         }
-        timeRateIndex = Mathf.Clamp(timeRateIndex, 0, RateSeconds.Length - 1);
+        timeRateIndex = Mathf.Clamp(timeRateIndex, 0, TimeRates.All.Length - 1);
 
         UpdateKnownStations();
 
@@ -708,7 +696,7 @@ public class ShipController : MonoBehaviour
                 else
                 {
                     _director = director;
-                    _autoRateCap = Mathf.Clamp(autopilotTopRate, 0, RateSeconds.Length - 1);
+                    _autoRateCap = Mathf.Clamp(autopilotTopRate, 0, TimeRates.All.Length - 1);
                     AutopilotOn = true;
                     AutopilotPhase = PhaseText(director.Phase);
                     Assist = PointAssist.Off;
@@ -734,7 +722,7 @@ public class ShipController : MonoBehaviour
                 else
                 {
                     _director = director;
-                    _autoRateCap = Mathf.Clamp(autopilotTopRate, 0, RateSeconds.Length - 1);
+                    _autoRateCap = Mathf.Clamp(autopilotTopRate, 0, TimeRates.All.Length - 1);
                     AutopilotOn = true;
                     AutopilotStopOnly = true;
                     AutopilotPhase = PhaseText(director.Phase);

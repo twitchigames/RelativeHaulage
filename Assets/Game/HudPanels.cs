@@ -576,7 +576,7 @@ public class HudPanels : MonoBehaviour
         HudStyle.SetText(_timeNote, _ship.TimeRateLabel);
 
         // The time rate tints the casings and its own note.
-        Color rate = HudStyle.TimeRateColours[Mathf.Clamp(_ship.timeRateIndex, 0, HudStyle.TimeRateColours.Length - 1)];
+        Color rate = TimeRates.All[Mathf.Clamp(_ship.timeRateIndex, 0, TimeRates.All.Length - 1)].Colour;
         Color bracket = Color.Lerp(rate, Color.white, 0.35f);
         for (int i = 0; i < _frames.Length; i++) if (_frames[i] != null) _frames[i].SetTint(rate, bracket);
         _timeNote.style.color = bracket;
