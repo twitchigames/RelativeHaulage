@@ -252,7 +252,10 @@ public class ShipController : MonoBehaviour
     public StationOwnership Ownership { get; private set; }
     public FactionRelations Relations { get; private set; }
 
-    /// <summary>The player's standing with a faction, including the temporary test value.</summary>
+    /// <summary>
+    /// The player's standing with a faction, including the temporary test value. A placeholder until missions exist: standing
+    /// already moves prices (see FactionRelations), but nothing in play changes it yet, so only Test Relation moves it.
+    /// </summary>
     public double StandingWith(int faction) { return Relations == null || faction < 0 ? 0.0 : Relations.Get(faction) + testRelation; }
     private PowerState _lastPowerState;
 
