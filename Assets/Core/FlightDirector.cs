@@ -255,8 +255,7 @@ namespace RelativisticTrader.Core
             if (Phase == DirectorPhase.FaceTurn) { _turnSeconds = 0.0; Phase = DirectorPhase.Done; return; }
             double a = _s.Throttle * _s.FullAcceleration;
             double dist = Targeting.Distance(ship, target);
-            double rel = Targeting.RelativeSpeed(ship, Targeting.FourVelocity(target.Velocity));
-            double phi = Transfer.Rapidity(rel);
+            double phi = Targeting.RelativeRapidity(ship, Targeting.FourVelocity(target.Velocity));
             _turnSeconds = 0.0;
 
             if (Phase == DirectorPhase.StopTurn)
