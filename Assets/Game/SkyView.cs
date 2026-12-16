@@ -92,7 +92,7 @@ public class SkyView : MonoBehaviour
     [Tooltip("Station Icon Min Pixels: The smallest the icon's radius is drawn, in pixels, from the autopilot's station standoff distance inwards, so a station you are near is always a marker you can see. The icon is twice this across. Beyond the standoff distance this minimum shrinks as Station Icon Fade Power says.")]
     public float stationIconMinPixels = 4f;
     [Tooltip("Station Icon Fade Power: How fast the smallest icon shrinks beyond the autopilot's station standoff distance: the minimum is multiplied by (standoff / distance) to this power. 1 is the true 1/distance fall-off, so it is a tenth at ten times the standoff distance. Smaller is gentler (0.5 is the square root) and 0 never shrinks. An icon under half a pixel is not drawn.")]
-    public float stationIconFadePower = 0.25f;
+    public float stationIconFadePower = 0.18f;
     [Tooltip("Station Icon Max Pixels: The largest the icon is drawn, however close.")]
     public float stationIconMaxPixels = 400f;
     private readonly StationIcons _stationIcons = new StationIcons();
