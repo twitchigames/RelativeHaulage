@@ -268,7 +268,7 @@ public class SpectrumFilter : MonoBehaviour
         float mag = _sky != null ? _sky.ExposureBoostMagnitudes : 0f;
         double factor = Math.Pow(10.0, 0.4 * mag);
         if (mag < 0.05f) return "EXPOSURE x1 (no boost)";
-        return "EXPOSURE boosted x" + factor.ToString("G3") + " (+" + mag.ToString("F1") + " mag)";
+        return "EXPOSURE boosted x" + NumberFormat.Plain(factor, 3) + " (+" + mag.ToString("F1") + " mag)";
     }
 
     private void HandleMouse(Event e)

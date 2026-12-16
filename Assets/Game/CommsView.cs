@@ -292,11 +292,11 @@ public class CommsView : MonoBehaviour
 
     private static string DelayText(double seconds)
     {
-        if (seconds < 120.0) return seconds.ToString("G3") + " S";
-        if (seconds < 7200.0) return (seconds / 60.0).ToString("G3") + " MIN";
-        if (seconds < 172800.0) return (seconds / 3600.0).ToString("G3") + " HOURS";
-        if (seconds < 31557600.0) return (seconds / 86400.0).ToString("G3") + " DAYS";
-        return (seconds / 31557600.0).ToString("G3") + " YEARS";
+        if (seconds < 120.0) return NumberFormat.Plain(seconds, 3) + " S";
+        if (seconds < 7200.0) return NumberFormat.Plain(seconds / 60.0, 3) + " MIN";
+        if (seconds < 172800.0) return NumberFormat.Plain(seconds / 3600.0, 3) + " HOURS";
+        if (seconds < 31557600.0) return NumberFormat.Plain(seconds / 86400.0, 3) + " DAYS";
+        return NumberFormat.Plain(seconds / 31557600.0, 3) + " YEARS";
     }
 
     /// <summary>The lines the panel draws, top to bottom. Cleared and refilled by the caller each frame.</summary>
