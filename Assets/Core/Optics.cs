@@ -53,6 +53,16 @@ namespace RelativisticTrader.Core
         private const double VisualBandConstantKelvin = 14387.77 / 0.55;
 
         /// <summary>
+        /// How far from a star's centre to stop so as to be a given clearance outside its surface, in light-years.
+        /// The surface radius is the rough one from <see cref="StellarRadius"/>, so a giant is stood off by its whole size and
+        /// a small star by little more than the clearance.
+        /// </summary>
+        public static double StandoffFromSurface(double absoluteMagnitude, double colourIndex, double clearanceLy)
+        {
+            return StellarRadius(absoluteMagnitude, colourIndex) + clearanceLy;
+        }
+
+        /// <summary>
         /// A rough radius in light-years, from absolute magnitude and colour (L = 4 pi R^2 sigma T^4).
         /// Good to a few tens of percent for Sun-like stars. It is cruder for red dwarfs, giants and white dwarfs,
         /// because it ignores bolometric corrections, so it is only meant for drawing how big a star looks.

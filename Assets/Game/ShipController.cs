@@ -126,7 +126,7 @@ public class ShipController : MonoBehaviour
     public float autopilotMinBurnSeconds = 2f;
     [Tooltip("Real Time When Autopilot Ends: When the autopilot finishes, drop the time rate back to real time (1:1).")]
     public bool realTimeWhenAutopilotEnds = true;
-    [Tooltip("Star Standoff Au: When the target is a star, the autopilot stops this many AU from it.")]
+    [Tooltip("Star Standoff Au: When the target is a star, the autopilot stops this many AU outside its surface (not its centre, which for a giant is inside the star).")]
     public float starStandoffAu = 1f;
 
     [Header("Trading")]
@@ -516,13 +516,22 @@ public class ShipController : MonoBehaviour
     private FlightDirector _director;
     private int _autoRateCap;   // the player can hold the autopilot's time rate down with the time keys
 
+    // Distance from the target star's centre at which the autopilot stops: its surface plus the standoff.
+    private double StarStandoffLy()
+    {
+        double clearance = starStandoffAu * AuInLightYears;
+        if (TargetIsStation || !HasTarget) return clearance;
+        Star star = Target;
+        return Optics.StandoffFromSurface(star.AbsoluteMagnitude, star.ColourIndex, clearance);
+    }
+
     private DirectorSettings AutopilotSettings()
     {
         return new DirectorSettings
         {
             FullAcceleration = maxAccelerationG * Units.OneG,
             Throttle = autopilotThrottle,
-            StandoffLy = TargetIsStation ? stationStandoffKm * 1000.0 / Units.MetersPerLightYear : starStandoffAu * AuInLightYears,
+            StandoffLy = TargetIsStation ? stationStandoffKm * 1000.0 / Units.MetersPerLightYear : StarStandoffLy(),
             StopSpeed = autoStopSpeedMetersPerSecond / Units.MetersPerSecondPerC,
             OpeningStopSpeed = autopilotOpeningStopMetersPerSecond / Units.MetersPerSecondPerC,
             TurnRadiansPerSecond = turnRateDegreesPerSecond * Math.PI / 180.0,
