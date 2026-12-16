@@ -212,11 +212,6 @@ namespace RelativisticTrader.Core
             return Transfer.FlipYears(_s.TurnRadiansPerSecond, _s.TurnGain, AimTolerance(distanceLy));
         }
 
-        /// <summary>How far off line the nose was, in radians, when the last turn ended. For diagnosis.</summary>
-        public double LastAimError { get; private set; }
-        /// <summary>The tolerance that turn was held to, in radians. For diagnosis.</summary>
-        public double LastAimTolerance { get; private set; }
-
         // ---------------- turning ----------------
 
         private bool Want(ShipState ship, Star target, out Vec3 want)
@@ -241,14 +236,7 @@ namespace RelativisticTrader.Core
 
             // The angle from the nose (0, 0, -1) to the wanted direction. atan2 stays accurate for the very small angles a long trip needs.
             double angle = Math.Atan2(Math.Sqrt(want.X * want.X + want.Y * want.Y), -want.Z);
-            double tolerance = TurnTolerance(ship, target);
-            if (angle <= tolerance)
-            {
-                LastAimError = angle;
-                LastAimTolerance = tolerance;
-                OnAligned(ship, target);
-                return 0.0;
-            }
+            if (angle <= TurnTolerance(ship, target)) { OnAligned(ship, target); return 0.0; }
 
             double seconds = dTau * Units.SecondsPerYear;
             double rate = Math.Min(_s.TurnRadiansPerSecond, _s.TurnGain * angle);

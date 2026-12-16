@@ -118,8 +118,6 @@ public class ShipController : MonoBehaviour
     public float autopilotMinRealSeconds = 1.5f;
     [Tooltip("Autopilot Align Degrees: The loosest a turn may be left, in degrees. A turn counts as finished, and the burn is locked in, when the nose is this close to the wanted direction. Short trips use this. Longer ones aim more finely, as Autopilot Aim Miss Km says.")]
     public float autopilotAlignDegrees = 0.001f;
-    [Tooltip("Log Autopilot Phases: Print a line to the Console each time the autopilot changes phase: distance, relative speed, and how close to line the last turn ended against what it was held to. For finding where a flight loses accuracy.")]
-    public bool logAutopilotPhases = false;
     [Tooltip("Autopilot Aim Miss Km: How far the aim may put the ship off line at the far end of a burn, in kilometres. A small angle error costs distance times angle, so the turn before a burn is finished when the nose is within this divided by the trip distance, never looser than Autopilot Align Degrees. Smaller lands closer on the first leg and takes a moment longer to line up. Zero uses Autopilot Align Degrees alone.")]
     public float autopilotAimMissKm = 500f;
     [Tooltip("Autopilot Max Turn Seconds: A turn that has not settled within this many seconds is accepted as it is, so a turn can never hang the autopilot.")]
@@ -574,23 +572,6 @@ public class ShipController : MonoBehaviour
         return best;
     }
 
-    // A line in the Console each time the autopilot changes phase, to see where a flight loses accuracy: how close to line each turn
-    // ended against what it was held to, and how far and how fast the ship was from the target at each change.
-    private DirectorPhase _loggedPhase = DirectorPhase.Done;
-
-    private void LogAutopilotPhase()
-    {
-        if (_director.Phase == _loggedPhase) return;
-        _loggedPhase = _director.Phase;
-        if (!logAutopilotPhases) return;
-        double dist = Targeting.Distance(Ship, Target) * Units.MetersPerLightYear / 1000.0;
-        double rel = Targeting.RelativeSpeed(Ship, Targeting.FourVelocity(Target.Velocity)) * Units.MetersPerSecondPerC;
-        Debug.Log("Autopilot -> " + _director.Phase + ": distance " + dist.ToString("N0") + " km, relative speed " + rel.ToString("N1")
-                  + " m/s, last aim error " + (_director.LastAimError * 1e6).ToString("G3") + " urad (held to "
-                  + (_director.LastAimTolerance * 1e6).ToString("G3") + "), gamma " + Ship.Gamma.ToString("G6")
-                  + ", time rate " + TimeRateLabel);
-    }
-
     private static string PhaseText(DirectorPhase p)
     {
         switch (p)
@@ -621,7 +602,6 @@ public class ShipController : MonoBehaviour
         AccelerationG = _director.Throttle * maxAccelerationG;
         ShipSecondsPerSecond = RateSeconds[timeRateIndex];   // the preset itself, not a per-frame measurement that wobbles when a burn ends mid-frame
         AutopilotPhase = PhaseText(_director.Phase);
-        LogAutopilotPhase();
 
         if (_director.Announcement != null)
         {
