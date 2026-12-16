@@ -87,6 +87,45 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void WarmStart_GivesTheSameViewAsSolvingFromScratch()
+        {
+            var ship = new ShipState(new Vec3(1.0, 2.0, 3.0), 50.0);
+            var star = new Star(1, new Vec3(10, -4, 7), new Vec3(1e-4, -2e-5, 3e-5), 0f, 0.65f, false, false, null);
+
+            Vec3 dirA; double dopplerA, distA;
+            Assert.That(Optics.TryApparentView(ship, star, out dirA, out dopplerA, out distA), Is.True);
+
+            // Warm up on the ship a little earlier, as the last frame would have, then solve for the ship now.
+            var before = new ShipState(new Vec3(0.9, 2.0, 3.0), 49.9);
+            double emission = double.NaN;
+            Vec3 d0; double dop0, dist0;
+            Optics.TryApparentView(before, star, ref emission, out d0, out dop0, out dist0);
+            Assert.That(double.IsNaN(emission), Is.False);
+
+            Vec3 dirB; double dopplerB, distB;
+            Assert.That(Optics.TryApparentView(ship, star, ref emission, out dirB, out dopplerB, out distB), Is.True);
+            Assert.That(distB, Is.EqualTo(distA).Within(1e-10));
+            Assert.That(dopplerB, Is.EqualTo(dopplerA).Within(1e-10));
+            Assert.That(dirB.X, Is.EqualTo(dirA.X).Within(1e-10));
+            Assert.That(dirB.Y, Is.EqualTo(dirA.Y).Within(1e-10));
+            Assert.That(dirB.Z, Is.EqualTo(dirA.Z).Within(1e-10));
+            Assert.That(emission, Is.EqualTo(ship.Time - distB).Within(1e-10));
+        }
+
+        [Test]
+        public void WarmStart_IgnoresAStaleGuessFromTheFuture()
+        {
+            // After a reset the ship's time is earlier than the saved emission time. The guess must not be used.
+            var ship = new ShipState(new Vec3(0, 0, 0), 1.0);
+            var star = StaticStar(5, 0, 0);
+            double emission = 100.0;
+            Vec3 dir; double doppler, dist;
+            Assert.That(Optics.TryApparentView(ship, star, ref emission, out dir, out doppler, out dist), Is.True);
+            Assert.That(dist, Is.EqualTo(5.0).Within(1e-12));
+            Assert.That(emission, Is.EqualTo(1.0 - 5.0).Within(1e-10));
+        }
+
+        [Test]
         public void MovingStar_IsSeenWhereItWasWhenTheLightLeft()
         {
             // Star starts 10 ly away and recedes at 0.1c. Light arriving now left it at t = -10/1.1,

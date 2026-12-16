@@ -88,6 +88,19 @@ namespace RelativisticTrader.Core
         public static bool TryApparentView(ShipState ship, Star star,
                                            out Vec3 direction, out double dopplerFactor, out double distance)
         {
+            double emissionTime = double.NaN;
+            return TryApparentView(ship, star, ref emissionTime, out direction, out dopplerFactor, out distance);
+        }
+
+        /// <summary>
+        /// The same, but the solve for the emission time starts from <paramref name="emissionTime"/>, and the answer is left in it.
+        /// Keep the value per star from one frame to the next: it is only a little out by then, so the solve needs one or two
+        /// steps instead of four or five. Start with NaN, or any value that is not a time before now, to solve from scratch.
+        /// The result is the same either way, to about 1e-12 years.
+        /// </summary>
+        public static bool TryApparentView(ShipState ship, Star star, ref double emissionTime,
+                                           out Vec3 direction, out double dopplerFactor, out double distance)
+        {
             direction = Vec3.Zero;
             dopplerFactor = 1.0;
             distance = 0.0;
@@ -96,7 +109,7 @@ namespace RelativisticTrader.Core
             double t = ship.Time;
 
             // Solve te = t - |p - S(te)| for the emission time by iteration (converges fast: stars are slow).
-            double te = t;
+            double te = (emissionTime <= t && emissionTime > t - 1.0e9) ? emissionTime : t;   // false for NaN too
             Vec3 s = star.PositionAt(te);
             double dist = (p - s).Length;
             for (int i = 0; i < 30; i++)
@@ -107,6 +120,7 @@ namespace RelativisticTrader.Core
                 s = star.PositionAt(te);
                 dist = (p - s).Length;
             }
+            emissionTime = te;
 
             if (dist < MinDistance) return false;
 
