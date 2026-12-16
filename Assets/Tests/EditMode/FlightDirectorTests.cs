@@ -36,6 +36,115 @@ namespace RelativisticTrader.Core.Tests
             return director;
         }
 
+        // The angle between the nose and the target at the moment the aiming turn ends and the burn is locked in.
+        private static double AimErrorAtLockIn(DirectorSettings s, Vec3 targetPosition, out double distance)
+        {
+            var ship = new ShipState(Vec3.Zero, 0.0);
+            var target = new Star(1, targetPosition, Vec3.Zero, 0f, 0.65f, false, false, null);
+            var director = new FlightDirector(s);
+            director.Begin(ship, target);
+            distance = Targeting.Distance(ship, target);
+            double frame = 1.0 / 60.0 / Units.SecondsPerYear;
+            for (int guard = 0; guard < 200000 && director.Phase == DirectorPhase.AimTurn; guard++) director.Advance(ship, target, frame);
+            Assert.That(director.Phase, Is.Not.EqualTo(DirectorPhase.AimTurn), "the turn should have finished");
+            Vec3 look;
+            Assert.That(Targeting.DirectionInShip(ship, target, out look), Is.True);
+            return Math.Atan2(Math.Sqrt(look.X * look.X + look.Y * look.Y), -look.Z);
+        }
+
+        [Test]
+        public void ALongTripIsAimedMoreFinelyThanTheLooseTolerance()
+        {
+            DirectorSettings s = Settings();
+            s.AlignRadians = 1.0e-3;
+            s.AimMissLy = 1.0e-5;                                  // may miss by 1e-5 ly
+            double dist;
+            double error = AimErrorAtLockIn(s, new Vec3(0.3, 0.2, -1.0), out dist);   // about 1.06 ly
+            double wanted = s.AimMissLy / dist;                    // about 9.4e-6 rad, finer than the 1e-3 loose tolerance
+            Assert.That(error, Is.LessThanOrEqualTo(wanted * 1.0001));
+            Assert.That(error * dist, Is.LessThanOrEqualTo(s.AimMissLy * 1.0001));
+        }
+
+        [Test]
+        public void AShortTripKeepsTheLooseTolerance()
+        {
+            DirectorSettings s = Settings();
+            s.AlignRadians = 1.0e-3;
+            s.AimMissLy = 1.0e-5;
+            double dist;
+            double error = AimErrorAtLockIn(s, new Vec3(3.0e-4, 2.0e-4, -1.0e-3), out dist);   // so near that the miss allowed is a huge angle
+            Assert.That(error, Is.LessThanOrEqualTo(s.AlignRadians * 1.0001));
+            Assert.That(error, Is.GreaterThan(s.AlignRadians * 0.01), "it should not have been aimed far finer than needed");
+        }
+
+        [Test]
+        public void TheAimNeverGetsFinerThanTheFloor()
+        {
+            DirectorSettings s = Settings();
+            s.AlignRadians = 1.0e-3;
+            s.AimMissLy = 1.0e-12;                                 // would be an absurdly fine angle
+            s.MinAlignRadians = 1.0e-6;
+            double dist;
+            double error = AimErrorAtLockIn(s, new Vec3(0.3, 0.2, -1.0), out dist);
+            Assert.That(error, Is.LessThanOrEqualTo(1.0e-6 * 1.0001));
+            Assert.That(error, Is.GreaterThan(1.0e-8));
+        }
+
+        [Test]
+        public void WithNoAimMissTheLooseToleranceAloneApplies()
+        {
+            DirectorSettings s = Settings();
+            s.AlignRadians = 1.0e-3;
+            s.AimMissLy = 0.0;
+            double dist;
+            double error = AimErrorAtLockIn(s, new Vec3(0.3, 0.2, -1.0), out dist);
+            Assert.That(error, Is.LessThanOrEqualTo(1.0e-3 * 1.0001));
+            Assert.That(error, Is.GreaterThan(1.0e-6), "it should not have kept turning once inside the tolerance");
+        }
+
+        // A ship at rest, facing the target, 1.3 standoff distances from it.
+        private static void AtRestAt1p3Standoffs(out ShipState ship, out Star target)
+        {
+            ship = new ShipState(Vec3.Zero, 0.0);
+            target = new Star(1, new Vec3(0.0, 0.0, -1.3 * Settings().StandoffLy), Vec3.Zero, 0f, 0.65f, false, false, null);
+        }
+
+        [Test]
+        public void ByDefaultAShipAtRestWithin1p5StandoffsHasArrived()
+        {
+            ShipState ship; Star target;
+            AtRestAt1p3Standoffs(out ship, out target);
+            var director = new FlightDirector(Settings());
+            director.Begin(ship, target);
+            Assert.That(director.Phase, Is.EqualTo(DirectorPhase.Done));
+        }
+
+        [Test]
+        public void AShipAtRestOutsideTheArrivalDistanceHasNotArrivedAndMovesIn()
+        {
+            ShipState ship; Star target;
+            AtRestAt1p3Standoffs(out ship, out target);
+            DirectorSettings s = Settings();
+            s.ArrivalLy = 1.1 * s.StandoffLy;
+            var director = new FlightDirector(s);
+            director.Begin(ship, target);
+            Assert.That(director.Phase, Is.Not.EqualTo(DirectorPhase.Done));
+            Assert.That(director.Phase, Is.Not.EqualTo(DirectorPhase.FaceTurn));
+            Assert.That(director.Phase, Is.EqualTo(DirectorPhase.AimTurn));
+        }
+
+        [Test]
+        public void AShipAtRestInsideTheArrivalDistanceHasArrived()
+        {
+            ShipState ship; Star target;
+            AtRestAt1p3Standoffs(out ship, out target);
+            DirectorSettings s = Settings();
+            s.ArrivalLy = 1.4 * s.StandoffLy;
+            var director = new FlightDirector(s);
+            director.Begin(ship, target);
+            Assert.That(director.Phase, Is.EqualTo(DirectorPhase.Done));
+        }
+
         [Test]
         public void FliesToAStationaryTargetAndStopsAtTheMark()
         {

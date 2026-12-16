@@ -500,7 +500,7 @@ public class SkyView : MonoBehaviour
 
             // The true angular size, including the way aberration enlarges things ahead and shrinks them behind.
             double radiusLy = 0.5 * stationSizeKm * 1000.0 / Units.MetersPerLightYear;
-            double floorPixels = IconScale.MinRadiusPixels(d, _ship.stationStandoffKm * 1000.0 / Units.MetersPerLightYear, stationIconFadePower, stationIconMinPixels);
+            double floorPixels = IconScale.MinRadiusPixels(d, _ship.StationStandoffKm * 1000.0 / Units.MetersPerLightYear, stationIconFadePower, stationIconMinPixels);
             float radius = Mathf.Clamp(0.5f * DiscDiameter(radiusLy, Math.Max(dist, radiusLy * 1.0001), doppler, f),
                                        (float)floorPixels, stationIconMaxPixels);
             if (radius < 0.5f) continue;   // too small to see

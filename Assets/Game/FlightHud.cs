@@ -165,10 +165,8 @@ public class FlightHud : MonoBehaviour
         string relText = rel >= 1000.0 ? (rel / 1000.0).ToString("G4") + " km/s" : rel.ToString("G4") + " m/s";
 
         string state;
-        if (_ship.InContact(i)) state = "IN CONTACT";
-        else if (d <= _ship.contactRangeAu * ShipController.AuInLightYears)
-            state = "too fast: slow below " + _ship.contactSpeedMetersPerSecond.ToString("G4") + " m/s";
-        else state = "out of range (" + _ship.contactRangeAu.ToString("G3") + " AU)";
+        if (_ship.InTradeRange(i)) state = "IN TRADE RANGE";
+        else state = "out of trade range (" + _ship.tradeRangeKm.ToString("N0") + " km)";
 
         return _ship.Stations[i].Name + "  " + Distance(d) + "  relative " + relText + "  [" + state + "]";
     }
