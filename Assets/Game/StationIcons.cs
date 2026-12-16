@@ -19,6 +19,7 @@ public sealed class StationIcons
         public Color Colour;
         public string Label;
         public float Phase;
+        public int Station;
     }
 
     private readonly List<Icon> _icons = new List<Icon>();
@@ -50,7 +51,26 @@ public sealed class StationIcons
             Colour = colour,
             Label = label,
             Phase = (stationIndex * 137.5f) % 360f,
+            Station = stationIndex,
         });
+    }
+
+    /// <summary>
+    /// The station whose icon is closest to a screen position, or -1 if none is within pickRadiusPixels of its edge. Inside an icon
+    /// counts as a direct hit, and a small icon is still easy to hit because the radius is measured from its edge.
+    /// </summary>
+    public int Pick(Vector2 position, float pickRadiusPixels)
+    {
+        int best = -1;
+        float bestScore = float.MaxValue;
+        for (int i = 0; i < _icons.Count; i++)
+        {
+            Icon icon = _icons[i];
+            float score = Mathf.Max(0f, (icon.Position - position).magnitude - icon.Radius);
+            if (score > pickRadiusPixels) continue;
+            if (score < bestScore) { bestScore = score; best = icon.Station; }
+        }
+        return best;
     }
 
     public void Draw(Texture2D softDisc, Action<Vector2, string, Color> drawLabel)
