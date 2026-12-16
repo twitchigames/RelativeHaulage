@@ -107,6 +107,58 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(ship.Position.X, Is.GreaterThan(0.0));
         }
 
+        // The direction the nose points in, as a galaxy-frame space vector. Forward is the ship's -z axis.
+        private static Vec3 Nose(ShipState ship)
+        {
+            Vec4 z = ship.Axis(2);
+            return new Vec3(-z.X, -z.Y, -z.Z);
+        }
+
+        [Test]
+        public void FaceAtRest_PointsTheNoseAtTheDirection()
+        {
+            var ship = new ShipState(Vec3.Zero, 0.0, Vec3.Zero);
+            Vec3 want = new Vec3(0.3, -0.5, 0.8).Normalized();
+            ship.FaceAtRest(new Vec3(3.0, -5.0, 8.0));
+            Vec3 nose = Nose(ship);
+            Assert.That(nose.X, Is.EqualTo(want.X).Within(1e-9));
+            Assert.That(nose.Y, Is.EqualTo(want.Y).Within(1e-9));
+            Assert.That(nose.Z, Is.EqualTo(want.Z).Within(1e-9));
+        }
+
+        [Test]
+        public void FaceAtRest_HandlesStraightAheadAndStraightBehind()
+        {
+            var ahead = new ShipState(Vec3.Zero, 0.0, Vec3.Zero);
+            ahead.FaceAtRest(new Vec3(0.0, 0.0, -2.0));   // the nose already points along -z
+            Assert.That(Nose(ahead).Z, Is.EqualTo(-1.0).Within(1e-9));
+
+            var behind = new ShipState(Vec3.Zero, 0.0, Vec3.Zero);
+            behind.FaceAtRest(new Vec3(0.0, 0.0, 2.0));
+            Assert.That(Nose(behind).Z, Is.EqualTo(1.0).Within(1e-9));
+        }
+
+        [Test]
+        public void FaceAtRest_KeepsTheAxesOrthonormalAndTheShipAtRest()
+        {
+            var ship = new ShipState(new Vec3(1.0, 2.0, 3.0), 4.0, Vec3.Zero);
+            ship.FaceAtRest(new Vec3(-1.0, 4.0, 2.0));
+            Assert.That(ship.Speed, Is.LessThan(1e-12));
+            Assert.That(ship.Gamma, Is.EqualTo(1.0).Within(1e-12));
+            Vec3 x = new Vec3(ship.Axis(0).X, ship.Axis(0).Y, ship.Axis(0).Z);
+            Vec3 z = new Vec3(ship.Axis(2).X, ship.Axis(2).Y, ship.Axis(2).Z);
+            Assert.That(x.Dot(z), Is.EqualTo(0.0).Within(1e-12));
+            Assert.That(x.Length, Is.EqualTo(1.0).Within(1e-12));
+            Assert.That(ship.Position.X, Is.EqualTo(1.0));
+        }
+
+        [Test]
+        public void FaceAtRest_RefusesAMovingShip()
+        {
+            var ship = new ShipState(Vec3.Zero, 0.0, new Vec3(0.5, 0.0, 0.0));
+            Assert.Throws<InvalidOperationException>(() => ship.FaceAtRest(new Vec3(1.0, 0.0, 0.0)));
+        }
+
         [Test]
         public void Rotation_ChangesTheAxesButNotTheVelocity()
         {
