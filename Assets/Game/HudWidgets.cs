@@ -227,7 +227,16 @@ public class GaugeBar : VisualElement
     private readonly Func<float, Color> _colour;
     private readonly bool _ghost;
     private float _level;
-    private float _shown = -1f;
+    private int _litShown = -1;
+
+    // The fill is drawn in bands at least this wide, and never more than this many, so a bar costs a few dozen shapes, not hundreds.
+    private const float BandPixels = 4f;
+    private const int MaxBands = 96;
+
+    private static int BandCount(float width)
+    {
+        return Mathf.Clamp(Mathf.CeilToInt((width - 2f) / BandPixels), 1, MaxBands);
+    }
 
     /// <param name="colour">The colour at a position along the bar, 0 at the left and 1 at the right.</param>
     /// <param name="ghost">Also draw the whole bar, dimly, behind the fill, so the scale can be seen.</param>
@@ -242,9 +251,11 @@ public class GaugeBar : VisualElement
     public void Set(float level)
     {
         level = Mathf.Clamp01(level);
-        if (Mathf.Abs(level - _shown) < 0.002f) return;
-        _shown = level;
         _level = level;
+        // Redraw only when the number of lit bands changes, which is the most the eye can see.
+        int lit = Mathf.RoundToInt(level * BandCount(contentRect.width));
+        if (lit == _litShown) return;
+        _litShown = lit;
         MarkDirtyRepaint();
     }
 
@@ -268,20 +279,38 @@ public class GaugeBar : VisualElement
         Box(p, 0f, 0f, w, h);
         p.Fill();
 
-        // The fill is drawn as thin slices, each its own colour, which gives the gradient.
+        // The fill is drawn as bands, each its own colour, which gives the gradient. Neighbouring bands of the same colour,
+        // such as a flat-coloured bar, are drawn as one shape.
         float inner = w - 2f;
-        int n = Mathf.Max(1, Mathf.CeilToInt(inner / 2f));
+        int n = BandCount(w);
         float sw = inner / n;
         int lit = Mathf.RoundToInt(_level * n);
-        for (int i = 0; i < n; i++)
+        int runStart = 0;
+        Color runColour = Color.clear;
+        bool inRun = false;
+        for (int i = 0; i <= n; i++)
         {
             bool on = i < lit;
-            if (!on && !_ghost) break;
-            Color col = _colour((i + 0.5f) / n);
-            if (!on) col.a = 0.3f;
-            p.fillColor = col;
-            Box(p, 1f + i * sw, 1f, sw + 0.4f, h - 2f);
-            p.Fill();
+            bool draw = i < n && (on || _ghost);
+            Color col = Color.clear;
+            if (draw)
+            {
+                col = _colour((i + 0.5f) / n);
+                if (!on) col.a = 0.3f;
+            }
+            if (inRun && (!draw || col != runColour))
+            {
+                p.fillColor = runColour;
+                Box(p, 1f + runStart * sw, 1f, (i - runStart) * sw + 0.4f, h - 2f);
+                p.Fill();
+                inRun = false;
+            }
+            if (draw && !inRun)
+            {
+                runStart = i;
+                runColour = col;
+                inRun = true;
+            }
         }
 
         p.strokeColor = HudStyle.Rim;
@@ -356,7 +385,7 @@ public class TargetIcon : VisualElement
 
     private static void Disc(Painter2D p, Vector2 centre, float radius, Color colour)
     {
-        const int sides = 56;
+        const int sides = 40;
         p.fillColor = colour;
         p.BeginPath();
         for (int i = 0; i < sides; i++)
@@ -385,7 +414,7 @@ public class TargetIcon : VisualElement
     // A disc that is darker at the edge and brighter in the middle, with a faint glow round it.
     private void DrawStar(Painter2D p, Vector2 centre, float radius)
     {
-        const int glowSteps = 8;
+        const int glowSteps = 6;
         for (int i = 0; i < glowSteps; i++)
         {
             float k = i / (float)(glowSteps - 1);                  // 0 outermost, 1 innermost
@@ -394,7 +423,7 @@ public class TargetIcon : VisualElement
             Disc(p, centre, radius * Mathf.Lerp(1.9f, 1.08f, k), c);
         }
 
-        const int bodySteps = 14;
+        const int bodySteps = 10;
         Color limb = Color.Lerp(Color.black, _colour, 0.55f);
         Color core = Color.Lerp(_colour, Color.white, 0.35f);
         for (int i = 0; i < bodySteps; i++)
