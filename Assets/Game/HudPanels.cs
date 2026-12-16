@@ -38,6 +38,14 @@ public class HudPanels : MonoBehaviour
     private bool _hasClockStar;
     private float _nextClockStar;
 
+    // Numbers and words on the panels are rewritten about 20 times a second, not every frame: that is as fast as digits can be
+    // read, and each rewrite builds strings. Bars, the icon and clicks still run every frame, and a change of target rewrites
+    // the text at once.
+    private const float TextSeconds = 0.05f;
+    private bool _textTick;
+    private float _nextTextTick;
+    private int _lastTargetKey = -2;
+
     // Gauges.
     private GaugeBar _batteryBar, _drainBar, _capacitorBar, _shieldBar, _throttleBar;
     private Label _batteryOut, _batteryDrain, _shieldLoad, _shieldNote, _throttlePct, _throttleG;
@@ -139,6 +147,12 @@ public class HudPanels : MonoBehaviour
             _built = true;
         }
         Place();
+
+        int targetKey = _ship.HasTarget ? (_ship.TargetIsStation ? 1000000 + _ship.TargetStationIndex : _ship.TargetIndex) : -1;
+        _textTick = Time.unscaledTime >= _nextTextTick || targetKey != _lastTargetKey;
+        if (_textTick) _nextTextTick = Time.unscaledTime + TextSeconds;
+        _lastTargetKey = targetKey;
+
         Refresh();
     }
 
@@ -578,17 +592,20 @@ public class HudPanels : MonoBehaviour
         Color bracket = Color.Lerp(rate, Color.white, 0.35f);
         for (int i = 0; i < _frames.Length; i++) if (_frames[i] != null) _frames[i].SetTint(rate, bracket);
         _timeNote.style.color = bracket;
-        HudStyle.SetText(_shipClock, GameCalendar.FormatDate(GameCalendar.FromYears(shipYears, _ship.startYear)));
-        if (_hud != null && (_ship.HasTarget || !_hasClockStar || Time.unscaledTime >= _nextClockStar))
+        if (_textTick)
         {
-            string ignored;
-            _clockStar = _hud.ClockStar(s, out ignored);
-            _hasClockStar = true;
-            _nextClockStar = Time.unscaledTime + 0.5f;
+            HudStyle.SetText(_shipClock, GameCalendar.FormatDate(GameCalendar.FromYears(shipYears, _ship.startYear)));
+            if (_hud != null && (_ship.HasTarget || !_hasClockStar || Time.unscaledTime >= _nextClockStar))
+            {
+                string ignored;
+                _clockStar = _hud.ClockStar(s, out ignored);
+                _hasClockStar = true;
+                _nextClockStar = Time.unscaledTime + 0.5f;
+            }
+            if (_hasClockStar)
+                HudStyle.SetText(_targetClock, GameCalendar.FormatDate(GameCalendar.FromYears(StarClock.Reading(_clockStar, s), _ship.startYear)));
+            HudStyle.SetText(_targetKey, _ship.HasTarget ? "TARGET" : "NEAREST");
         }
-        if (_hasClockStar)
-            HudStyle.SetText(_targetClock, GameCalendar.FormatDate(GameCalendar.FromYears(StarClock.Reading(_clockStar, s), _ship.startYear)));
-        HudStyle.SetText(_targetKey, _ship.HasTarget ? "TARGET" : "NEAREST");
 
         // Battery: the bar is the reactor's output against what it made new, the thin bar is how much of that the ship is drawing.
         PowerSystem pw = _ship.Power;
@@ -596,8 +613,11 @@ public class HudPanels : MonoBehaviour
         {
             _batteryBar.Set((float)(pw.OutputWatts / pw.Settings.ReactorWatts));
             _drainBar.Set(pw.OutputWatts > 0.0 ? (float)(pw.LoadWatts / pw.OutputWatts) : 1f);
-            HudStyle.SetText(_batteryOut, "OUT " + FlightHud.FormatWatts(pw.OutputWatts));
-            HudStyle.SetText(_batteryDrain, "DRAIN " + FlightHud.FormatWatts(pw.LoadWatts));
+            if (_textTick)
+            {
+                HudStyle.SetText(_batteryOut, "OUT " + FlightHud.FormatWatts(pw.OutputWatts));
+                HudStyle.SetText(_batteryDrain, "DRAIN " + FlightHud.FormatWatts(pw.LoadWatts));
+            }
             _batteryDrain.style.color = pw.State == PowerState.Normal ? HudStyle.Dim : HudStyle.Warn;
             bool capacitorInUse = pw.State == PowerState.CapacitorDraw || pw.State == PowerState.SafeMode;
             _capacitorBar.style.display = capacitorInUse ? DisplayStyle.Flex : DisplayStyle.None;
@@ -609,14 +629,20 @@ public class HudPanels : MonoBehaviour
         {
             float load = _shield.Load(s.Gamma, _ship.maxGamma);
             _shieldBar.Set(load);
-            HudStyle.SetText(_shieldLoad, "LOAD " + (load * 100f).ToString("F0") + " %");
-            HudStyle.SetText(_shieldNote, s.Gamma <= _shield.startGamma ? "no impacts yet" : FlightHud.FormatPower(_shield.PowerPerSquareMetre(s.Gamma)));
+            if (_textTick)
+            {
+                HudStyle.SetText(_shieldLoad, "LOAD " + (load * 100f).ToString("F0") + " %");
+                HudStyle.SetText(_shieldNote, s.Gamma <= _shield.startGamma ? "no impacts yet" : FlightHud.FormatPower(_shield.PowerPerSquareMetre(s.Gamma)));
+            }
         }
 
         // Throttle.
         _throttleBar.Set(Mathf.Abs(_ship.Throttle));
-        HudStyle.SetText(_throttlePct, (Mathf.Abs(_ship.Throttle) * 100f).ToString("F0") + " %");
-        HudStyle.SetText(_throttleG, _ship.AccelerationG.ToString("F1") + " g");
+        if (_textTick)
+        {
+            HudStyle.SetText(_throttlePct, (Mathf.Abs(_ship.Throttle) * 100f).ToString("F0") + " %");
+            HudStyle.SetText(_throttleG, _ship.AccelerationG.ToString("F1") + " g");
+        }
 
         RefreshShip(shipYears);
         RefreshRelSpeed(s);
@@ -642,6 +668,7 @@ public class HudPanels : MonoBehaviour
             return;
         }
         _tgtName.style.color = HudStyle.Bright;
+        if (!_textTick) return;
 
         if (_ship.TargetIsStation)
         {
@@ -760,7 +787,7 @@ public class HudPanels : MonoBehaviour
         RefreshReadout();
 
         CargoHold hold = _ship.Hold;
-        if (hold == null) return;
+        if (hold == null || !_textTick) return;
 
         HudStyle.SetText(_credits, hold.Credits.ToString("N0") + " cr");
         _holdBar.Set(hold.Capacity > 0 ? hold.Used / (float)hold.Capacity : 0f);
@@ -812,6 +839,7 @@ public class HudPanels : MonoBehaviour
     {
         bool target = _ship.HasTarget;
         if (target != !_relBigSmall) { _relBigSmall = !target; _relBig.style.fontSize = target ? 30f : 20f; }
+        if (!_textTick) return;
 
         if (!target)
         {

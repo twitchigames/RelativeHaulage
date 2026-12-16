@@ -29,6 +29,13 @@ public sealed class ShipReadoutView
     private ShipController _ship;
     private float _built = -100f;
     private int _builtKnown = -1;
+
+    // The rows are only rebuilt when something they show has changed: the gathered pings, the page, or the targeted station.
+    private int _gatherStamp;
+    private int _rowsStamp = -1;
+    private ReadoutPage _rowsPage;
+    private int _rowsTarget = -2;
+    private readonly List<Row> _cachedRows = new List<Row>();
     private readonly List<int> _stations = new List<int>();
     private readonly List<MarketPing> _pings = new List<MarketPing>();
     private readonly List<MarketPing> _before = new List<MarketPing>();
@@ -52,6 +59,7 @@ public sealed class ShipReadoutView
         if (Time.unscaledTime - _built < RefreshSeconds && known.Count == _builtKnown) return;
         _built = Time.unscaledTime;
         _builtKnown = known.Count;
+        _gatherStamp++;
 
         _stations.Clear(); _pings.Clear(); _before.Clear(); _lags.Clear();
         for (int k = 0; k < known.Count; k++)
@@ -73,8 +81,18 @@ public sealed class ShipReadoutView
         rows.Clear();
         if (_ship == null || _ship.Ship == null || _ship.Stations == null) return;
         Gather();
-        if (page == ReadoutPage.Pings) BuildPings(rows);
-        else if (page == ReadoutPage.Trade) BuildTrades(rows);
+
+        int target = _ship.TargetIsStation ? _ship.TargetStationIndex : -1;
+        if (_gatherStamp != _rowsStamp || page != _rowsPage || target != _rowsTarget)
+        {
+            _rowsStamp = _gatherStamp;
+            _rowsPage = page;
+            _rowsTarget = target;
+            _cachedRows.Clear();
+            if (page == ReadoutPage.Pings) BuildPings(_cachedRows);
+            else if (page == ReadoutPage.Trade) BuildTrades(_cachedRows);
+        }
+        rows.AddRange(_cachedRows);
     }
 
     private void BuildPings(List<Row> rows)
