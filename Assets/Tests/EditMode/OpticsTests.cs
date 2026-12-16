@@ -133,7 +133,7 @@ namespace RelativisticTrader.Core.Tests
         [Test]
         public void StandoffFromSurface_IsTheRadiusPlusTheClearance()
         {
-            double clearance = 1.0 * StationCatalogue.AuInLightYears;
+            double clearance = 1.0 * Units.AuInLightYears;
             double giant = Optics.StandoffFromSurface(-6.0, 1.85, clearance);   // a red supergiant
             Assert.That(giant, Is.EqualTo(Optics.StellarRadius(-6.0, 1.85) + clearance).Within(1e-15));
             Assert.That(giant, Is.GreaterThan(clearance));
@@ -142,7 +142,7 @@ namespace RelativisticTrader.Core.Tests
         [Test]
         public void StandoffFromSurface_ForAGiantIsOutsideTheStar()
         {
-            double clearance = 1.0 * StationCatalogue.AuInLightYears;
+            double clearance = 1.0 * Units.AuInLightYears;
             double radius = Optics.StellarRadius(-6.0, 1.85);
             Assert.That(radius, Is.GreaterThan(clearance), "the case this guards against: 1 AU from the centre is inside the star");
             Assert.That(Optics.StandoffFromSurface(-6.0, 1.85, clearance) - radius, Is.EqualTo(clearance).Within(1e-15));
@@ -151,7 +151,7 @@ namespace RelativisticTrader.Core.Tests
         [Test]
         public void StandoffFromSurface_ForTheSunBarelyDiffersFromTheClearance()
         {
-            double clearance = 1.0 * StationCatalogue.AuInLightYears;
+            double clearance = 1.0 * Units.AuInLightYears;
             double standoff = Optics.StandoffFromSurface(4.85, 0.656, clearance);
             Assert.That(standoff, Is.EqualTo(clearance).Within(0.01 * clearance));   // the Sun is about 0.5 percent of an AU
         }

@@ -16,8 +16,6 @@ public enum PointAssist { Off, Prograde, Retrograde, Target }
 [RequireComponent(typeof(FlightHud))]
 public class ShipController : MonoBehaviour
 {
-    public const double AuInLightYears = 1.5812507409819728e-5;
-
     // Time-rate presets: how many seconds of ship time pass per real second.
     private static readonly string[] RateLabels =
     {
@@ -316,7 +314,7 @@ public class ShipController : MonoBehaviour
         _knownSet.Clear();
         _forgotten.Clear();
         _knownReady = false;
-        Ship = new ShipState(new Vec3(startDistanceAu * AuInLightYears, 0.0, 0.0), 0.0, Vec3.Zero);
+        Ship = new ShipState(new Vec3(startDistanceAu * Units.AuInLightYears, 0.0, 0.0), 0.0, Vec3.Zero);
         FaceEarthStation();
         Throttle = 0f;
         AccelerationG = 0.0;
@@ -333,13 +331,9 @@ public class ShipController : MonoBehaviour
     // At the start the nose points at the Earth station, so there is something in view to judge distance and direction by.
     private void FaceEarthStation()
     {
-        if (Stations == null) return;
-        for (int i = 0; i < Stations.Count; i++)
-        {
-            if (Stations[i].Name != "Earth Station") continue;
-            Ship.FaceAtRest(Stations.Body(i).Position - Ship.Position);
-            return;
-        }
+        int earth = StationCatalogue.EarthStationIndex;
+        if (Stations == null || Stations.Count <= earth) return;
+        Ship.FaceAtRest(Stations.Body(earth).Position - Ship.Position);
     }
 
     public void SetStatus(string message) { SetStatus(message, 5f); }
@@ -513,7 +507,7 @@ public class ShipController : MonoBehaviour
 
     private static Vec4 MakeCmbFrame()
     {
-        double beta = 369820.0 / 299792458.0;
+        double beta = 369820.0 / Units.MetersPerSecondPerC;
         double ra = 167.942 * Math.PI / 180.0, dec = -6.944 * Math.PI / 180.0;
         Vec3 towardDipole = new Vec3(Math.Cos(dec) * Math.Cos(ra), Math.Cos(dec) * Math.Sin(ra), Math.Sin(dec));
         return Targeting.FourVelocity(towardDipole * (-beta));
@@ -534,7 +528,7 @@ public class ShipController : MonoBehaviour
     // Distance from the target star's centre at which the autopilot stops: its surface plus the standoff.
     private double StarStandoffLy()
     {
-        double clearance = starStandoffAu * AuInLightYears;
+        double clearance = starStandoffAu * Units.AuInLightYears;
         if (TargetIsStation || !HasTarget) return clearance;
         Star star = Target;
         return Optics.StandoffFromSurface(star.AbsoluteMagnitude, star.ColourIndex, clearance);

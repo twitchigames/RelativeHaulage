@@ -14,7 +14,7 @@ namespace RelativisticTrader.Core
     public static class Spectrum
     {
         /// <summary>Frequency of 550 nm light, the reference for the visual magnitude.</summary>
-        public const double ReferenceFrequencyHz = 299792458.0 / 550e-9;
+        public const double ReferenceFrequencyHz = Units.MetersPerSecondPerC / 550e-9;
 
         /// <summary>h / k in kelvin per hertz. h nu / (k T) is this times nu over T.</summary>
         public const double PlanckOverBoltzmann = 4.799243073366221e-11;

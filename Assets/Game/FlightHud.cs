@@ -6,7 +6,6 @@ using RelativisticTrader.Core;
 /// <summary>On-screen readouts: both clocks, speed, gamma, throttle, assists and the nearest star.</summary>
 public class FlightHud : MonoBehaviour
 {
-    private const double DaysPerYear = 365.25;
 
     private ShipController _ship;
     private GUIStyle _style;
@@ -138,7 +137,7 @@ public class FlightHud : MonoBehaviour
         _sb.AppendLine("TIME RATE     " + _ship.TimeRateLabel + "   (, . to change)"
                        + (_ship.AutopilotOn ? "   (autopilot is using a player preset)" : ""));
         if (_ship.AutopilotOn && !_ship.AutopilotStopOnly)
-            _sb.AppendLine("ETA           " + ShipTimeText(_ship.AutopilotShipYearsLeft * 31557600.0) + " ship time.  Arrive "
+            _sb.AppendLine("ETA           " + ShipTimeText(_ship.AutopilotShipYearsLeft * Units.SecondsPerYear) + " ship time.  Arrive "
                            + GameCalendar.FormatDate(GameCalendar.FromYears(_ship.AutopilotArrivalLocalYears, _ship.startYear)) + " (" + clockName + " clock)");
 
         GUI.Label(new Rect(view.x + 10f, view.y + 30f, 960f, 420f), _sb.ToString(), _style);

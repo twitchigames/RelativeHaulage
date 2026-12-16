@@ -11,7 +11,7 @@ namespace RelativisticTrader.Core.Tests
             {
                 FullAcceleration = 10.0 * Units.OneG,
                 Throttle = 0.6,
-                StandoffLy = 0.3 * 0.0001 * StationCatalogue.AuInLightYears,
+                StandoffLy = 0.3 * 0.0001 * Units.AuInLightYears,
                 StopSpeed = 1.0 / Units.MetersPerSecondPerC,
                 TurnRadiansPerSecond = 40.0 * Math.PI / 180.0,
                 TurnGain = 3.0,
