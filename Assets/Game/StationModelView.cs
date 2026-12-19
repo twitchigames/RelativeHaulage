@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using RelativisticTrader.Core;
 
 /// <summary>
@@ -26,6 +27,7 @@ public sealed class StationModelView
         public float RadiusMetres;      // half the model's bounding diagonal once fitted, in real metres
         public float LastWanted;
         public float SpinDegrees;
+        public Vector3 LightLocal = new Vector3(0.3f, -0.5f, -0.8f);   // which way the star's light runs, in the model's own axes
     }
 
     // Settings, from SkyView's inspector.
@@ -46,8 +48,8 @@ public sealed class StationModelView
     private readonly Transform _root;
     private readonly Camera _camera;
     private RenderTexture _texture;
-    private bool _lightChecked;
-    private Transform _light;   // the light this makes when the scene has none; it is turned with the station, see BeginFrame
+    private readonly Light _light;   // the star's light on the models; on only while the model camera draws
+    private readonly List<Light> _muted = new List<Light>();
     private bool _anyShowing;
     private float _near, _far;   // the clip planes the models on show this frame need
     private Quaternion _attitude = Quaternion.identity;   // how the galaxy's axes sit in the camera's view this frame
@@ -68,11 +70,43 @@ public sealed class StationModelView
         _camera.depth = -50f;
         _camera.enabled = false;
         if (Camera.main != null) Camera.main.cullingMask &= ~(1 << ModelLayer);
+
+        // The models have a light of their own, standing in for the star the station orbits. While the model camera draws, every
+        // other light in the scene is switched off, so nothing fixed to the world can light a model from a different side as
+        // the ship turns; and this one is off for every other camera.
+        var lightObject = new GameObject("Station model light");
+        lightObject.transform.SetParent(_root, false);
+        _light = lightObject.AddComponent<Light>();
+        _light.type = LightType.Directional;
+        _light.shadows = LightShadows.Soft;
+        _light.enabled = false;
+        RenderPipelineManager.beginCameraRendering += OnBeginCamera;
+        RenderPipelineManager.endCameraRendering += OnEndCamera;
+    }
+
+    private void OnBeginCamera(ScriptableRenderContext context, Camera camera)
+    {
+        bool ours = camera == _camera;
+        _light.enabled = ours;
+        if (!ours) return;
+        _muted.Clear();
+        foreach (Light other in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+            if (other != _light && other.enabled) { other.enabled = false; _muted.Add(other); }
+    }
+
+    private void OnEndCamera(ScriptableRenderContext context, Camera camera)
+    {
+        if (camera != _camera) return;
+        foreach (Light other in _muted) if (other != null) other.enabled = true;
+        _muted.Clear();
+        _light.enabled = false;
     }
 
     /// <summary>Frees the picture the models are drawn into.</summary>
     public void Dispose()
     {
+        RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+        RenderPipelineManager.endCameraRendering -= OnEndCamera;
         _camera.targetTexture = null;
         if (_texture != null) { _texture.Release(); Object.Destroy(_texture); _texture = null; }
         foreach (KeyValuePair<int, Entry> pair in _entries)
@@ -100,22 +134,6 @@ public sealed class StationModelView
     public void BeginFrame(float width, float height, float verticalFovDegrees, ShipState ship, bool rearView)
     {
         _attitude = Attitude(ship, rearView);
-        if (!_lightChecked)
-        {
-            _lightChecked = true;
-            if (Object.FindAnyObjectByType<Light>() == null)
-            {
-                var lightObject = new GameObject("Station model light");
-                lightObject.transform.SetParent(_root, false);
-                lightObject.AddComponent<Light>().type = LightType.Directional;
-                _light = lightObject.transform;
-            }
-        }
-
-        // The light shines from one side of the station, whichever way the ship turns, so it turns with the station's
-        // orientation in the view and not with the camera. (It does not follow the spin.)
-        if (_light != null) _light.rotation = _camera.transform.rotation * _attitude * Quaternion.Euler(40f, -30f, 0f);
-
         // A picture the size of the window, so the models are drawn at the sky's own scale and the window clips them.
         int w = Mathf.Max(16, Mathf.RoundToInt(width)), h = Mathf.Max(16, Mathf.RoundToInt(height));
         if (_texture == null || _texture.width != w || _texture.height != h)
@@ -205,6 +223,10 @@ public sealed class StationModelView
         t.rotation = turn;
         t.position = _camera.transform.TransformPoint(view * placed) - turn * (e.LocalCentre * scale);
 
+        // The light runs from the star the station orbits, so the shadows fall away from it and stay where they are on the
+        // station however the ship turns. It follows the station's orientation, not its spin.
+        _light.transform.rotation = _camera.transform.rotation * _attitude * Quaternion.LookRotation(e.LightLocal);
+
         // Clip planes to fit what is on show: out in space the model is far away and all of it is far, but inside it the
         // walls are a few metres off. Fitting them keeps the depth buffer fine enough to tell near surfaces apart.
         const float closest = 0.002f;   // 2 metres at the default render scale
@@ -267,6 +289,12 @@ public sealed class StationModelView
 
             // Measured at the origin, where floats are exact, on the model's own layer so no other camera can catch it
             // in the moment it is there. It goes back out of sight before any camera draws.
+            // The star's light runs along the station's offset from its star. The model's own axes are the galaxy's with
+            // up as z and forward as minus y (see Attitude), so x stays, y becomes z, and z becomes minus y.
+            Vec3 o = st.Offset;
+            Vector3 toward = new Vector3((float)o.X, (float)o.Z, -(float)o.Y);
+            if (toward.sqrMagnitude > 0f) entry.LightLocal = toward.normalized;
+
             SetLayer(loaded.Root.transform, ModelLayer);
             Vector3 parked = loaded.Root.transform.position;
             loaded.Root.transform.position = Vector3.zero;
