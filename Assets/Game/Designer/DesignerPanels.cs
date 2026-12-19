@@ -4,7 +4,7 @@ using UnityEngine;
 using RelativisticTrader.Core;
 
 /// <summary>Draws the buttons of the designer. Left: what to build or paint with. Right: how. Top: the pages, undo and the name.</summary>
-public sealed class DesignerPanels
+public sealed partial class DesignerPanels
 {
     // All sizes are for a 900 pixel tall screen and scale with the height, like the panels in flight.
     private const float Side = 250f, Top = 52f, Bottom = 34f, Pad = 12f, Row = 32f, Gap = 6f;
@@ -103,7 +103,7 @@ public sealed class DesignerPanels
         GUI.Box(new Rect(0f, 0f, Width, Top), GUIContent.none, _box);
         GUILayout.BeginArea(new Rect(Pad, 9f, Width - Pad * 2f, Top - 14f));
         GUILayout.BeginHorizontal();
-        foreach (DesignerPage page in new[] { DesignerPage.Build, DesignerPage.Paint, DesignerPage.Save })
+        foreach (DesignerPage page in new[] { DesignerPage.Build, DesignerPage.Paint, DesignerPage.Decals, DesignerPage.Save })
             if (Button(page.ToString(), State.Page == page, true, GUILayout.Width(84f), GUILayout.Height(Row))) { State.Page = page; State.NewPart = null; }
         GUILayout.Space(Pad * 2f);
         if (Button("Undo", false, _screen.Session.CanUndo, GUILayout.Width(74f), GUILayout.Height(Row))) _screen.Undo();
@@ -120,7 +120,7 @@ public sealed class DesignerPanels
     {
         var bar = new Rect(0f, Height - Bottom, Width, Bottom);
         GUI.Box(bar, GUIContent.none, _box);
-        string help = State.Page == DesignerPage.Paint ? "Left click paints.   D next design.   Alt and click picks up paint." : State.Page == DesignerPage.Build ? "Click a part to choose it.   + and - change the size.   R turns.   M mirrors.   Delete removes.   Esc lets go." : "";
+        string help = State.Page == DesignerPage.Paint ? "Left click paints.   D next design.   Alt and click picks up paint." : State.Page == DesignerPage.Decals ? DecalHelp : State.Page == DesignerPage.Build ? "Click a part to choose it.   + and - change the size.   R turns.   M mirrors.   Delete removes.   Esc lets go." : "";
         GUI.Label(new Rect(Pad, bar.y + 5f, Width - Pad * 2f, Bottom), State.Message.Length > 0 ? State.Message : help + "   Right drag turns the view, middle drag moves it, the wheel zooms.", State.Message.Length > 0 ? _label : _soft);
     }
 
@@ -133,6 +133,7 @@ public sealed class DesignerPanels
         {
             case DesignerPage.Build: if (left) DrawParts(); else DrawChosen(); break;
             case DesignerPage.Paint: if (left) DrawBrushes(); else DrawPaintOptions(); break;
+            case DesignerPage.Decals: if (left) DrawDecals(); else DrawDecalOptions(); break;
             case DesignerPage.Save: if (left) DrawFactions(); else DrawSave(); break;
         }
         GUILayout.EndScrollView();

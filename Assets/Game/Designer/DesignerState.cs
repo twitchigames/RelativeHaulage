@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using RelativisticTrader.Core;
 
-public enum DesignerPage { Build, Paint, Save }
+public enum DesignerPage { Build, Paint, Decals, Save }
 
 /// <summary>A brush: a style with the colour it starts with.</summary>
 public sealed class DesignerBrush

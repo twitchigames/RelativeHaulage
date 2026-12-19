@@ -28,6 +28,7 @@ namespace RelativisticTrader.Core
     ///   Mods/&lt;faction&gt;/Factions/&lt;faction&gt;.txt                its name, colour and home star
     ///   Mods/&lt;faction&gt;/Stations/&lt;home star&gt;/trade.design     one design for each kind of station
     ///   Mods/&lt;faction&gt;/Ships/&lt;home star&gt;/ship.design         its ship
+    ///   Mods/&lt;faction&gt;/Decals/logo.png                         its own pictures, see DecalPictureFile
     /// The station folder is the one StationModelCatalogue looks in. This class only knows names, paths and rules. Reading and
     /// writing the files is done elsewhere. No Unity code, so it can be tested.
     /// </summary>
@@ -37,6 +38,7 @@ namespace RelativisticTrader.Core
         public const string FactionsFolder = "Factions";
         public const string StationsFolder = "Stations";
         public const string ShipsFolder = "Ships";
+        public const string DecalsFolder = "Decals";
         public const string DetailsExtension = ".txt";
         public const string DesignExtension = ".design";
 
@@ -174,6 +176,22 @@ namespace RelativisticTrader.Core
         public string HomeFolder(string stationsOrShips, string homeStar)
         {
             return System.IO.Path.Combine(Path, stationsOrShips, homeStar);
+        }
+
+        /// <summary>Where the faction's own pictures are kept.</summary>
+        public string DecalsPath { get { return System.IO.Path.Combine(Path, DecalsFolder); } }
+
+        /// <summary>The same for a faction that may not be saved yet, or null if it cannot have this name.</summary>
+        public static string DecalsPathFor(string root, string faction)
+        {
+            string name = (faction ?? "").Trim();
+            return IsSafeName(name) ? System.IO.Path.Combine(root, ModsFolder, name, DecalsFolder) : null;
+        }
+
+        /// <summary>The folder with the pictures for a design, from the path of the design file: two folders up, and there in Decals.</summary>
+        public static string DecalsPathOfDesign(string designPath)
+        {
+            return System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(designPath), "..", "..", DecalsFolder));
         }
 
         /// <summary>The uses that this faction has a design file for, the kinds of station first.</summary>

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text;
 
 namespace RelativisticTrader.Core
 {
@@ -16,39 +18,61 @@ namespace RelativisticTrader.Core
         /// <summary>How large designs of this kind usually are, in metres. It sets how fine the painted detail is.</summary>
         public static double UsualSize(DesignKind kind) { return kind == DesignKind.Ship ? ShipSize : StationSize; }
 
-        public static Surface Of(IEnumerable<PlacedPart> parts)
+        /// <summary>The surface of a design. Give the one from before a change, and every part that stayed as it was keeps its faces.</summary>
+        public static Surface Of(IEnumerable<PlacedPart> parts, Surface before = null)
         {
-            var faces = new List<SurfaceFace>();
-            foreach (PlacedPart part in parts) AddPart(part, faces);
-            return new Surface(faces);
+            var known = new Dictionary<string, SurfacePart>();
+            if (before != null) foreach (SurfacePart part in before.Parts) known[part.Id] = part;
+            var made = new List<SurfacePart>();
+            foreach (PlacedPart part in parts)
+            {
+                FacePattern pattern = PatternOf(part);
+                SurfacePart old;
+                bool isSame = known.TryGetValue(part.Part.Id, out old) && old.Pattern == pattern && old.Placement.Equals(part.Placement);
+                made.Add(isSame ? old : new SurfacePart(part.Part.Id, pattern, part.Placement));
+            }
+            return new Surface(made);
         }
 
-        private static void AddPart(PlacedPart part, List<SurfaceFace> faces)
+        // Finding the neighbours of every face is by far the most work, and it is the same wherever a part stands. So it is done
+        // once for every shape, and forgotten together with the shape. The text tells which sockets are covered.
+        private static readonly ConditionalWeakTable<PartShape, Dictionary<string, FacePattern>> Patterns = new ConditionalWeakTable<PartShape, Dictionary<string, FacePattern>>();
+
+        private static FacePattern PatternOf(PlacedPart part)
         {
-            var made = new SurfaceFace[part.Faces.Count];
+            var open = new StringBuilder();
+            foreach (PartFace face in part.Faces) if (face.Socket != null) open.Append(face.Socket).Append('|');
+            Dictionary<string, FacePattern> patterns = Patterns.GetOrCreateValue(part.Shape);
+            lock (patterns)
+            {
+                FacePattern pattern;
+                string key = open.ToString();
+                if (!patterns.TryGetValue(key, out pattern)) patterns[key] = pattern = new FacePattern(FacesOf(part.Faces));
+                return pattern;
+            }
+        }
+
+        /// <summary>The faces of a part in its own axes, with keys that do not name the part yet.</summary>
+        private static List<SurfaceFace> FacesOf(IReadOnlyList<PartFace> faces)
+        {
+            var made = new SurfaceFace[faces.Count];
+            var order = new List<SurfaceFace>(faces.Count);
             for (int pass = 0; pass < 2; pass++)   // plates first, because their sides point to them
                 for (int i = 0; i < made.Length; i++)
                 {
-                    PartFace face = part.Faces[i];
+                    PartFace face = faces[i];
                     bool isSide = face.Role == PartFaceRole.Side;
                     if (isSide != (pass == 1)) continue;
-                    made[i] = new SurfaceFace(faces.Count, part.Part.Id, face.Material, Placed(face, part.Placement), KeyOf(part.Part.Id, face),
-                        isSide && face.Owner >= 0 ? made[face.Owner] : null, face.Role == PartFaceRole.Floor);
-                    faces.Add(made[i]);
+                    made[i] = new SurfaceFace(order.Count, "", face.Material, face.Corners, KeyOf(face), isSide && face.Owner >= 0 ? made[face.Owner] : null, face.Role == PartFaceRole.Floor);
+                    order.Add(made[i]);
                 }
+            return order;
         }
 
-        private static Vec3[] Placed(PartFace face, DesignPlacement placement)
-        {
-            var corners = new Vec3[face.Corners.Length];
-            for (int i = 0; i < corners.Length; i++) corners[i] = placement.Point(face.Corners[i]);
-            return corners;
-        }
-
-        private static string KeyOf(string part, PartFace face)
+        private static string KeyOf(PartFace face)
         {
             Vec3 c = face.Centre / KeyStep, n = face.Normal / NormalStep;
-            return string.Join("|", part, Whole(face.Corners.Length), Whole(c.X), Whole(c.Y), Whole(c.Z), Whole(n.X), Whole(n.Y), Whole(n.Z));
+            return string.Join("|", "", Whole(face.Corners.Length), Whole(c.X), Whole(c.Y), Whole(c.Z), Whole(n.X), Whole(n.Y), Whole(n.Z));
         }
 
         private static string Whole(double v) { return ((long)Math.Round(v)).ToString(CultureInfo.InvariantCulture); }

@@ -9,8 +9,10 @@ public sealed class DesignModel
     private sealed class PartObject
     {
         public GameObject Object;
+        public MeshRenderer Renderer;
         public Mesh Mesh;
-        public List<SurfaceFace> Faces;
+        public SurfacePart Shown;    // as it is in the design now
+        public SurfacePart Drawn;    // as it was when the mesh was made
     }
 
     private readonly Transform _root;
@@ -34,30 +36,46 @@ public sealed class DesignModel
             var all = new Bounds(Vector3.zero, Vector3.one * 100f);
             foreach (PartObject part in _parts.Values)
             {
-                if (any) all.Encapsulate(part.Mesh.bounds);
-                else all = part.Mesh.bounds;
+                if (any) all.Encapsulate(part.Renderer.bounds);
+                else all = part.Renderer.bounds;
                 any = true;
             }
             return all;
         }
     }
 
-    /// <summary>Makes every part again, after parts were added, removed or changed.</summary>
-    public void ShowAll(Surface surface, PaintBook book, double size, bool withTrims = true)
+    /// <summary>Shows a design after parts were added, removed or changed. Parts that only moved are moved, and only changed ones are made again.</summary>
+    public void Show(Surface surface, PaintBook book, double size, bool withTrims = true)
     {
-        Clear();
-        foreach (IGrouping<string, SurfaceFace> part in surface.Faces.GroupBy(face => face.Part))
+        var gone = new HashSet<string>(_parts.Keys);
+        foreach (SurfacePart part in surface.Parts)
         {
-            var item = new GameObject(part.Key) { layer = _layer };
-            item.transform.SetParent(_root, false);
-            var mesh = new Mesh { name = part.Key };
-            mesh.MarkDynamic();
-            item.AddComponent<MeshFilter>().sharedMesh = mesh;
-            item.AddComponent<MeshRenderer>();
-            var made = new PartObject { Object = item, Mesh = mesh, Faces = part.ToList() };
-            _parts[part.Key] = made;
-            Paint(made, book, size, withTrims);
+            gone.Remove(part.Id);
+            PartObject item;
+            if (!_parts.TryGetValue(part.Id, out item)) _parts[part.Id] = item = MakeObject(part.Id);
+            if (item.Shown == part) continue;
+            bool onlyMoved = item.Drawn != null && part.IsMoved(item.Drawn);
+            item.Shown = part;
+            if (onlyMoved) Move(item); else Paint(item, book, size, withTrims);
         }
+        foreach (string id in gone) Remove(id);
+    }
+
+    private PartObject MakeObject(string id)
+    {
+        var item = new GameObject(id) { layer = _layer };
+        item.transform.SetParent(_root, false);
+        var mesh = new Mesh { name = id };
+        mesh.MarkDynamic();
+        item.AddComponent<MeshFilter>().sharedMesh = mesh;
+        return new PartObject { Object = item, Mesh = mesh, Renderer = item.AddComponent<MeshRenderer>() };
+    }
+
+    /// <summary>Puts the mesh, which was made for another place, where the part is now.</summary>
+    private static void Move(PartObject part)
+    {
+        DesignPlacement way = part.Shown.Placement.Of(part.Drawn.Placement.Inverse());
+        part.Object.transform.SetLocalPositionAndRotation(DesignMesh.ToUnity(way.At), Quaternion.LookRotation(DesignMesh.ToUnity(way.Z), DesignMesh.ToUnity(way.Y)));
     }
 
     /// <summary>Makes some parts again, after they were painted.</summary>
@@ -72,18 +90,19 @@ public sealed class DesignModel
 
     private void Paint(PartObject part, PaintBook book, double size, bool withTrims)
     {
-        List<PaintedLayer> layers = PaintedMesh.Build(part.Faces, book, size, withTrims);
+        List<PaintedLayer> layers = PaintedMesh.Build(part.Shown.Faces, book, size, withTrims);
         DesignMesh.Fill(part.Mesh, layers);
-        part.Object.GetComponent<MeshRenderer>().sharedMaterials = layers.Select(layer => _materials.Get(layer.Style, layer.Colour)).ToArray();
+        part.Drawn = part.Shown;
+        part.Object.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        part.Renderer.sharedMaterials = layers.Select(layer => _materials.Get(layer.Style, layer.Colour)).ToArray();
     }
 
-    public void Clear()
+    private void Remove(string id)
     {
-        foreach (PartObject part in _parts.Values)
-        {
-            Object.Destroy(part.Mesh);
-            Object.Destroy(part.Object);
-        }
-        _parts.Clear();
+        Object.Destroy(_parts[id].Mesh);
+        Object.Destroy(_parts[id].Object);
+        _parts.Remove(id);
     }
+
+    public void Clear() { foreach (string id in _parts.Keys.ToList()) Remove(id); }
 }

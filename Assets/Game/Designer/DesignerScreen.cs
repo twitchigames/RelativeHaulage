@@ -23,6 +23,7 @@ public sealed class DesignerScreen : MonoBehaviour
 
     public DesignerSession Session { get; private set; }
     public readonly DesignerState State = new DesignerState();
+    public DecalTool Decals { get; private set; }
 
     private StarCatalogue _stars;
     private Camera _camera;
@@ -32,6 +33,7 @@ public sealed class DesignerScreen : MonoBehaviour
     private DesignModel _model;
     private DesignerMarks _marks;
     private DesignerPanels _panels;
+    private DesignerPace _pace;
     private int _shownVersion = -1;
     private SurfaceFace _under;       // the face under the mouse
     private Snap _snap;               // where the new part would go
@@ -44,9 +46,11 @@ public sealed class DesignerScreen : MonoBehaviour
         _stars = starData != null ? StarCatalogue.Load(starData.bytes) : null;
         _camera = MakeCamera();
         _orbit = new DesignerCamera(_camera);
+        _pace = new DesignerPace();
         _materials = new DesignerMaterials();
         _model = new DesignModel(new GameObject("Design").transform, ModelLayer, _materials);
         _marks = new DesignerMarks(ModelLayer);
+        Decals = new DecalTool(this, new GameObject("Decals").transform, ModelLayer, _marks);
         _panels = new DesignerPanels(this);
         if (!_materials.IsReady) State.Message = "The material pictures of the designer are missing from the project.";
         Session = new DesignerSession(new Design("New station", DesignKind.Station));
@@ -103,9 +107,11 @@ public sealed class DesignerScreen : MonoBehaviour
 
     private void OnDestroy()
     {
+        _pace.Dispose();
         _panels.Dispose();
         Destroy(_surroundings);
         _model.Clear();
+        Decals.Dispose();
         _marks.Dispose();
         _materials.Dispose();
     }
@@ -115,10 +121,12 @@ public sealed class DesignerScreen : MonoBehaviour
     private void Update()
     {
         _camera.rect = DesignerPanels.Free;   // follows the size of the window
+        _pace.Update();
         ReadKeys();
         ReadMouse();
         ShowDesign();
         ShowMarks();
+        Decals.Show(State.Page == DesignerPage.Decals);
         _marks.Draw(_camera);
     }
 
@@ -131,6 +139,7 @@ public sealed class DesignerScreen : MonoBehaviour
         bool control = keys[Key.LeftCtrl].isPressed || keys[Key.RightCtrl].isPressed, shift = keys[Key.LeftShift].isPressed || keys[Key.RightShift].isPressed;
         if (control && keys[Key.Z].wasPressedThisFrame) { if (shift) Redo(); else Undo(); return; }
         if (control && keys[Key.Y].wasPressedThisFrame) { Redo(); return; }
+        if (State.Page == DesignerPage.Decals) { ReadDecalKeys(keys, shift); return; }
         if (keys[Key.Escape].wasPressedThisFrame) { State.NewPart = null; State.Chosen = null; }
         if (keys[Key.R].wasPressedThisFrame) TurnPart(shift ? -1 : 1);
         if (State.Page == DesignerPage.Build && (keys[Key.Equals].wasPressedThisFrame || keys[Key.NumpadPlus].wasPressedThisFrame)) StepSize(1);
@@ -140,6 +149,17 @@ public sealed class DesignerScreen : MonoBehaviour
         if (keys[Key.D].wasPressedThisFrame && State.Page == DesignerPage.Paint) NextDesign();
         if (keys[Key.Home].wasPressedThisFrame) LookAtAll();
         if (keys[Key.F].wasPressedThisFrame && _under != null) _orbit.LookAt(DesignMesh.ToUnity(_under.Centre), DesignMesh.ToUnity(_under.Normal), (float)_under.Radius * 2f);
+    }
+
+    private void ReadDecalKeys(Keyboard keys, bool shift)
+    {
+        if (keys[Key.Escape].wasPressedThisFrame) Decals.LetGo();
+        if (keys[Key.R].wasPressedThisFrame) Decals.StepTurn(shift ? -1 : 1);
+        if (keys[Key.Equals].wasPressedThisFrame || keys[Key.NumpadPlus].wasPressedThisFrame) Decals.StepSize(1);
+        if (keys[Key.Minus].wasPressedThisFrame || keys[Key.NumpadMinus].wasPressedThisFrame) Decals.StepSize(-1);
+        if (keys[Key.Delete].wasPressedThisFrame) Decals.Remove();
+        if (keys[Key.M].wasPressedThisFrame) Decals.Mirror();
+        if (keys[Key.Home].wasPressedThisFrame) LookAtAll();
     }
 
     private void ReadMouse()
@@ -156,6 +176,7 @@ public sealed class DesignerScreen : MonoBehaviour
         Aiming(free, at);
         if (mouse.leftButton.wasPressedThisFrame && free) Press();
         else if (_painting && mouse.leftButton.isPressed) PaintUnderMouse();
+        if (mouse.leftButton.wasReleasedThisFrame) Decals.Release();
         if (_painting && mouse.leftButton.wasReleasedThisFrame) { _painting = false; Session.EndStroke(); }
     }
 
@@ -164,13 +185,14 @@ public sealed class DesignerScreen : MonoBehaviour
     {
         _under = null;
         _snap = null;
-        if (!free) return;
-        Ray ray = _camera.ScreenPointToRay(at);
+        if (!free) { Decals.Aim(null, Vec3.Zero); return; }
+        Ray ray = _camera.ScreenPointToRay(State.Page == DesignerPage.Decals ? Decals.AimFrom(at) : at);
         Vec3 from = DesignMesh.ToDesign(ray.origin), direction = DesignMesh.ToDesign(ray.direction);
-        double ignored;
+        double distance = 0.0;
         if (State.Page == DesignerPage.Build && State.NewPart != null)
             _snap = DesignSnap.Find(Session.Bare, State.NewPart, State.NewOptions, SnapAim.Along(from, direction, null, State.ExtraTurn));
-        else _under = Session.Surface.Hit(from, direction, out ignored);
+        else _under = Session.Surface.Hit(from, direction, out distance);
+        if (State.Page == DesignerPage.Decals) Decals.Aim(_under, from + direction * distance);
         if (_under != null && State.Page == DesignerPage.Paint && !Surface.IsMain(_under)) _under = null;
     }
 
@@ -185,6 +207,7 @@ public sealed class DesignerScreen : MonoBehaviour
             Session.BeginStroke();
             PaintUnderMouse();
         }
+        else if (State.Page == DesignerPage.Decals) Decals.Press(Mouse.current.position.ReadValue());
         else if (State.Page == DesignerPage.Build)
         {
             if (State.NewPart != null) PlacePart();
@@ -338,6 +361,7 @@ public sealed class DesignerScreen : MonoBehaviour
         State.NewPart = null;
         State.Chosen = null;
         State.Message = "";
+        Decals.Forget(State.FactionName);
         State.Use = design.Kind == DesignKind.Ship ? FactionFolder.ShipUse : State.Use == FactionFolder.ShipUse ? "trade" : State.Use;
         ShowDesign();
         LookAtAll();
@@ -353,7 +377,8 @@ public sealed class DesignerScreen : MonoBehaviour
         var details = new FactionDetails(State.FactionName, "#" + State.FactionColour.ToString("x6"), State.HomeStar);
         if (!FactionFolder.TryCreate(FactionFiles.Root, details, _stars, out faction, out problem)
             || !Json.TryParse(DesignFile.Write(Session.Design), out design, out problem)
-            || !FactionFiles.TrySave(faction, State.Use, (Dictionary<string, object>)design, out problem)) { State.Message = problem; return false; }
+            || !FactionFiles.TrySave(faction, State.Use, (Dictionary<string, object>)design, out problem)
+            || !Decals.TrySavePictures(faction, out problem)) { State.Message = problem; return false; }
         Session.MarkSaved();
         State.Message = "Saved in " + faction.Path;
         _panels.ForgetFactions();
@@ -366,8 +391,8 @@ public sealed class DesignerScreen : MonoBehaviour
         Design design;
         string problem;
         if (!FactionFiles.TryLoadDesign(faction, use, out saved, out problem) || !DesignFile.TryRead(Json.Write(saved), out design, out problem)) { State.Message = problem; return; }
+        State.FactionName = faction.Details.Name;   // first, because the pictures of the decals are in its folder
         Open(design);
-        State.FactionName = faction.Details.Name;
         State.HomeStar = faction.Details.HomeStar;
         State.FactionColour = System.Convert.ToInt32(faction.Details.Colour.Substring(1), 16);
         State.Use = use;
@@ -381,19 +406,27 @@ public sealed class DesignerScreen : MonoBehaviour
     {
         if (_shownVersion == Session.Version) return;
         _shownVersion = Session.Version;
-        _model.ShowAll(Session.Surface, Session.Book, Session.UsualSize);
+        _model.Show(Session.Surface, Session.Book, Session.UsualSize);
         _orbit.SetSize(_model.Bounds);
         if (Session.Part(State.Chosen) == null) State.Chosen = null;
     }
 
     private void ShowMarks()
     {
-        if (State.Page == DesignerPage.Paint && _under != null) _marks.ShowFaces(Reach(), Aim);
-        else if (State.Page == DesignerPage.Build && _under != null && State.NewPart == null) _marks.ShowFaces(Session.Surface.Faces.Where(f => f.Part == _under.Part), Chosen);
+        if (State.Page == DesignerPage.Paint && _under != null) _marks.ShowFaces((Session.Surface, _under, State.Scope, State.MirrorX, State.MirrorY, State.MirrorZ), Reach, Aim);
+        else if (State.Page == DesignerPage.Build && _under != null && State.NewPart == null) _marks.ShowFaces((Session.Surface, _under.Part), () => FacesOf(_under.Part), Chosen);
         else _marks.HideFaces();
-        if (State.Page == DesignerPage.Build && State.Chosen != null) _marks.ShowPart(Session.Surface.Faces.Where(f => f.Part == State.Chosen), Aim);
+        if (State.Page == DesignerPage.Build && State.Chosen != null) _marks.ShowPart((Session.Surface, State.Chosen), () => FacesOf(State.Chosen), Aim);
         else _marks.HidePart();
-        if (_snap != null) _marks.ShowGhosts(PartsLibrary.Find(State.NewPart).Shape(_snap.Options, 1), WhereNewPartGoes().Select(s => s.Placement), _snap.Collides ? Clashes : Fits);
+        if (_snap != null) ShowGhost();
         else _marks.HideGhost();
     }
+
+    private void ShowGhost()
+    {
+        PartShape shape = PartsLibrary.Find(State.NewPart).Shape(_snap.Options, 1);
+        _marks.ShowGhosts((Session.Surface, shape, _snap.Placement, State.FillAlike), shape, () => WhereNewPartGoes().Select(s => s.Placement), _snap.Collides ? Clashes : Fits);
+    }
+
+    private IEnumerable<SurfaceFace> FacesOf(string part) { return Session.Surface.Parts.First(p => p.Id == part).Faces; }
 }

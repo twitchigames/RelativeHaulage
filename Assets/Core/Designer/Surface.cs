@@ -20,6 +20,7 @@ namespace RelativisticTrader.Core
     /// <summary>One flat, convex face of a design.</summary>
     public sealed class SurfaceFace
     {
+        /// <summary>The number of this face among the faces of its part.</summary>
         public readonly int Id;
         /// <summary>The part of the design this face belongs to.</summary>
         public readonly string Part;
@@ -89,6 +90,7 @@ namespace RelativisticTrader.Core
     /// </summary>
     public sealed class Surface
     {
+        private const double EdgeCellShare = 0.4;   // edges are looked for much closer by than faces
         private const double FlatBend = 0.97;
         private const double SameLine = 0.9;
         private const double FacingAway = -0.2;
@@ -98,19 +100,44 @@ namespace RelativisticTrader.Core
         private const double AlikeArea = 2.2;
 
         public readonly IReadOnlyList<SurfaceFace> Faces;
-        private readonly PlaceIndex<SurfaceFace> _places;
+        /// <summary>The parts these faces belong to. Empty for a surface that was not made from a design.</summary>
+        public readonly IReadOnlyList<SurfacePart> Parts;
         private readonly double _cell;   // about the size of a usual face
+        private PlaceIndex<SurfaceFace> _places;
         private Dictionary<SurfaceFace, List<SurfaceFace>> _around;
 
-        public Surface(IReadOnlyList<SurfaceFace> faces)
+        /// <summary>A surface of loose faces. It finds out which of them are neighbours.</summary>
+        public Surface(IReadOnlyList<SurfaceFace> faces) : this(faces, new SurfacePart[0]) { FindNeighbours(); }
+
+        /// <summary>A surface of parts that know the neighbours of their faces already.</summary>
+        internal Surface(IReadOnlyList<SurfacePart> parts) : this(AllFaces(parts), parts) { }
+
+        private Surface(IReadOnlyList<SurfaceFace> faces, IReadOnlyList<SurfacePart> parts)
         {
             Faces = faces;
+            Parts = parts;
             double size = 0.0;
             foreach (SurfaceFace face in faces) size += face.Radius;
             _cell = Math.Max(1e-6, faces.Count > 0 ? 4.0 * size / faces.Count : 1.0);
-            _places = new PlaceIndex<SurfaceFace>(_cell);
-            foreach (SurfaceFace face in faces) _places.Add(face.Centre, face);
-            FindNeighbours();
+        }
+
+        private static List<SurfaceFace> AllFaces(IReadOnlyList<SurfacePart> parts)
+        {
+            var faces = new List<SurfaceFace>();
+            foreach (SurfacePart part in parts) faces.AddRange(part.Faces);
+            return faces;
+        }
+
+        /// <summary>The faces by place. Made when something asks for it, because most changes of a design do not.</summary>
+        private PlaceIndex<SurfaceFace> Places
+        {
+            get
+            {
+                if (_places != null) return _places;
+                _places = new PlaceIndex<SurfaceFace>(_cell);
+                foreach (SurfaceFace face in Faces) _places.Add(face.Centre, face);
+                return _places;
+            }
         }
 
         // ---- Neighbours ----
@@ -118,7 +145,7 @@ namespace RelativisticTrader.Core
         private sealed class Edge
         {
             public SurfaceFace Face;
-            public Vec3 A, B, Along;
+            public Vec3 Along;
         }
 
         /// <summary>Whether a face can be painted by itself. Sides follow their plate.</summary>
@@ -126,33 +153,40 @@ namespace RelativisticTrader.Core
 
         private void FindNeighbours()
         {
-            var index = new PlaceIndex<Edge>(_cell);
+            var index = new PlaceIndex<Edge>(_cell * EdgeCellShare);
             foreach (SurfaceFace face in Faces)
                 if (IsMain(face))
                     for (int i = 0; i < face.Corners.Length; i++)
                     {
                         Vec3 a = face.Corner(i), b = face.Corner(i + 1);
-                        index.AddLine(a, b, new Edge { Face = face, A = a, B = b, Along = (b - a).Normalized() });
+                        index.AddLine(a, b, new Edge { Face = face, Along = (b - a).Normalized() });
                     }
             foreach (SurfaceFace face in Faces)
                 if (IsMain(face))
-                    for (int i = 0; i < face.Corners.Length; i++) face.Beside[i] = Across(face, face.Corner(i), face.Corner(i + 1), index);
+                {
+                    double inner = face.InnerRadius;
+                    for (int i = 0; i < face.Corners.Length; i++) face.Beside[i] = Across(face, inner, face.Corner(i), face.Corner(i + 1), index);
+                }
         }
 
-        private static Neighbour Across(SurfaceFace face, Vec3 a, Vec3 b, PlaceIndex<Edge> index)
+        private static Neighbour Across(SurfaceFace face, double inner, Vec3 a, Vec3 b, PlaceIndex<Edge> index)
         {
-            double inner = face.InnerRadius, bestGap = inner * Reach;
+            double bestGap = inner * Reach;
             Vec3 middle = (a + b) * 0.5, along = (b - a).Normalized(), outward = Geometry.Cross(along, face.Normal);
             SurfaceFace best = null;
-            foreach (Edge edge in index.Near(middle, bestGap))
-            {
-                if (edge.Face == face || edge.Face.Part != face.Part || Math.Abs(edge.Along.Dot(along)) < SameLine) continue;
-                double facing = face.Normal.Dot(edge.Face.Normal);
-                bool behind = (edge.Face.Centre - middle).Dot(outward) < -inner * 0.05;
-                if (facing < FacingAway || (facing > FlatBend && behind)) continue;
-                double gap = Geometry.Distance(middle, Geometry.ClosestOnLine(middle, edge.A, edge.B));
-                if (gap < bestGap) { bestGap = gap; best = edge.Face; }
-            }
+            foreach (var cell in index.CellsAround(middle, bestGap))
+                foreach ((Vec3 from, Vec3 to, Edge edge) in cell)   // an edge can come by twice, which does no harm here
+                {
+                    if (edge.Face == face || Math.Abs(edge.Along.Dot(along)) < SameLine || edge.Face.Part != face.Part) continue;
+                    double facing = face.Normal.Dot(edge.Face.Normal);
+                    if (facing < FacingAway) continue;
+                    double gap = Geometry.Distance(middle, Geometry.ClosestOnLine(middle, from, to));
+                    if (gap >= bestGap) continue;
+                    bool behind = (edge.Face.Centre - middle).Dot(outward) < -inner * 0.05;
+                    if (facing > FlatBend && behind) continue;
+                    bestGap = gap;
+                    best = edge.Face;
+                }
             if (best == null) return null;
             Bend bend = face.Normal.Dot(best.Normal) > FlatBend ? Bend.Flat : face.Normal.Dot(best.Centre - middle) < 0.0 ? Bend.Ridge : Bend.Valley;
             return new Neighbour(best, bend, bestGap > inner * GrooveShare);
@@ -189,7 +223,7 @@ namespace RelativisticTrader.Core
             {
                 SurfaceFace best = null;
                 double bestScore = double.MaxValue;
-                foreach (SurfaceFace face in _places.Near(simple.Centre, reach))
+                foreach (SurfaceFace face in Places.Near(simple.Centre, reach))
                 {
                     double facing = face.Normal.Dot(simple.Normal);
                     if (!IsMain(face) || face.Part != simple.Part || facing < 0.6) continue;
@@ -224,7 +258,7 @@ namespace RelativisticTrader.Core
         {
             double reach = 0.0;
             foreach (Vec3 corner in face.Corners) reach = Math.Max(reach, Geometry.Distance(corner, face.Centre));
-            foreach (SurfaceFace other in _places.Near(face.Centre, reach * 3.0))
+            foreach (SurfaceFace other in Places.Near(face.Centre, reach * 3.0))
                 if (other != face && IsMain(other) && other.Part == face.Part && other.Kind == face.Kind && other.Area < face.Area * AlikeArea
                     && face.Area < other.Area * AlikeArea && face.Normal.Dot(other.Normal) > WholeBend) yield return other;
         }
@@ -256,7 +290,7 @@ namespace RelativisticTrader.Core
                     foreach (double sz in z ? new[] { 1.0, -1.0 } : new[] { 1.0 })
                     {
                         Vec3 p = new Vec3(face.Centre.X * sx, face.Centre.Y * sy, face.Centre.Z * sz), n = new Vec3(face.Normal.X * sx, face.Normal.Y * sy, face.Normal.Z * sz);
-                        foreach (SurfaceFace other in _places.Near(p, face.Radius * 0.35))
+                        foreach (SurfaceFace other in Places.Near(p, face.Radius * 0.35))
                             if (IsMain(other) && other.Corners.Length == face.Corners.Length && other.Normal.Dot(n) > 0.95 && Math.Abs(other.Area / face.Area - 1.0) < 0.1 && !found.Contains(other)) found.Add(other);
                     }
             return found;
@@ -292,12 +326,19 @@ namespace RelativisticTrader.Core
         /// <summary>Lists a line in every cell it runs through.</summary>
         public void AddLine(Vec3 a, Vec3 b, T item)
         {
-            int steps = (int)Math.Ceiling(Geometry.Distance(a, b) / _cell * 2.0);
+            // In short pieces, each with all the cells between its two ends, so that no cell is left out that is only cut at a corner.
+            if (Cell(a) == Cell(b)) { Put(Cell(a), a, b, item); return; }
+            int pieces = Math.Max(1, (int)Math.Ceiling(Geometry.Distance(a, b) / _cell * 2.0));
             var used = new HashSet<(int, int, int)>();
-            for (int i = 0; i <= steps; i++)
+            (int x, int y, int z) from = Cell(a);
+            for (int i = 1; i <= pieces; i++)
             {
-                (int, int, int) cell = Cell(steps > 0 ? a + (b - a) * ((double)i / steps) : a);
-                if (used.Add(cell)) Put(cell, a, b, item);
+                (int x, int y, int z) to = Cell(a + (b - a) * ((double)i / pieces));
+                for (int x = Math.Min(from.x, to.x); x <= Math.Max(from.x, to.x); x++)
+                    for (int y = Math.Min(from.y, to.y); y <= Math.Max(from.y, to.y); y++)
+                        for (int z = Math.Min(from.z, to.z); z <= Math.Max(from.z, to.z); z++)
+                            if (used.Add((x, y, z))) Put((x, y, z), a, b, item);
+                from = to;
             }
         }
 
@@ -319,7 +360,8 @@ namespace RelativisticTrader.Core
                     if (Geometry.Distance(p, Geometry.ClosestOnLine(p, a, b)) <= distance && seen.Add(item)) yield return item;
         }
 
-        private IEnumerable<List<(Vec3 a, Vec3 b, T item)>> CellsAround(Vec3 p, double distance)
+        /// <summary>Everything within a distance of a place, and some more, in groups. The same thing can be in several of them.</summary>
+        public IEnumerable<List<(Vec3 a, Vec3 b, T item)>> CellsAround(Vec3 p, double distance)
         {
             // Around a very large face there can be more empty cells than cells in use. Then it is quicker to take them all.
             double across = 2.0 * distance / _cell + 1.0;

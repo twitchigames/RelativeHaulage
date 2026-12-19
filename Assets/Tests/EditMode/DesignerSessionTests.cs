@@ -25,7 +25,12 @@ namespace RelativisticTrader.Core.Tests
             foreach (PartType type in PartsLibrary.All)
             {
                 var session = new DesignerSession(new Design("Test", DesignKind.Station));
-                session.Add(type.Id, AsItComes, null);
+                if (type.IsDetail)
+                {
+                    session.Add("ball", AsItComes, null);
+                    session.Add(type.Id, AsItComes, new DesignJoint("p1", new DesignSpot(new Vec3(0, 100, 0), new Vec3(0, 1, 0), new Vec3(0, 0, 1))));
+                }
+                else session.Add(type.Id, AsItComes, null);
                 string[] twice = session.Surface.Faces.GroupBy(f => f.Key).Where(g => g.Count() > 1).Select(g => g.Key).ToArray();
                 Assert.IsEmpty(twice, type.Id);
             }

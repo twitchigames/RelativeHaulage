@@ -201,10 +201,53 @@ namespace RelativisticTrader.Core
             Cover(Backwards(back), faces);
         }
 
-        private void Cover(Vec3[] outline, PartBand band)
+        /// <summary>One flat face with a band on it. On four corners, the first side runs across and the second along.</summary>
+        public void Cover(Vec3[] outline, PartBand band)
         {
             if (outline.Length == 4) Wall(outline, band, 0);
             else Plate(outline, band.Material, band.Height, band.Gap, band.Floor, band.IsLamp);
+        }
+
+        /// <summary>A plain rectangle as an outline, from its middle and half its size.</summary>
+        public static Vec3[] Rectangle(double x, double y, double halfX, double halfY, double z)
+        {
+            return new[] { new Vec3(x + halfX, y - halfY, z), new Vec3(x + halfX, y + halfY, z), new Vec3(x - halfX, y + halfY, z), new Vec3(x - halfX, y - halfY, z) };
+        }
+
+        /// <summary>A plain box that stands on a surface, open at the bottom. taper is the size of the roof as a share of the foot.</summary>
+        public void Box(double x, double y, double halfX, double halfY, double low, double high, string walls, PartBand roof, double taper = 1.0)
+        {
+            Vec3[] top = Rectangle(x, y, halfX * taper, halfY * taper, high);
+            Loft(new[] { Rectangle(x, y, halfX, halfY, low), top }, new[] { PartBand.Flat(walls) });
+            Cover(top, roof);
+        }
+
+        /// <summary>A plain closed bar with four sides. width and height are half of its size; end is the share of that at the far end.</summary>
+        public void Bar(Vec3 from, Vec3 to, Vec3 up, double width, double height, string material, double end = 1.0)
+        {
+            PartsSolid s = In(from, to - from, up);
+            Vec3[] a = Rectangle(0, 0, width, height, 0), b = Rectangle(0, 0, width * end, height * end, (to - from).Length);
+            s.Loft(new[] { a, b }, new[] { PartBand.Flat(material) });
+            s.Face(Backwards(a), material);
+            s.Face(b, material);
+        }
+
+        /// <summary>A pipe along a path that lies in one plane. side stands on that plane. The corners are mitred, so all faces are flat. The ends are open.</summary>
+        public void Tube(Vec3[] path, Vec3 side, double radius, int sides, string material)
+        {
+            var rings = new Vec3[path.Length][];
+            for (int i = 0; i < path.Length; i++)
+            {
+                Vec3 before = (path[Math.Max(i, 1)] - path[Math.Max(i, 1) - 1]).Normalized(), after = (path[Math.Min(i + 1, path.Length - 1)] - path[Math.Min(i + 1, path.Length - 1) - 1]).Normalized();
+                Vec3 along = (before + after).Normalized(), lift = Geometry.Cross(along, side) / along.Dot(before);
+                rings[i] = new Vec3[sides];
+                for (int k = 0; k < sides; k++)
+                {
+                    double a = 2.0 * Math.PI * (k + 0.5) / sides;
+                    rings[i][k] = path[i] + side * (radius * Math.Cos(a)) + lift * (radius * Math.Sin(a));
+                }
+            }
+            Loft(rings, new[] { PartBand.Flat(material) });
         }
 
         public static Vec3[] Backwards(Vec3[] ring)
@@ -249,13 +292,27 @@ namespace RelativisticTrader.Core
             _pads.Add(new PartPad(_place.Point(at), _place.Direction(outward), _place.Direction(forward)));
         }
 
-        public void BallBlock(double radius) { _blocks.Add(new PartBlock(_place.At, new Vec3(radius, radius, radius), true)); }
+        public void BallBlock(double radius) { _blocks.Add(new PartBlock(_place, new Vec3(radius, radius, radius), true)); }
 
-        /// <summary>A box from low to high, along the local axes. The axes must run along those of the part.</summary>
+        /// <summary>A box from low to high, along the local axes.</summary>
         public void BoxBlock(Vec3 low, Vec3 high)
         {
-            Vec3 half = _place.Direction((high - low) * 0.5);
-            _blocks.Add(new PartBlock(_place.Point((low + high) * 0.5), new Vec3(Math.Abs(half.X), Math.Abs(half.Y), Math.Abs(half.Z)), false));
+            _blocks.Add(new PartBlock(_place.Of(DesignPlacement.MovedTo((low + high) * 0.5)), (high - low) * 0.5, false));
+        }
+
+        /// <summary>A ring round Z as boxes, so that what lies in its opening does not count as touching it. A side faces +X.</summary>
+        public void RingBlock(int sides, double inner, double outer, double low, double high)
+        {
+            double half = outer * Math.Sin(Math.PI / sides);
+            for (int i = 0; i < sides; i++)
+                In(DesignPlacement.TurnedRoundZ(2.0 * Math.PI * i / sides)).BoxBlock(new Vec3(inner, -half, low), new Vec3(outer * Math.Cos(Math.PI / sides), half, high));
+        }
+
+        /// <summary>The spokes of a wheel round Z, as boxes. The first one runs along +X.</summary>
+        public void SpokeBlocks(int count, double from, double to, double width, double height)
+        {
+            for (int i = 0; i < count; i++)
+                In(DesignPlacement.TurnedRoundZ(2.0 * Math.PI * i / count)).BoxBlock(new Vec3(from, -width, -height), new Vec3(to, width, height));
         }
 
         /// <summary>A round body along Z, as three boxes that together stay inside it.</summary>
@@ -270,14 +327,9 @@ namespace RelativisticTrader.Core
 
         private PartBlock BlockAroundFaces()
         {
-            double x0 = double.MaxValue, y0 = x0, z0 = x0, x1 = double.MinValue, y1 = x1, z1 = x1;
-            foreach (PartFace f in _faces)
-                foreach (Vec3 c in f.Corners)
-                {
-                    x0 = Math.Min(x0, c.X); y0 = Math.Min(y0, c.Y); z0 = Math.Min(z0, c.Z);
-                    x1 = Math.Max(x1, c.X); y1 = Math.Max(y1, c.Y); z1 = Math.Max(z1, c.Z);
-                }
-            return new PartBlock(new Vec3(x0 + x1, y0 + y1, z0 + z1) * 0.5, new Vec3(x1 - x0, y1 - y0, z1 - z0) * 0.5, false);
+            Vec3 low, high;
+            PartsOutline.Bounds(_faces, out low, out high);
+            return new PartBlock(DesignPlacement.MovedTo((low + high) * 0.5), (high - low) * 0.5, false);
         }
     }
 }

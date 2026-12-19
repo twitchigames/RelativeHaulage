@@ -14,7 +14,7 @@ namespace RelativisticTrader.Core
     {
         private const int MostSteps = 200;
 
-        /// <summary>One thing the player did. Exactly one of the two kinds is set: a change of parts or a change of paint.</summary>
+        /// <summary>One thing the player did. Exactly one of the two kinds is set: a change of parts or decals, or a change of paint.</summary>
         private sealed class Step
         {
             public Design Before, After;
@@ -36,6 +36,8 @@ namespace RelativisticTrader.Core
 
         /// <summary>Goes up every time the parts change, so the screen knows when to build everything again.</summary>
         public int Version { get; private set; }
+        /// <summary>Goes up every time the decals or what lies under them change.</summary>
+        public int DecalVersion { get; private set; }
 
         public DesignerSession(Design design) { Open(design); }
 
@@ -54,6 +56,7 @@ namespace RelativisticTrader.Core
             _done.Clear();
             _undone.Clear();
             Book = PaintBook.Load(design.Paint);
+            Surface = null;   // so that everything is made again
             Show(design);
             MarkSaved();
         }
@@ -111,6 +114,7 @@ namespace RelativisticTrader.Core
         private void Change(Design after, IReadOnlyDictionary<string, string> copies)
         {
             if (ReferenceEquals(after, _design)) return;
+            after = DecalSteps.CarryOver(_design, after);
             Surface before = Surface;
             Remember(new Step { Before = _design, After = after });
             Show(after);
@@ -137,10 +141,111 @@ namespace RelativisticTrader.Core
 
         private void Show(Design design)
         {
+            bool hasOtherParts = Surface == null || !ReferenceEquals(design.Parts, _design.Parts);
             _design = design;
+            DecalVersion++;
+            if (!hasOtherParts) return;
             Parts = DesignSteps.Build(design, 0);
-            Surface = DesignSurface.Of(Parts);
+            Surface = DesignSurface.Of(Parts, Surface);
+            _ground = new DecalGround(Parts, Surface);
+            _cut.Clear();
             Version++;
+        }
+
+        // ---- Decals ----
+
+        private readonly Dictionary<Decal, DecalPatch> _cut = new Dictionary<Decal, DecalPatch>();
+        private DecalGround _ground;
+
+        public IReadOnlyList<Decal> Decals { get { return _design.Decals; } }
+
+        /// <summary>The decal with this id, or null.</summary>
+        public Decal Decal(int id) { return DecalSteps.Find(_design, id); }
+
+        /// <summary>All decals as they lie on the surface, from the lowest to the one on top.</summary>
+        public List<DecalPatch> DecalPatches()
+        {
+            var patches = new List<DecalPatch>();
+            foreach (Decal d in _design.Decals)
+            {
+                DecalPatch patch;
+                if (!_cut.TryGetValue(d, out patch)) _cut[d] = patch = _ground.Cut(d);
+                patches.Add(patch);
+            }
+            return patches;
+        }
+
+        /// <summary>How a decal would lie on the surface, without adding it.</summary>
+        public DecalPatch TryOut(Decal decal) { return _ground.Cut(decal); }
+
+        /// <summary>The topmost decal at a place on a face, or null.</summary>
+        public Decal DecalAt(SurfaceFace face, Vec3 place)
+        {
+            List<DecalPatch> patches = DecalPatches();
+            for (int i = patches.Count - 1; i >= 0; i--) if (patches[i].Holds(face, place)) return patches[i].Decal;
+            return null;
+        }
+
+        /// <summary>
+        /// The spot for a decal on a place of a face. Its top points up, or to the front on a face that looks up or down.
+        /// </summary>
+        public DesignSpot DecalSpot(SurfaceFace face, Vec3 place)
+        {
+            const double Level = 0.97;   // even on the slope of a roof a text should run along it, not across
+            Vec3 up = Math.Abs(face.Normal.Y) < Level ? new Vec3(0, 1, 0) : new Vec3(0, 0, 1);
+            foreach (PlacedPart p in Parts) if (p.Part.Id == face.Part) return new DesignSpot(place, face.Normal, up).Seen(p.Placement.Inverse());
+            throw new ArgumentException("The face is not on this design.");
+        }
+
+        /// <summary>The same decal on the other side, left or right, or null if it has no place there.</summary>
+        public Decal Opposite(Decal decal) { return DecalSteps.Opposite(decal, Parts, Surface); }
+
+        /// <summary>Adds a decal, and with bothSides also its mirror image. Returns its id, or 0 if the design has too many.</summary>
+        public int AddDecal(Decal decal, bool bothSides)
+        {
+            Decal opposite = bothSides ? Opposite(decal) : null;
+            Design after = opposite != null ? DecalSteps.Add(_design, decal, opposite) : DecalSteps.Add(_design, decal);
+            if (ReferenceEquals(after, _design)) return 0;
+            ChangeDecals(after);
+            return _design.Decals[_design.Decals.Count - (opposite != null ? 2 : 1)].Id;
+        }
+
+        /// <summary>
+        /// Changes a decal, and with bothSides also the one that is its mirror image. Steps in a row with the same hold count as one
+        /// step for undo, so that the decal can follow a slider.
+        /// </summary>
+        public void ChangeDecal(int id, Func<Decal, Decal> change, bool bothSides, object hold = null)
+        {
+            Decal now = Decal(id), twin = bothSides ? DecalSteps.TwinOf(_design, now, Parts, Surface) : null;
+            Decal changed = change(now), opposite = twin != null ? Opposite(changed) : null;
+            Design after = DecalSteps.Replace(_design, changed);
+            ChangeDecals(opposite != null ? DecalSteps.Replace(after, opposite.WithId(twin.Id)) : after, hold);
+        }
+
+        public void RemoveDecal(int id, bool bothSides)
+        {
+            Decal twin = bothSides ? DecalSteps.TwinOf(_design, Decal(id), Parts, Surface) : null;
+            ChangeDecals(twin != null ? DecalSteps.Remove(_design, id, twin.Id) : DecalSteps.Remove(_design, id));
+        }
+
+        /// <summary>Puts the mirror image of a decal on the other side. Returns false if it has no place there or is there already.</summary>
+        public bool MirrorDecal(int id)
+        {
+            Decal opposite = Opposite(Decal(id));
+            if (opposite == null || DecalSteps.TwinOf(_design, Decal(id), Parts, Surface) != null) return false;
+            Design after = DecalSteps.Add(_design, opposite);
+            if (ReferenceEquals(after, _design)) return false;
+            ChangeDecals(after);
+            return true;
+        }
+
+        private void ChangeDecals(Design after, object hold = null)
+        {
+            Step last = _done.Count > 0 ? _done[_done.Count - 1] : null;
+            if (hold != null && last != null && ReferenceEquals(last.Hold, hold)) last.After = after;
+            else Remember(new Step { Before = _design, After = after, Hold = hold });
+            foreach (Decal d in _design.Decals) if (DecalSteps.Find(after, d.Id) != d) _cut.Remove(d);
+            Show(after);
         }
 
         // ---- Paint ----

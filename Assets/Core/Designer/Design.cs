@@ -5,22 +5,41 @@ namespace RelativisticTrader.Core
 {
     public enum DesignKind { Station, Ship }
 
-    /// <summary>How a part hangs on another one: its own socket Own sits on the socket Socket of the part Part.</summary>
+    /// <summary>
+    /// How a part hangs on another one. Either its own socket Own sits on the socket Socket of the part Part, or it stands
+    /// anywhere on the surface of that part, at Spot.
+    /// </summary>
     public sealed class DesignJoint
     {
         public readonly string Part;
+        /// <summary>The socket it sits on, or null if it stands on a spot.</summary>
         public readonly string Socket;
+        /// <summary>The place on the surface, or null if it sits on a socket.</summary>
+        public readonly DesignSpot Spot;
+        /// <summary>The socket of the part itself. Details have none, because they always stand on their foot.</summary>
         public readonly string Own;
         /// <summary>How many steps the part is turned round the joint. The sockets decide how big one step is.</summary>
         public readonly int Turn;
+        /// <summary>How the player moved and turned the part from there, or null.</summary>
+        public readonly DesignShift Shift;
 
-        public DesignJoint(string part, string socket, string own, int turn = 0)
+        private DesignJoint(string part, string socket, DesignSpot spot, string own, int turn, DesignShift shift)
         {
             Part = part;
             Socket = socket;
+            Spot = spot;
             Own = own;
             Turn = turn;
+            Shift = shift != null && shift.IsNone ? null : shift;
         }
+
+        public DesignJoint(string part, string socket, string own, int turn = 0) : this(part, socket, null, own, turn, null) { }
+
+        public DesignJoint(string part, DesignSpot spot, string own = null, int turn = 0) : this(part, null, spot, own, turn, null) { }
+
+        public DesignJoint WithTurn(int turn) { return new DesignJoint(Part, Socket, Spot, Own, turn, Shift); }
+        public DesignJoint WithSpot(DesignSpot spot) { return new DesignJoint(Part, null, spot, Own, Turn, Shift); }
+        public DesignJoint WithShift(DesignShift shift) { return new DesignJoint(Part, Socket, Spot, Own, Turn, shift); }
     }
 
     /// <summary>One part of a design.</summary>
@@ -34,6 +53,8 @@ namespace RelativisticTrader.Core
         public readonly IReadOnlyDictionary<string, double> Options;
         /// <summary>What it hangs on, or null for the first part, which stands in the middle.</summary>
         public readonly DesignJoint At;
+
+        internal DesignPart WithJoint(DesignJoint at) { return new DesignPart(Id, Type, Options, at); }
 
         public DesignPart(string id, string type, IReadOnlyDictionary<string, double> options, DesignJoint at)
         {
@@ -57,20 +78,24 @@ namespace RelativisticTrader.Core
         public readonly IDictionary<string, object> Paint;
         /// <summary>The highest number ever given to a part, so that a new part never gets the paint of one that was removed.</summary>
         public readonly int LastNumber;
+        /// <summary>The decals, from the lowest to the one on top. The steps for them are in <see cref="DecalSteps"/>.</summary>
+        public readonly IReadOnlyList<Decal> Decals;
 
-        public Design(string name, DesignKind kind, IReadOnlyList<DesignPart> parts = null, IDictionary<string, object> paint = null, int lastNumber = 0)
+        public Design(string name, DesignKind kind, IReadOnlyList<DesignPart> parts = null, IDictionary<string, object> paint = null, int lastNumber = 0, IReadOnlyList<Decal> decals = null)
         {
             Name = name;
             Kind = kind;
             Parts = parts ?? new DesignPart[0];
             Paint = paint ?? new Dictionary<string, object>();
             LastNumber = lastNumber;
+            Decals = decals ?? new Decal[0];
             foreach (DesignPart p in Parts) LastNumber = Math.Max(LastNumber, NumberOf(p.Id));
         }
 
-        public Design WithParts(IReadOnlyList<DesignPart> parts) { return new Design(Name, Kind, parts, Paint, LastNumber); }
-        public Design WithPaint(IDictionary<string, object> paint) { return new Design(Name, Kind, Parts, paint, LastNumber); }
-        public Design WithName(string name) { return new Design(name, Kind, Parts, Paint, LastNumber); }
+        public Design WithParts(IReadOnlyList<DesignPart> parts) { return new Design(Name, Kind, parts, Paint, LastNumber, Decals); }
+        public Design WithPaint(IDictionary<string, object> paint) { return new Design(Name, Kind, Parts, paint, LastNumber, Decals); }
+        public Design WithName(string name) { return new Design(name, Kind, Parts, Paint, LastNumber, Decals); }
+        public Design WithDecals(IReadOnlyList<Decal> decals) { return new Design(Name, Kind, Parts, Paint, LastNumber, decals); }
 
         /// <summary>The part with this id, or null.</summary>
         public DesignPart Part(string id)

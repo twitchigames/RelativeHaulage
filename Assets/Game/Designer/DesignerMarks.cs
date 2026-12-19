@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -16,18 +17,24 @@ public sealed class DesignerMarks
         public readonly Mesh Mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
         public readonly MaterialPropertyBlock Look = new MaterialPropertyBlock();
         public bool Shown;
+        public object Key;   // what the mesh was made from
     }
 
     private readonly Material _glass = Resources.Load<Material>(TemplateName);
-    private readonly Mark _faces = new Mark(), _part = new Mark(), _ghost = new Mark();
+    private readonly Mark _faces = new Mark(), _part = new Mark(), _ghost = new Mark(), _pieces = new Mark();
     private readonly int _layer;
 
     public DesignerMarks(int layer) { _layer = layer; }
 
-    public void ShowFaces(IEnumerable<SurfaceFace> faces, Color colour) { Show(_faces, Corners(faces), colour); }
-    public void ShowPart(IEnumerable<SurfaceFace> faces, Color colour) { Show(_part, Corners(faces), colour); }
+    // A mark stays the same for many frames. Every key says what it is made from, and it is only made again when that changes.
+
+    public void ShowFaces(object key, Func<IEnumerable<SurfaceFace>> faces, Color colour) { Show(_faces, key, () => Corners(faces()), colour); }
+    public void ShowPart(object key, Func<IEnumerable<SurfaceFace>> faces, Color colour) { Show(_part, key, () => Corners(faces()), colour); }
     /// <summary>The same part in one or more places.</summary>
-    public void ShowGhosts(PartShape shape, IEnumerable<DesignPlacement> places, Color colour) { Show(_ghost, Corners(shape, places), colour); }
+    public void ShowGhosts(object key, PartShape shape, Func<IEnumerable<DesignPlacement>> places, Color colour) { Show(_ghost, key, () => Corners(shape, places()), colour); }
+    /// <summary>Flat pieces of any shape, such as the frame round a decal.</summary>
+    public void ShowPieces(IEnumerable<Vec3[]> corners, Color colour) { Show(_pieces, null, () => corners, colour); }
+    public void HidePieces() { _pieces.Shown = false; }
     public void HideFaces() { _faces.Shown = false; }
     public void HidePart() { _part.Shown = false; }
     public void HideGhost() { _ghost.Shown = false; }
@@ -35,14 +42,18 @@ public sealed class DesignerMarks
     private static IEnumerable<Vec3[]> Corners(IEnumerable<SurfaceFace> faces) { foreach (SurfaceFace face in faces) yield return face.Corners; }
     private static IEnumerable<Vec3[]> Corners(PartShape shape, IEnumerable<DesignPlacement> places)
     {
-        foreach (DesignPlacement place in places) foreach (PartFace face in shape.Faces) yield return System.Array.ConvertAll(face.Corners, place.Point);
+        foreach (DesignPlacement place in places) foreach (PartFace face in shape.Faces) yield return Array.ConvertAll(face.Corners, place.Point);
     }
 
-    private static void Show(Mark mark, IEnumerable<Vec3[]> faces, Color colour)
+    private static void Show(Mark mark, object key, Func<IEnumerable<Vec3[]>> faces, Color colour)
     {
+        mark.Look.SetColor(BaseColour, colour);
+        mark.Shown = true;
+        if (key != null && key.Equals(mark.Key)) return;
+        mark.Key = key;
         var places = new List<Vector3>();
         var triangles = new List<int>();
-        foreach (Vec3[] corners in faces)
+        foreach (Vec3[] corners in faces())
         {
             int first = places.Count;
             foreach (Vec3 corner in corners) places.Add(DesignMesh.ToUnity(corner));
@@ -52,15 +63,13 @@ public sealed class DesignerMarks
         mark.Mesh.indexFormat = IndexFormat.UInt32;
         mark.Mesh.SetVertices(places);
         mark.Mesh.SetTriangles(triangles, 0);
-        mark.Look.SetColor(BaseColour, colour);
-        mark.Shown = true;
     }
 
     /// <summary>Call once a frame.</summary>
     public void Draw(Camera camera)
     {
         if (_glass == null) return;
-        foreach (Mark mark in new[] { _faces, _part, _ghost })
+        foreach (Mark mark in new[] { _faces, _part, _ghost, _pieces })
         {
             if (!mark.Shown) continue;
             Vector3 towards = -camera.transform.forward * (Vector3.Distance(camera.transform.position, mark.Mesh.bounds.center) * LiftShare);
@@ -70,6 +79,6 @@ public sealed class DesignerMarks
 
     public void Dispose()
     {
-        foreach (Mark mark in new[] { _faces, _part, _ghost }) Object.Destroy(mark.Mesh);
+        foreach (Mark mark in new[] { _faces, _part, _ghost, _pieces }) UnityEngine.Object.Destroy(mark.Mesh);
     }
 }

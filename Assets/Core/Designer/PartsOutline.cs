@@ -109,6 +109,20 @@ namespace RelativisticTrader.Core
 
         private static readonly Dictionary<int, Tile[]> Balls = new Dictionary<int, Tile[]>();
 
+        /// <summary>The smallest box along the axes that holds every corner.</summary>
+        public static void Bounds(IReadOnlyList<PartFace> faces, out Vec3 low, out Vec3 high)
+        {
+            double x0 = double.MaxValue, y0 = x0, z0 = x0, x1 = double.MinValue, y1 = x1, z1 = x1;
+            foreach (PartFace f in faces)
+                foreach (Vec3 c in f.Corners)
+                {
+                    x0 = Math.Min(x0, c.X); y0 = Math.Min(y0, c.Y); z0 = Math.Min(z0, c.Z);
+                    x1 = Math.Max(x1, c.X); y1 = Math.Max(y1, c.Y); z1 = Math.Max(z1, c.Z);
+                }
+            low = new Vec3(x0, y0, z0);
+            high = new Vec3(x1, y1, z1);
+        }
+
         /// <summary>
         /// A ball of flat hexagons, with the twelve pentagons that geometry forces on any such ball. It has 10 n² + 2 tiles.
         /// Every corner is where the planes of three tiles cross, so the tiles are flat and share their corners exactly.

@@ -32,12 +32,14 @@ namespace RelativisticTrader.Core
             Role = role;
             Owner = owner;
             Socket = socket;
+            Centre = Geometry.Mean(corners);
+            Normal = PartsOutline.Normal(corners);
         }
 
-        public Vec3 Centre { get { return Geometry.Mean(Corners); } }
+        public readonly Vec3 Centre;
 
         /// <summary>The way the face looks, with length 1.</summary>
-        public Vec3 Normal { get { return PartsOutline.Normal(Corners); } }
+        public readonly Vec3 Normal;
     }
 
     /// <summary>What can meet what. A port is an eight-sided coupling. A hull end is the cross-section of a ship.</summary>
@@ -91,15 +93,16 @@ namespace RelativisticTrader.Core
         public PartPad(Vec3 at, Vec3 outward, Vec3 forward) { At = at; Out = outward; Forward = forward; }
     }
 
-    /// <summary>A simple body that stands for a piece of a part when looking for collisions: a ball or a box along the part's axes.</summary>
+    /// <summary>A simple body that stands for a piece of a part when looking for collisions: a ball or a box.</summary>
     public sealed class PartBlock
     {
-        public readonly Vec3 At;
+        /// <summary>The middle of the block and the way it is turned, in the part.</summary>
+        public readonly DesignPlacement Place;
         /// <summary>Half the size along each axis. All three are the radius if it is a ball.</summary>
         public readonly Vec3 Half;
         public readonly bool IsBall;
 
-        public PartBlock(Vec3 at, Vec3 half, bool isBall) { At = at; Half = half; IsBall = isBall; }
+        public PartBlock(DesignPlacement place, Vec3 half, bool isBall) { Place = place; Half = half; IsBall = isBall; }
     }
 
     /// <summary>Everything about the shape of one part at one level of detail. The sockets and pads are the same at every level.</summary>
@@ -119,7 +122,17 @@ namespace RelativisticTrader.Core
             Pads = pads;
             Blocks = blocks;
             Turns = turns;
+            Vec3 low, high;
+            PartsOutline.Bounds(faces, out low, out high);
+            Centre = (low + high) * 0.5;
+            foreach (PartBlock b in blocks) Reach = Math.Max(Reach, b.Place.At.Length + (b.IsBall ? b.Half.X : b.Half.Length));
         }
+
+        /// <summary>The middle of the space that the faces take up.</summary>
+        public readonly Vec3 Centre;
+
+        /// <summary>No block reaches further from the part's own origin than this.</summary>
+        public double Reach { get; }
 
         /// <summary>The socket with this name, or null.</summary>
         public PartSocket Socket(string name)
