@@ -14,7 +14,7 @@ namespace RelativisticTrader.Core
     {
         public string Id;
         public string Name;
-        /// <summary>The name of a SolidKind (Cube, Octahedron and so on) for the station icon. Empty means the game picks one.</summary>
+        /// <summary>The name of a SolidKind (Cube, Octahedron, Ring and so on) for the station icon. Empty means the game picks one.</summary>
         public string Solid = "";
         /// <summary>Words a station of this economy can be named with, such as "Trading Post".</summary>
         public string[] Suffixes = { "Station" };
