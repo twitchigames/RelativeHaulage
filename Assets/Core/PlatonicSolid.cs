@@ -124,9 +124,9 @@ namespace RelativisticTrader.Core
             foreach (int a in new[] { -1, 1 })
                 foreach (int b in new[] { -1, 1 })
                 {
-                    v.Add(new Vec3(0, a * q, b * p));
-                    v.Add(new Vec3(a * q, b * p, 0));
-                    v.Add(new Vec3(a * p, 0, b * q));
+                    v.Add(new Vec3(0, a * p, b * q));
+                    v.Add(new Vec3(a * p, b * q, 0));
+                    v.Add(new Vec3(b * q, 0, a * p));
                 }
             return v.ToArray();
         }
