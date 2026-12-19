@@ -1,9 +1,9 @@
 # A news item. DRAFT: nothing reads news files yet. See price-shock.txt for the keys and Docs/ContactFiles.md for the standard.
-# The design says news of a border change travels with the pings, so the player never knows a border instantly.
-# {faction} is the new owner, as of when the station sent the ping.
+# The player never learns of a border change instantly: the news travels at light speed from the station.
+# (The design doc says this news rides on the pings. Pings are now price-only, so the doc needs updating.)
+# {faction} is the new owner, as of when the station sent the news.
 id: border-change
 name: Border change
-channel: monthly-ping
 from: station
 trigger: border-change
 reach: galaxy

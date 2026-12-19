@@ -1,0 +1,13 @@
+# A hail: a message sent to the player unasked, by a station or a ship. DRAFT: nothing reads hail files yet.
+# Docs/ContactFiles.md has the full standard. A hail travels at light speed from where the sender is when it sends it.
+# id, name, parent, from, weight   as for news
+# trigger    what makes the sender hail: in-range (the ship comes within range of the sender)
+# range      a distance with its unit, such as "0.1 ly" or "100 au"
+# text       the message, one paragraph per line
+# What hails are for in play is open, and other ships are not built. This file only shows the shape.
+id: proximity
+name: Proximity hail
+from: station
+trigger: in-range
+range: 100 au
+text: {from} to approaching ship: you are entering the {star} system.

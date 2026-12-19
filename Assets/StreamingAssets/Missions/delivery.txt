@@ -1,7 +1,8 @@
 # A mission type: a template the game fills in from the seed when a sender makes an offer.
 # DRAFT: nothing reads mission files yet. Docs/ContactFiles.md has the full standard, and keys marked (proposal) there are waiting
 # for a design decision (missions are still open in GitHub issue #12).
-# id, name, parent, channel, from, weight   as for news
+# id, name, parent, from, weight   as for news
+# offer-by         (proposal) comms (listed when the player asks the station) or hail (sent unasked), one line each
 # needs-standing   (proposal) the least standing with the sender's faction before it is offered
 # offer            the offer text, one paragraph per line
 # objective        one line each, all must be done: deliver <qty> <good>, fetch <qty> <good>, visit
@@ -17,8 +18,7 @@
 # A mining station wants food brought from somewhere else.
 id: delivery
 name: Food delivery
-channel: comms-reply
-channel: monthly-ping
+offer-by: comms
 from: station economy mining
 weight: 1
 offer: {from} is short of food. Bring {qty} units of {good} within {deadline} and we will pay {credits} credits on delivery.

@@ -1,0 +1,18 @@
+# A comms option: something the player can ask the targeted station over comms. DRAFT: nothing reads comms files yet.
+# Docs/ContactFiles.md has the full standard. Every request and reply has the light lag both ways, and the ship keeps flying.
+# id, name, parent   as for goods and economies
+# from               station, then optional filters in any order: economy <id>, faction <id>
+# menu               where it shows in the comms menu: root or people
+# charge             credits taken when the request is sent, default 0
+# needs-range        true if the ship must be within the autopilot standoff of the station (like trade), default false
+# reply              the station's answer, one paragraph per line
+# Text can use {from}, {star}, {faction} and the others listed in the standard.
+#
+# The first entry under people and services, which exists in code today (CommsMenu).
+id: station-info
+name: Station info
+from: station
+menu: people
+charge: 0
+needs-range: false
+reply: This is {from}, in the {star} system, run by {faction}.
