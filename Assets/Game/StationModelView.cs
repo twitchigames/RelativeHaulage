@@ -57,7 +57,7 @@ public sealed class StationModelView
     public StationModelView(ShipController ship)
     {
         _ship = ship;
-        _catalogue = StationModelCatalogue.LoadFolder(Application.streamingAssetsPath);
+        _catalogue = StationModelCatalogue.LoadFolder(Application.streamingAssetsPath, Application.persistentDataPath);
         _root = new GameObject("Station models").transform;
 
         var cameraObject = new GameObject("Station model camera");
@@ -222,6 +222,7 @@ public sealed class StationModelView
         t.localScale = Vector3.one * scale;
         t.rotation = turn;
         t.position = _camera.transform.TransformPoint(view * placed) - turn * (e.LocalCentre * scale);
+        e.Loaded.Turn(Time.deltaTime);
 
         // The light runs from the star the station orbits, so the shadows fall away from it and stay where they are on the
         // station however the ship turns. It follows the station's orientation, not its spin.
@@ -281,11 +282,15 @@ public sealed class StationModelView
             string folder = founder >= 0 && _ship.Factions != null && !string.IsNullOrEmpty(_ship.Factions[founder].HomeStar) ? _ship.Factions[founder].HomeStar : null;
 
             StationModel model;
-            if (!_catalogue.TryResolve(folder, kind, founder >= 0 ? founder : 0, out model)) { entry.Failed = true; return; }
-
-            LoadedStationModel loaded = await StationModelLoader.Load(model, st.Name, _root, SwitchHeights);
-            if (loaded == null) { entry.Failed = true; return; }
-            if (!_entries.ContainsKey(station) || _entries[station] != entry) { loaded.Dispose(); return; }   // it was dropped while loading
+            LoadedStationModel loaded;
+            do
+            {
+                if (!_catalogue.TryResolve(folder, kind, founder >= 0 ? founder : 0, out model)) { entry.Failed = true; return; }
+                loaded = await StationModelLoader.Load(model, st.Name, _root, SwitchHeights);
+                if (!_entries.ContainsKey(station) || _entries[station] != entry) { if (loaded != null) loaded.Dispose(); return; }   // it was dropped while loading
+                if (loaded == null && !model.IsDesign) { entry.Failed = true; return; }
+                if (loaded == null) _catalogue.DropDesign(model);   // a damaged design: look again for what would be there without it
+            } while (loaded == null);
 
             // Measured at the origin, where floats are exact, on the model's own layer so no other camera can catch it
             // in the moment it is there. It goes back out of sight before any camera draws.

@@ -17,19 +17,26 @@ public sealed class LoadedStationModel : IDisposable
     public LODGroup Group;
     public int Levels;
     public int Triangles;
-    internal readonly List<GltfImport> Imports = new List<GltfImport>();
+    internal readonly List<IDisposable> Owned = new List<IDisposable>();
+    internal readonly List<TurningObject> Turning = new List<TurningObject>();
+
+    /// <summary>Moves on the parts that turn by themselves, at every level alike. Only designs have them.</summary>
+    public void Turn(float seconds)
+    {
+        foreach (TurningObject part in Turning) part.Turn(seconds);
+    }
 
     public void Dispose()
     {
         if (Root != null) UnityEngine.Object.Destroy(Root);
-        foreach (GltfImport import in Imports) import.Dispose();   // frees the meshes, materials and textures the model used
-        Imports.Clear();
+        foreach (IDisposable owned in Owned) owned.Dispose();   // frees the meshes, materials and textures the model used
+        Owned.Clear();
     }
 }
 
 /// <summary>
 /// Loads station models at run time from the files that StationModelCatalogue found. .glb and .gltf files go through glTFast,
-/// and .obj files through a small reader that gives a plain mesh. The game does the work, not the editor, so a mod's models
+/// and .obj files through a small reader that gives a plain mesh. A design goes through StationDesignLoader. The game does the work, not the editor, so a mod's models
 /// load the same way as the base game's.
 /// </summary>
 public static class StationModelLoader
@@ -46,8 +53,8 @@ public static class StationModelLoader
         loaded.Root.transform.SetParent(parent, false);
         loaded.Root.transform.position = new Vector3(0f, -1e7f, 0f);   // parked far out of sight while it loads, at the file's own size; the caller places it
 
-        var levels = new List<Renderer[]>();
-        for (int i = 0; i < model.Paths.Length; i++)
+        List<Renderer[]> levels = model.IsDesign ? await StationDesignLoader.Load(model.Paths[0], loaded) : new List<Renderer[]>();
+        for (int i = 0; i < model.Paths.Length && !model.IsDesign; i++)   // a model has a file for each level
         {
             var level = new GameObject("LOD" + i);
             level.transform.SetParent(loaded.Root.transform, false);
@@ -86,7 +93,7 @@ public static class StationModelLoader
             if (extension == ".obj") return LoadObj(path, parent);
 
             var import = new GltfImport();
-            loaded.Imports.Add(import);
+            loaded.Owned.Add(import);
             if (!await import.LoadFile(path))
             {
                 Debug.LogWarning("Station model " + path + " could not be loaded.");

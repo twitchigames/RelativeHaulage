@@ -15,12 +15,15 @@ namespace RelativisticTrader.Core
         public readonly string Folder;
         /// <summary>The kind the files are for, which is not always the kind that was asked for.</summary>
         public readonly string Kind;
-        /// <summary>One path for each level of detail that exists, LOD0 first.</summary>
+        /// <summary>One path for each level of detail that exists, LOD0 first. A design is one path, from which every level is made.</summary>
         public readonly string[] Paths;
         /// <summary>True when the files belong to a different faction from the one that asked.</summary>
         public readonly bool Borrowed;
         /// <summary>True when the files are the trade model standing in for the kind that was asked for.</summary>
         public readonly bool Substituted;
+
+        /// <summary>True when this is a design from the designer, not a model file for each level.</summary>
+        public bool IsDesign { get { return StationModelCatalogue.IsDesign(Paths[0]); } }
 
         public StationModel(string folder, string kind, string[] paths, bool borrowed, bool substituted)
         {
@@ -37,7 +40,10 @@ namespace RelativisticTrader.Core
     /// are named for the economy they belong to, with a level of detail on the end: habitat_LOD0.glb is the most detailed
     /// habitat, habitat_LOD1.glb the next. A name with no _LOD is a single level. The folder is named for the star the faction
     /// spawns from. Mods can add folders and files under Mods/&lt;mod&gt;/Stations/, and a file for the same folder, kind and level
-    /// replaces the earlier one.
+    /// replaces the earlier one. The player's own folder is read last, in the same way.
+    ///
+    /// A design from the designer, trade.design, is a whole station: it stands in for every level of the same folder and kind.
+    /// The files it replaces are kept, so that the game can go back to them with DropDesign if the design turns out damaged.
     ///
     /// A model for a kind is found in this order: the faction's own file for the kind, the faction's trade model, then the
     /// same two from another faction's folder. A faction with no folder borrows, and so does one whose folder has neither.
@@ -48,7 +54,10 @@ namespace RelativisticTrader.Core
     public sealed class StationModelCatalogue
     {
         /// <summary>The file types the game can load, best first. When one level has more than one, the first is used.</summary>
-        public static readonly string[] Extensions = { ".glb", ".gltf", ".obj" };
+        public static readonly string[] Extensions = { FactionFolder.DesignExtension, ".glb", ".gltf", ".obj" };
+
+        /// <summary>The level of a design, which holds every level of detail. It comes before all others.</summary>
+        public const int EveryLevel = -1;
 
         /// <summary>The kind whose model stands in for any kind that has none.</summary>
         public const string FallbackKind = "trade";
@@ -88,7 +97,8 @@ namespace RelativisticTrader.Core
 
         /// <summary>
         /// Reads a model file's name: "habitat_LOD1.glb" is kind "habitat", level 1, and "trade.obj" is kind "trade", level 0.
-        /// Returns false for a file type the game cannot load or a level that is not a number.
+        /// "trade.design" is kind "trade" at every level, so a design has no _LOD. Returns false for a file type the game cannot
+        /// load or a level that is not a number.
         /// </summary>
         public static bool TryParseName(string fileName, out string kind, out int lod)
         {
@@ -107,8 +117,18 @@ namespace RelativisticTrader.Core
                 lod = level;
                 stem = stem.Substring(0, cut);
             }
+            if (IsDesign(fileName))
+            {
+                if (cut >= 0) return false;
+                lod = EveryLevel;
+            }
             kind = stem.Trim().ToLowerInvariant();
             return kind.Length > 0;
+        }
+
+        public static bool IsDesign(string path)
+        {
+            return string.Equals(Path.GetExtension(path), FactionFolder.DesignExtension, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>Whether a Names file says "exclusive: true" (or yes, or 1), outside a comment.</summary>
@@ -132,7 +152,10 @@ namespace RelativisticTrader.Core
 
         // ---- Building ----
 
-        /// <summary>Adds one level of a kind's model to a folder, replacing any earlier file for the same folder, kind and level.</summary>
+        /// <summary>
+        /// Adds one level of a kind's model to a folder, replacing any earlier file for the same folder, kind and level. A model
+        /// file also replaces an earlier design.
+        /// </summary>
         public void Add(string folder, string kind, int lod, string path)
         {
             if (string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(kind) || path == null) return;
@@ -149,8 +172,20 @@ namespace RelativisticTrader.Core
                 levels = new SortedDictionary<int, string>();
                 kinds[kind] = levels;
             }
+            levels.Remove(EveryLevel);
             levels[lod] = path;
             _borrowable = null;
+        }
+
+        /// <summary>
+        /// Takes a damaged design out, so that the next TryResolve finds what would be there without it. The folder stays, so
+        /// nobody else borrows from another faction because of it.
+        /// </summary>
+        public void DropDesign(StationModel model)
+        {
+            Dictionary<string, SortedDictionary<int, string>> kinds;
+            SortedDictionary<int, string> levels;
+            if (_folders.TryGetValue(model.Folder, out kinds) && kinds.TryGetValue(model.Kind, out levels)) levels.Remove(EveryLevel);
         }
 
         /// <summary>Marks a folder as one that other factions must not borrow from, or clears the mark.</summary>
@@ -163,20 +198,24 @@ namespace RelativisticTrader.Core
 
         /// <summary>
         /// Reads the models from a root folder (its Stations and Names folders), then from each folder inside its Mods folder in
-        /// name order, so a mod can replace or add to what came before. A missing folder is not an error.
+        /// name order, so a mod can replace or add to what came before. With more roots, each one is read after the one before in
+        /// the same way. A missing folder is not an error.
         /// </summary>
-        public static StationModelCatalogue LoadFolder(string root)
+        public static StationModelCatalogue LoadFolder(params string[] roots)
         {
             var catalogue = new StationModelCatalogue();
-            catalogue.ReadRoot(root);
-            string mods = Path.Combine(root, "Mods");
-            if (Directory.Exists(mods))
-            {
-                string[] dirs = Directory.GetDirectories(mods);
-                Array.Sort(dirs, StringComparer.Ordinal);
-                foreach (string dir in dirs) catalogue.ReadRoot(dir);
-            }
+            foreach (string root in roots) catalogue.ReadRootAndMods(root);
             return catalogue;
+        }
+
+        private void ReadRootAndMods(string root)
+        {
+            ReadRoot(root);
+            string mods = Path.Combine(root, "Mods");
+            if (!Directory.Exists(mods)) return;
+            string[] dirs = Directory.GetDirectories(mods);
+            Array.Sort(dirs, StringComparer.Ordinal);
+            foreach (string dir in dirs) ReadRoot(dir);
         }
 
         private void ReadRoot(string dir)
@@ -244,6 +283,7 @@ namespace RelativisticTrader.Core
             if (folder == null || !_folders.TryGetValue(folder, out kinds) || !kinds.TryGetValue(kind, out levels) || levels.Count == 0) return false;
             var paths = new string[levels.Count];
             levels.Values.CopyTo(paths, 0);
+            if (levels.ContainsKey(EveryLevel)) paths = new[] { levels[EveryLevel] };
             bool borrowed = askedFolder == null || !string.Equals(folder, askedFolder, StringComparison.OrdinalIgnoreCase);
             model = new StationModel(folder, kind, paths, borrowed, kind != askedKind);
             return true;

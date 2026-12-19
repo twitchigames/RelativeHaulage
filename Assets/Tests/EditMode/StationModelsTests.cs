@@ -172,6 +172,85 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(c.TryResolve(null, "farm", 0, out m), Is.False);
         }
 
+        // ---- Designs ----
+
+        [Test]
+        public void ADesignIsNamedForItsKindAndHoldsEveryLevel()
+        {
+            string kind; int lod;
+            Assert.That(StationModelCatalogue.TryParseName("Trade.design", out kind, out lod), Is.True);
+            Assert.That(kind, Is.EqualTo("trade"));
+            Assert.That(lod, Is.EqualTo(StationModelCatalogue.EveryLevel));
+            Assert.That(StationModelCatalogue.TryParseName("trade_LOD0.design", out kind, out lod), Is.False);
+            Assert.That(StationModelCatalogue.TryParseName("trade.design.previous", out kind, out lod), Is.False, "the copy that the designer keeps");
+        }
+
+        [Test]
+        public void ADesignStandsInForEveryLevelOfTheSameStationOnly()
+        {
+            var c = TwoFactions();
+            c.Add("Sol", "farm", StationModelCatalogue.EveryLevel, "farm.design");
+            StationModel m;
+            Assert.That(c.TryResolve("Sol", "farm", 0, out m), Is.True);
+            Assert.That(m.IsDesign, Is.True);
+            Assert.That(m.Paths, Is.EqualTo(new[] { "farm.design" }));
+            Assert.That(c.TryResolve("Sol", "mining", 0, out m), Is.True);
+            Assert.That(m.IsDesign, Is.False);
+            Assert.That(c.TryResolve("Procyon", "farm", 0, out m), Is.True);
+            Assert.That(m.IsDesign, Is.False);
+        }
+
+        [Test]
+        public void ADesignIsBorrowedAndSubstitutedLikeAModel()
+        {
+            var c = new StationModelCatalogue();
+            c.Add("Ran", "trade", StationModelCatalogue.EveryLevel, "trade.design");
+            StationModel m;
+            Assert.That(c.TryResolve(null, "farm", 4, out m), Is.True);
+            Assert.That(m.IsDesign && m.Borrowed && m.Substituted, Is.True);
+            c.SetExclusive("Ran", true);
+            Assert.That(c.TryResolve(null, "farm", 4, out m), Is.False);
+            Assert.That(c.TryResolve("Ran", "farm", 4, out m), Is.True);
+        }
+
+        [Test]
+        public void ADroppedDesignGivesBackTheModelItReplaced()
+        {
+            var c = TwoFactions();
+            c.Add("Sol", "farm", StationModelCatalogue.EveryLevel, "farm.design");
+            StationModel m;
+            c.TryResolve("Sol", "farm", 0, out m);
+            c.DropDesign(m);
+            c.DropDesign(m);   // two stations can find the damage at the same time
+            Assert.That(c.TryResolve("Sol", "farm", 0, out m), Is.True);
+            Assert.That(m.Paths, Is.EqualTo(new[] { "Sol/farm_LOD0.glb", "Sol/farm_LOD1.glb", "Sol/farm_LOD2.glb" }));
+        }
+
+        [Test]
+        public void WithoutAModelBehindItADroppedDesignLeavesTheFactionBorrowing()
+        {
+            var c = TwoFactions();
+            c.Add("Ran", "trade", StationModelCatalogue.EveryLevel, "trade.design");
+            StationModel m;
+            c.TryResolve("Ran", "farm", 0, out m);
+            c.DropDesign(m);
+            Assert.That(c.TryResolve("Ran", "farm", 0, out m), Is.True);
+            Assert.That(m.Borrowed, Is.True);
+            Assert.That(m.IsDesign, Is.False);
+            for (int key = 0; key < 60; key++) Assert.That(c.TryResolve(null, "farm", key, out m) && !m.IsDesign, Is.True, "key " + key);
+        }
+
+        [Test]
+        public void AModelFromALaterModReplacesADesign()
+        {
+            var c = new StationModelCatalogue();
+            c.Add("Sol", "farm", StationModelCatalogue.EveryLevel, "farm.design");
+            c.Add("Sol", "farm", 0, "later/farm_LOD0.glb");
+            StationModel m;
+            c.TryResolve("Sol", "farm", 0, out m);
+            Assert.That(m.Paths, Is.EqualTo(new[] { "later/farm_LOD0.glb" }));
+        }
+
         // ---- Reading folders ----
 
         private static void Touch(string root, string relative, string text = "x")
@@ -217,6 +296,39 @@ namespace RelativisticTrader.Core.Tests
                 plain = StationModelCatalogue.LoadFolder(Path.Combine(root, "Plain"));
                 Assert.That(plain.TryResolve("Sol", "farm", 0, out m), Is.True);
                 Assert.That(Path.GetExtension(m.Paths[0]), Is.EqualTo(".glb"));
+            }
+            finally
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+            }
+        }
+
+        [Test]
+        public void ThePlayersFolderIsReadAfterTheGameAndItsMods()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "stationmodels-" + System.Guid.NewGuid().ToString("N"));
+            string game = Path.Combine(root, "Game"), player = Path.Combine(root, "Player");
+            try
+            {
+                Touch(game, "Stations/Sol/trade_LOD0.glb");
+                Touch(game, "Stations/Sol/farm_LOD0.glb");
+                Touch(game, "Mods/Zeta/Stations/Sol/trade_LOD0.glb");
+                Touch(player, "Mods/Mine/Stations/Sol/trade.design");
+                Touch(player, "Mods/Mine/Stations/Sol/trade.design.previous");
+                Touch(player, "Mods/Mine/Ships/Sol/ship.design");
+
+                StationModelCatalogue c = StationModelCatalogue.LoadFolder(game, player, Path.Combine(root, "Missing"));
+                StationModel m;
+                Assert.That(c.TryResolve("Sol", "trade", 0, out m), Is.True);
+                Assert.That(m.Paths, Is.EqualTo(new[] { Path.Combine(player, "Mods/Mine/Stations/Sol/trade.design") }));
+                Assert.That(c.TryResolve("Sol", "farm", 0, out m), Is.True);
+                Assert.That(m.IsDesign, Is.False);
+                Assert.That(c.TryResolve("Sol", "ship", 0, out m) && m.Substituted, Is.True, "a ship is not a kind of station");
+
+                Touch(game, "Stations/Sol/farm.design");
+                c = StationModelCatalogue.LoadFolder(game);
+                Assert.That(c.TryResolve("Sol", "farm", 0, out m), Is.True);
+                Assert.That(m.IsDesign, Is.True, "in one folder the design is wanted more than the model");
             }
             finally
             {
