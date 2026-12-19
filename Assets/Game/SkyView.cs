@@ -514,13 +514,13 @@ public class SkyView : MonoBehaviour
     // second, because searching every station each frame is not needed.
     private void UpdateStationIcons(ShipState ship, float w, float h, float f)
     {
-        if (_models != null) _models.BeginFrame(w, h, verticalFovDegrees);
+        if (_models != null) _models.BeginFrame(w, h, verticalFovDegrees, ship, rearView);
         if (!showStationIcons || _ship.Stations == null) return;
         double rangeLy = stationIconRangeAu * Units.AuInLightYears;
         if (showStationModels && _models == null)
         {
             _models = new StationModelView(_ship);
-            _models.BeginFrame(w, h, verticalFovDegrees);
+            _models.BeginFrame(w, h, verticalFovDegrees, ship, rearView);
         }
         if (_models != null)
         {

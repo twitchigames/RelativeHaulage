@@ -23,6 +23,7 @@ public sealed class StationModelView
         public LoadedStationModel Loaded;
         public float FitScale = 1f;
         public float LastWanted;
+        public float SpinDegrees;
     }
 
     // Settings, from SkyView's inspector.
@@ -45,6 +46,7 @@ public sealed class StationModelView
     private RenderTexture _texture;
     private bool _lightChecked;
     private bool _anyShowing;
+    private Quaternion _attitude = Quaternion.identity;   // how the galaxy's axes sit in the camera's view this frame
 
     public StationModelView(ShipController ship)
     {
@@ -88,9 +90,12 @@ public sealed class StationModelView
     /// <summary>
     /// Call once a frame before asking about any station: puts every model out of sight and frees the ones not wanted for a
     /// while. width and height are the main-view window's size in pixels, and verticalFovDegrees is the sky's field of view.
+    /// The ship's attitude is how the models are turned: a station keeps one orientation in the galaxy, so when the ship
+    /// pitches or yaws it is seen from another side of the view, not turned to face the ship.
     /// </summary>
-    public void BeginFrame(float width, float height, float verticalFovDegrees)
+    public void BeginFrame(float width, float height, float verticalFovDegrees, ShipState ship, bool rearView)
     {
+        _attitude = Attitude(ship, rearView);
         if (!_lightChecked)
         {
             _lightChecked = true;
@@ -181,12 +186,35 @@ public sealed class StationModelView
         Transform t = e.Loaded.Root.transform;
         t.position = _camera.transform.TransformPoint(view * placed);
         t.localScale = Vector3.one * (e.FitScale * RenderScale);
-        t.Rotate(Vector3.up, SpinDegreesPerSecond * Time.deltaTime, Space.Self);
+        e.SpinDegrees += SpinDegreesPerSecond * Time.deltaTime;
+        t.rotation = _camera.transform.rotation * _attitude * Quaternion.AngleAxis(e.SpinDegrees, Vector3.up);
         e.Loaded.Root.SetActive(true);
         e.Showing = true;
         _anyShowing = true;
         _camera.enabled = true;
         return true;
+    }
+
+    /// <summary>
+    /// The galaxy's axes as the ship sees them, as a turn for a model. The model's up is the galaxy's z axis. The ship's own axes
+    /// are in the galaxy's coordinates, so where a galaxy axis lands in the ship is the dot product with each of them. The ship
+    /// is right-handed and looks down minus z, Unity is left-handed and looks down plus z, so z is flipped on the way across.
+    /// </summary>
+    private static Quaternion Attitude(ShipState ship, bool rearView)
+    {
+        if (ship == null) return Quaternion.identity;
+        Vec3 e0 = ship.Axis(0).Space, e1 = ship.Axis(1).Space, e2 = ship.Axis(2).Space;
+        Vector3 x = GalaxyAxis(e0, e1, e2, 0), y = GalaxyAxis(e0, e1, e2, 1), z = GalaxyAxis(e0, e1, e2, 2);
+        Quaternion q = Quaternion.LookRotation(-y, z);   // the model's forward is the galaxy's minus y, and its up the galaxy's z
+        return rearView ? Quaternion.Euler(0f, 180f, 0f) * q : q;
+    }
+
+    private static double Component(Vec3 v, int k) { return k == 0 ? v.X : (k == 1 ? v.Y : v.Z); }
+
+    private static Vector3 GalaxyAxis(Vec3 e0, Vec3 e1, Vec3 e2, int k)
+    {
+        float flip = k == 2 ? -1f : 1f;
+        return new Vector3((float)Component(e0, k) * flip, (float)Component(e1, k) * flip, -(float)Component(e2, k) * flip);
     }
 
     private static void SetLayer(Transform t, int layer)
