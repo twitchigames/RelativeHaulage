@@ -6,4 +6,4 @@ affinity: trade 1.0
 affinity: farm 1.2
 affinity: mining 1.3
 affinity: industrial 0.5
-affinity: hab sells 0 buys 1.1
+affinity: habitat sells 0 buys 1.1

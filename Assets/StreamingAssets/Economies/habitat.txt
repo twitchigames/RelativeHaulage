@@ -1,7 +1,7 @@
 # An economy: what a kind of station is for.
 # A habitat is a place people live. It makes nothing to sell, so it buys: a lot of food, and a little of everything else.
 # solid is the station's icon shape. Ring is not drawn yet, so until it is the game picks a solid.
-id: hab
+id: habitat
 name: Habitat
 solid: Ring
 suffix: Habitat
