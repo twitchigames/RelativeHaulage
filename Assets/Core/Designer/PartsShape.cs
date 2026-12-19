@@ -1,0 +1,138 @@
+using System;
+using System.Collections.Generic;
+
+namespace RelativisticTrader.Core
+{
+    public enum PartFaceRole
+    {
+        /// <summary>A face to look at and to paint.</summary>
+        Surface,
+        /// <summary>The narrow edge of a raised plate. It belongs to the face called Owner.</summary>
+        Side,
+        /// <summary>The dark layer under a raised plate, of which only the groove shows.</summary>
+        Floor
+    }
+
+    /// <summary>One flat, convex face. The corners run anticlockwise seen from outside, in metres and right-handed.</summary>
+    public sealed class PartFace
+    {
+        public readonly Vec3[] Corners;
+        /// <summary>A name from <see cref="PartsMaterials"/>.</summary>
+        public readonly string Material;
+        public readonly PartFaceRole Role;
+        /// <summary>For a side, the index of its plate in the list of faces. Otherwise -1.</summary>
+        public readonly int Owner;
+        /// <summary>The socket that this face closes off, or null. It is left out once something covers it.</summary>
+        public readonly string Socket;
+
+        public PartFace(Vec3[] corners, string material, PartFaceRole role = PartFaceRole.Surface, int owner = -1, string socket = null)
+        {
+            Corners = corners;
+            Material = material;
+            Role = role;
+            Owner = owner;
+            Socket = socket;
+        }
+
+        public Vec3 Centre { get { return Geometry.Mean(Corners); } }
+
+        /// <summary>The way the face looks, with length 1.</summary>
+        public Vec3 Normal { get { return PartsOutline.Normal(Corners); } }
+    }
+
+    /// <summary>What can meet what. A port is an eight-sided coupling. A hull end is the cross-section of a ship.</summary>
+    public enum SocketKind { Port, Hull }
+
+    /// <summary>A place where another part can be attached.</summary>
+    public sealed class PartSocket
+    {
+        private const int PortTurns = 8, HullTurns = 2;
+
+        public readonly string Name;
+        /// <summary>The middle of the face that meets the other part.</summary>
+        public readonly Vec3 At;
+        /// <summary>Points away from the part.</summary>
+        public readonly Vec3 Out;
+        public readonly Vec3 Up;
+        /// <summary>Half the width of the coupling, in metres.</summary>
+        public readonly double Size;
+        public readonly SocketKind Kind;
+
+        public PartSocket(string name, Vec3 at, Vec3 outward, Vec3 up, double size, SocketKind kind)
+        {
+            Name = name;
+            At = at;
+            Out = outward;
+            Up = up;
+            Size = size;
+            Kind = kind;
+        }
+
+        public DesignPlacement Placement { get { return DesignPlacement.Facing(At, Out, Up); } }
+
+        /// <summary>In how many ways two sockets fit on each other, in equal steps of a full turn.</summary>
+        public static int TurnsBetween(PartSocket a, PartSocket b)
+        {
+            return a.Kind == SocketKind.Hull && b.Kind == SocketKind.Hull ? HullTurns : PortTurns;
+        }
+    }
+
+    /// <summary>A place where a ship can land.</summary>
+    public sealed class PartPad
+    {
+        public readonly Vec3 At;
+        /// <summary>Points up, away from the pad.</summary>
+        public readonly Vec3 Out;
+        public readonly Vec3 Forward;
+
+        public PartPad(Vec3 at, Vec3 outward, Vec3 forward) { At = at; Out = outward; Forward = forward; }
+    }
+
+    /// <summary>A simple body that stands for a piece of a part when looking for collisions: a ball or a box along the part's axes.</summary>
+    public sealed class PartBlock
+    {
+        public readonly Vec3 At;
+        /// <summary>Half the size along each axis. All three are the radius if it is a ball.</summary>
+        public readonly Vec3 Half;
+        public readonly bool IsBall;
+
+        public PartBlock(Vec3 at, Vec3 half, bool isBall) { At = at; Half = half; IsBall = isBall; }
+    }
+
+    /// <summary>Everything about the shape of one part at one level of detail. The sockets and pads are the same at every level.</summary>
+    public sealed class PartShape
+    {
+        public readonly IReadOnlyList<PartFace> Faces;
+        public readonly IReadOnlyList<PartSocket> Sockets;
+        public readonly IReadOnlyList<PartPad> Pads;
+        public readonly IReadOnlyList<PartBlock> Blocks;
+        /// <summary>The axis the part turns round in the game: 'X', 'Y' or 'Z', or null if it stands still.</summary>
+        public readonly char? Turns;
+
+        public PartShape(IReadOnlyList<PartFace> faces, IReadOnlyList<PartSocket> sockets, IReadOnlyList<PartPad> pads, IReadOnlyList<PartBlock> blocks, char? turns)
+        {
+            Faces = faces;
+            Sockets = sockets;
+            Pads = pads;
+            Blocks = blocks;
+            Turns = turns;
+        }
+
+        /// <summary>The socket with this name, or null.</summary>
+        public PartSocket Socket(string name)
+        {
+            foreach (PartSocket s in Sockets) if (s.Name == name) return s;
+            return null;
+        }
+
+        public int TriangleCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (PartFace f in Faces) count += f.Corners.Length - 2;
+                return count;
+            }
+        }
+    }
+}

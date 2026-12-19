@@ -1,0 +1,54 @@
+using System.Collections.Generic;
+
+namespace RelativisticTrader.Core
+{
+    /// <summary>How a material looks before it is painted. Colours are linear, from 0 to 1.</summary>
+    public sealed class PartMaterial
+    {
+        public readonly string Name;
+        public readonly double Red, Green, Blue, Metallic, Roughness;
+        /// <summary>A lamp gives light in its own colour.</summary>
+        public readonly bool Glows;
+
+        public PartMaterial(string name, double red, double green, double blue, double metallic, double roughness, bool glows)
+        {
+            Name = name;
+            Red = red;
+            Green = green;
+            Blue = blue;
+            Metallic = metallic;
+            Roughness = roughness;
+            Glows = glows;
+        }
+    }
+
+    /// <summary>
+    /// The materials that parts are made of. The names and the looks are those of the finished ZTI stations. The lamps are
+    /// bright in the colour itself, because the game's model loader passes over the strength of a light.
+    /// </summary>
+    public static class PartsMaterials
+    {
+        public const string Black = "black", Graphite = "graphite", Grey = "grey", Gold = "gold", Core = "core";
+        public const string WarmLight = "warm_light", WhiteLight = "white_light", RedLight = "red_light", BlueLight = "blue_light";
+
+        public static readonly IReadOnlyList<PartMaterial> All = new[]
+        {
+            new PartMaterial(Black, .012, .013, .016, .6, .38, false),
+            new PartMaterial(Graphite, .05, .053, .06, .6, .45, false),
+            new PartMaterial(Grey, .34, .35, .37, .3, .5, false),
+            new PartMaterial(Gold, .60, .36, .10, .9, .35, false),
+            new PartMaterial(Core, .008, .008, .01, 0, .9, false),
+            new PartMaterial(WarmLight, 1, .55, .2, 0, .5, true),
+            new PartMaterial(WhiteLight, .85, .93, 1, 0, .5, true),
+            new PartMaterial(RedLight, 1, .04, .02, 0, .5, true),
+            new PartMaterial(BlueLight, .05, .22, 1, 0, .5, true)
+        };
+
+        /// <summary>The material with this name, or null.</summary>
+        public static PartMaterial Find(string name)
+        {
+            foreach (PartMaterial m in All) if (m.Name == name) return m;
+            return null;
+        }
+    }
+}
