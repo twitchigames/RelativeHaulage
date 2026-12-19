@@ -548,10 +548,12 @@ public class SkyView : MonoBehaviour
             double d = Targeting.Distance(ship, body);
             if (d > rangeLy) continue;
 
+            // The real model is drawn instead of the icon. It is asked before the projection, because a station is big: the
+            // middle can be off the screen or behind the ship while part of it is in view.
+            if (_models != null && _models.TryShow(i, dir, dist * Units.MetersPerLightYear, rearView)) continue;
+
             float sx, sy;
             if (!Project(dir.X, dir.Y, dir.Z, w, h, f, out sx, out sy)) continue;
-            // The real model is drawn instead of the icon.
-            if (_models != null && _models.TryShow(i, dir, dist * Units.MetersPerLightYear, rearView)) continue;
 
             // The true angular size, including the way aberration enlarges things ahead and shrinks them behind.
             double radiusLy = 0.5 * stationSizeKm * 1000.0 / Units.MetersPerLightYear;

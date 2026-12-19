@@ -22,6 +22,8 @@ public sealed class StationModelView
         public bool Showing;
         public LoadedStationModel Loaded;
         public float FitScale = 1f;
+        public Vector3 LocalCentre;     // the middle of the model's bounds, in the model's own units, so it can be put on the station
+        public float RadiusMetres;      // half the model's bounding diagonal once fitted, in real metres
         public float LastWanted;
         public float SpinDegrees;
     }
@@ -46,6 +48,7 @@ public sealed class StationModelView
     private RenderTexture _texture;
     private bool _lightChecked;
     private bool _anyShowing;
+    private float _near, _far;   // the clip planes the models on show this frame need
     private Quaternion _attitude = Quaternion.identity;   // how the galaxy's axes sit in the camera's view this frame
 
     public StationModelView(ShipController ship)
@@ -125,6 +128,8 @@ public sealed class StationModelView
         _camera.nearClipPlane = Mathf.Max(0.01f, far * 1e-5f);
         _camera.enabled = false;   // switched on again by the first station that shows
         _anyShowing = false;
+        _near = float.MaxValue;
+        _far = 0f;
 
         List<int> drop = null;
         foreach (KeyValuePair<int, Entry> pair in _entries)
@@ -179,15 +184,30 @@ public sealed class StationModelView
 
         double dx = dir.X, dy = dir.Y, dz = dir.Z;
         if (rearView) { dx = -dx; dz = -dz; }
-        if (dz >= -1e-6) { e.Showing = false; return false; }   // behind the ship
         var view = new Vector3((float)dx, (float)dy, (float)-dz).normalized;   // the ship looks along -z, and Unity along +z
         float placed = (float)(distanceMetres * RenderScale);
+        float radius = e.RadiusMetres * RenderScale;
 
-        Transform t = e.Loaded.Root.transform;
-        t.position = _camera.transform.TransformPoint(view * placed);
-        t.localScale = Vector3.one * (e.FitScale * RenderScale);
+        // Wholly behind the ship: nothing to draw. A station is big, so its middle can be behind while the ship is inside it.
+        if (placed * view.z + radius <= 0f) { e.Showing = false; return false; }
+
+        // The model's middle goes on the station, and it turns about its middle.
+        float scale = e.FitScale * RenderScale;
         e.SpinDegrees += SpinDegreesPerSecond * Time.deltaTime;
-        t.rotation = _camera.transform.rotation * _attitude * Quaternion.AngleAxis(e.SpinDegrees, Vector3.up);
+        Quaternion turn = _camera.transform.rotation * _attitude * Quaternion.AngleAxis(e.SpinDegrees, Vector3.up);
+        Transform t = e.Loaded.Root.transform;
+        t.localScale = Vector3.one * scale;
+        t.rotation = turn;
+        t.position = _camera.transform.TransformPoint(view * placed) - turn * (e.LocalCentre * scale);
+
+        // Clip planes to fit what is on show: out in space the model is far away and all of it is far, but inside it the
+        // walls are a few metres off. Fitting them keeps the depth buffer fine enough to tell near surfaces apart.
+        const float closest = 0.002f;   // 2 metres at the default render scale
+        float nearNeeded = placed <= radius ? closest : Mathf.Max(closest, (placed - radius) * 0.5f);
+        _near = Mathf.Min(_near, nearNeeded);
+        _far = Mathf.Max(_far, (placed + radius) * 1.05f);
+        _camera.nearClipPlane = _near;
+        _camera.farClipPlane = Mathf.Max(_far, _near * 10f);
         e.Loaded.Root.SetActive(true);
         e.Showing = true;
         _anyShowing = true;
@@ -240,6 +260,11 @@ public sealed class StationModelView
             if (loaded == null) { entry.Failed = true; return; }
             if (!_entries.ContainsKey(station) || _entries[station] != entry) { loaded.Dispose(); return; }   // it was dropped while loading
 
+            // Measured at the origin, where floats are exact, on the model's own layer so no other camera can catch it
+            // in the moment it is there. It goes back out of sight before any camera draws.
+            SetLayer(loaded.Root.transform, ModelLayer);
+            Vector3 parked = loaded.Root.transform.position;
+            loaded.Root.transform.position = Vector3.zero;
             float longest = 0f;
             bool any = false;
             Bounds bounds = new Bounds();
@@ -250,7 +275,9 @@ public sealed class StationModelView
             }
             if (any) longest = Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z));
             entry.FitScale = longest > 0f ? StationSizeKm * 1000f / longest : 1f;
-            SetLayer(loaded.Root.transform, ModelLayer);
+            entry.LocalCentre = any ? bounds.center : Vector3.zero;
+            entry.RadiusMetres = any ? 0.5f * bounds.size.magnitude * entry.FitScale : StationSizeKm * 500f;
+            loaded.Root.transform.position = parked;
             loaded.Root.SetActive(false);
             entry.Loaded = loaded;
         }
