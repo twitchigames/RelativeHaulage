@@ -14,6 +14,7 @@ public sealed class DesignerPanels
     private static readonly Rect BrushPicture = new Rect(0.25f, 0.75f, 0.25f, 0.25f);
 
     private readonly DesignerScreen _screen;
+    private readonly PartCard _card;
     private readonly Texture2D _panel;
     private GUIStyle _label, _soft, _head, _button, _field, _box, _small;
     private Vector2 _leftScroll, _rightScroll;
@@ -24,6 +25,7 @@ public sealed class DesignerPanels
     public DesignerPanels(DesignerScreen screen)
     {
         _screen = screen;
+        _card = new PartCard(screen);
         _panel = new Texture2D(1, 1);
         _panel.SetPixel(0, 0, new Color(0.05f, 0.07f, 0.11f, 0.95f));
         _panel.Apply();
@@ -38,11 +40,18 @@ public sealed class DesignerPanels
     public bool Covers(Vector2 at)
     {
         float x = at.x / Scale, y = Height - at.y / Scale;
-        return x < Side || x > Width - Side || y < Top || y > Height - Bottom || x < 0f || y < 0f;
+        return x < Side || x > Width - Side || y < Top || y > Height - Bottom || x < 0f || y < 0f || _card.Covers(new Vector2(x, y));
     }
 
     /// <summary>The part of the screen between the panels, as shares of it, counted from the bottom left.</summary>
     public static Rect Free { get { return new Rect(Side / Width, Bottom / Height, 1f - 2f * Side / Width, 1f - (Top + Bottom) / Height); } }
+
+    /// <summary>The place on the panels of a point in the design. Z is how far it is in front of the camera.</summary>
+    private Vector3 ToPanel(Vec3 point)
+    {
+        Vector3 at = _screen.OnScreen(point);
+        return new Vector3(at.x / Scale, Height - at.y / Scale, at.z);
+    }
 
     /// <summary>Reads the list of saved factions again the next time it is shown.</summary>
     public void ForgetFactions() { _factions = null; }
@@ -52,6 +61,7 @@ public sealed class DesignerPanels
         EnsureStyles();
         Matrix4x4 before = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(Scale, Scale, 1f));
+        _card.Draw(new Rect(Side, Top, Width - Side * 2f, Height - Top - Bottom), ToPanel);
         DrawTop();
         DrawBottom();
         DrawSide(new Rect(0f, Top, Side, Height - Top - Bottom), ref _leftScroll, true);
@@ -109,7 +119,7 @@ public sealed class DesignerPanels
     {
         var bar = new Rect(0f, Height - Bottom, Width, Bottom);
         GUI.Box(bar, GUIContent.none, _box);
-        string help = State.Page == DesignerPage.Paint ? "Left click paints.   D next design.   Alt and click picks up paint." : State.Page == DesignerPage.Build ? "Click a part to choose it.   R turns.   M mirrors.   Delete removes.   Esc lets go." : "";
+        string help = State.Page == DesignerPage.Paint ? "Left click paints.   D next design.   Alt and click picks up paint." : State.Page == DesignerPage.Build ? "Click a part to choose it.   + and - change the size.   R turns.   M mirrors.   Delete removes.   Esc lets go." : "";
         GUI.Label(new Rect(Pad, bar.y + 5f, Width - Pad * 2f, Bottom), State.Message.Length > 0 ? State.Message : help + "   Right drag turns the view, middle drag moves it, the wheel zooms.", State.Message.Length > 0 ? _label : _soft);
     }
 
@@ -152,18 +162,8 @@ public sealed class DesignerPanels
             GUILayout.Label(_screen.Session.Parts.Count + " parts", _soft);
             return;
         }
-        PartType type = PartsLibrary.Find(part.Type);
-        Heading(type.Name);
-        foreach (PartOption option in type.Options)
-        {
-            float changed;
-            if (Slider(part.Id, option, (float)type.Complete(part.Options)[option.Key], out changed)) _screen.ResizeChosen(option.Key, changed);
-        }
-        GUILayout.Space(Gap);
-        if (Button("Turn", false, part.At != null)) _screen.TurnPart(1);
-        if (Button("Mirror to the other side", false, part.At != null)) _screen.MirrorChosen();
-        if (Button("Add another like this")) _screen.CopyChosen();
-        if (Button("Remove")) _screen.RemoveChosen();
+        Heading(PartsLibrary.Find(part.Type).Name);
+        GUILayout.Label("Plus and minus change its size. Hold Shift for larger steps.", _label);
         if (part.At != null) GUILayout.Label("Remove also takes away what hangs on it. Undo brings it back.", _soft);
     }
 
@@ -317,5 +317,9 @@ public sealed class DesignerPanels
         if (Button("Save", false, State.FactionName.Trim().Length > 0 && State.HomeStar.Trim().Length > 0)) _screen.Save();
     }
 
-    public void Dispose() { Object.Destroy(_panel); }
+    public void Dispose()
+    {
+        _card.Dispose();
+        Object.Destroy(_panel);
+    }
 }

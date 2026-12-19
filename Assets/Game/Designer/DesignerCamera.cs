@@ -51,6 +51,9 @@ public sealed class DesignerCamera
         Place();
     }
 
+    /// <summary>Moves along with something in the scene, so that it seems to stay where it is.</summary>
+    public void Follow(Vector3 moved) { _target += moved; Place(); }
+
     public void Zoom(float steps)
     {
         _distance = Mathf.Clamp(_distance * Mathf.Exp(-steps * ZoomPerStep), _size * ClosestShare, _size * FurthestShare);

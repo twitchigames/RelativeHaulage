@@ -133,6 +133,8 @@ public sealed class DesignerScreen : MonoBehaviour
         if (control && keys[Key.Y].wasPressedThisFrame) { Redo(); return; }
         if (keys[Key.Escape].wasPressedThisFrame) { State.NewPart = null; State.Chosen = null; }
         if (keys[Key.R].wasPressedThisFrame) TurnPart(shift ? -1 : 1);
+        if (State.Page == DesignerPage.Build && (keys[Key.Equals].wasPressedThisFrame || keys[Key.NumpadPlus].wasPressedThisFrame)) StepSize(1);
+        if (State.Page == DesignerPage.Build && (keys[Key.Minus].wasPressedThisFrame || keys[Key.NumpadMinus].wasPressedThisFrame)) StepSize(-1);
         if (keys[Key.Delete].wasPressedThisFrame) RemoveChosen();
         if (keys[Key.M].wasPressedThisFrame) MirrorChosen();
         if (keys[Key.D].wasPressedThisFrame && State.Page == DesignerPage.Paint) NextDesign();
@@ -245,6 +247,39 @@ public sealed class DesignerScreen : MonoBehaviour
         options[option] = value;
         Session.Resize(State.Chosen, options);
     }
+
+    /// <summary>The chosen part as it stands in the design, or null.</summary>
+    public PlacedPart ChosenPart
+    {
+        get { return State.Page == DesignerPage.Build && State.NewPart == null ? Session.Parts.FirstOrDefault(p => p.Part.Id == State.Chosen) : null; }
+    }
+
+    /// <summary>Makes a long part longer or shorter at one end. The end called still seems to stay where it is, and the other one moves.</summary>
+    public void StretchChosen(PartOption length, double value, string still)
+    {
+        Vector3 before = EndOfChosen(still);
+        ResizeChosen(length.Key, value);
+        _orbit.Follow(EndOfChosen(still) - before);
+    }
+
+    private Vector3 EndOfChosen(string socket)
+    {
+        PlacedPart part = ChosenPart;
+        return DesignMesh.ToUnity(part.Placement.Point(part.Shape.Socket(socket).At));
+    }
+
+    private void StepSize(int steps)
+    {
+        PartType type = PartsLibrary.Find(State.NewPart ?? (ChosenPart != null ? ChosenPart.Part.Type : ""));
+        if (type == null) return;
+        PartOption size = type.Options[0];   // the main size comes first
+        double now = type.Complete(State.NewPart != null ? State.NewOptions : ChosenPart.Part.Options)[size.Key], next = PartSizing.Next(size, now, steps);
+        if (State.NewPart != null) State.NewOptions[size.Key] = next;
+        else if (next != now) ResizeChosen(size.Key, next);
+    }
+
+    /// <summary>A point of the design in screen pixels from the bottom left. Z is how far it is in front of the camera.</summary>
+    public Vector3 OnScreen(Vec3 point) { return _camera.WorldToScreenPoint(DesignMesh.ToUnity(point)); }
 
     // ---- Painting ----
 
