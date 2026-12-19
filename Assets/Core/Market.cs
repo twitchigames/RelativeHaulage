@@ -94,22 +94,41 @@ namespace RelativisticTrader.Core
             if (!GoodsCatalog.IsLoaded) throw new InvalidOperationException("The goods catalogue is not loaded. Call GoodsCatalog.LoadFolder first.");
         }
 
+        /// <summary>The chance that a generated station is a shipyard. The station catalogue sets it when it makes the stations.</summary>
+        public static double ShipyardChance = 0.01;
+
+        /// <summary>
+        /// Whether a station is a shipyard. The Jovian Shipyard (2) always is, Earth Station and the Proxima outpost (0 and 1)
+        /// never are, and the rest are by chance, from the seed.
+        /// </summary>
+        public static bool IsShipyard(int stationIndex)
+        {
+            if (stationIndex < 2) return false;
+            if (stationIndex == 2) return true;
+            return Unit(stationIndex, 7) < ShipyardChance;
+        }
+
         /// <summary>
         /// What kind of economy a station has, as a place in <see cref="GoodsCatalog.Economies"/>. Earth Station (0) is industrial,
-        /// the Proxima outpost (1) a frontier trade post and the Jovian Shipyard (2) mining, when those economies exist.
-        /// The rest are picked from the seed, so adding an economy to the files changes which stations get which.
+        /// the Proxima outpost (1) a frontier trade post, and a shipyard has the shipyard economy, when those economies exist.
+        /// Without a shipyard economy the Jovian Shipyard (2) is mining. The rest are picked from the seed, never as the shipyard
+        /// economy, so adding an economy to the files changes which stations get which.
         /// </summary>
         public static int EconomyOf(int stationIndex)
         {
             RequireCatalogue();
+            int shipyard = GoodsCatalog.EconomyIndex("shipyard");
             int fixedIndex = -1;
             if (stationIndex == 0) fixedIndex = GoodsCatalog.EconomyIndex("industrial");
             else if (stationIndex == 1) fixedIndex = GoodsCatalog.EconomyIndex("trade");
+            else if (shipyard >= 0 && IsShipyard(stationIndex)) fixedIndex = shipyard;
             else if (stationIndex == 2) fixedIndex = GoodsCatalog.EconomyIndex("mining");   // isotopes from the gas giant
             if (fixedIndex >= 0) return fixedIndex;
 
             int count = GoodsCatalog.Economies.Count;
-            return Math.Min(count - 1, (int)(Unit(stationIndex, 1) * count));
+            if (shipyard < 0 || count < 2) return Math.Min(count - 1, (int)(Unit(stationIndex, 1) * count));
+            int pick = Math.Min(count - 2, (int)(Unit(stationIndex, 1) * (count - 1)));   // among the others
+            return pick >= shipyard ? pick + 1 : pick;
         }
 
         public static EconomyDef EconomyDefOf(int stationIndex) { return GoodsCatalog.Economies[EconomyOf(stationIndex)]; }

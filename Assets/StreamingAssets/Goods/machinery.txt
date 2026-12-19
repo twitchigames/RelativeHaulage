@@ -3,6 +3,7 @@ name: Machinery
 price: 80
 legal: legal
 affinity: trade 1.0
+affinity: shipyard sells 0 buys 1.5
 affinity: farm 1.3
 affinity: mining 1.4
 affinity: industrial 0.5
