@@ -156,6 +156,7 @@ namespace RelativisticTrader.Core
         /// </summary>
         public static StationCatalogue CreateWithProceduralStations(StarCatalogue stars, double settlementSpeedC = 0.1, double shipyardChance = 0.01)
         {
+            Market.ShipyardChance = shipyardChance;
             List<Station> list = HandMade(stars);
             int proxima;
             if (!stars.TryFindByName("Proxima Centauri", out proxima)) proxima = -1;
@@ -166,7 +167,7 @@ namespace RelativisticTrader.Core
                 double roll = Market.Unit(s, 100001);
                 int count = roll < 0.4 ? 0 : (roll < 0.8 ? 1 : 2);
                 for (int k = 0; k < count; k++)
-                    list.Add(MakeStation(stars, s, k, list.Count, settlementSpeedC, shipyardChance));
+                    list.Add(MakeStation(stars, s, k, list.Count, settlementSpeedC));
             }
             return new StationCatalogue(stars, list);
         }
@@ -195,15 +196,15 @@ namespace RelativisticTrader.Core
 
 
         // A station at a star: its place is about where a habitable planet would orbit, but never inside the star.
-        private static Station MakeStation(StarCatalogue stars, int starIndex, int k, int stationIndex, double settlementSpeedC, double shipyardChance)
+        private static Station MakeStation(StarCatalogue stars, int starIndex, int k, int stationIndex, double settlementSpeedC)
         {
             Star host = stars[starIndex];
             string hostName = host.Name != null ? host.Name : "HYG " + host.HygId;
 
             string[] words = Market.EconomyDefOf(stationIndex).Suffixes;   // from the economy's file
             string suffix = words[(int)(Market.Unit(stationIndex, 2) * words.Length)];
-            bool shipyard = Market.Unit(stationIndex, 7) < shipyardChance;
-            string name = hostName + " " + (shipyard ? "Shipyard" : suffix) + (k > 0 ? " II" : "");
+            bool shipyard = Market.IsShipyard(stationIndex);
+            string name = hostName + " " + (shipyard && GoodsCatalog.EconomyIndex("shipyard") < 0 ? "Shipyard" : suffix) + (k > 0 ? " II" : "");
 
             // Settlement spreads out from Sol at a fraction of c, so a station at a star d light-years away is founded about
             // d / speed years in, give or take 30%. A second station at the same star comes up to a century later.

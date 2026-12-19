@@ -83,5 +83,33 @@ namespace RelativisticTrader.Core.Tests
             }
             foreach (Good g in Market.AllGoods) Assert.That(p.TradesGood(g), Is.EqualTo(Market.Trades(0, g)));
         }
+
+        [Test]
+        public void OnlyShipyardsHaveTheShipyardEconomyAndTheJovianShipyardIsOne()
+        {
+            int yard = TestGoods.Economy("shipyard");
+            Assert.That(yard, Is.GreaterThanOrEqualTo(0));
+            Assert.That(Market.EconomyOf(0), Is.EqualTo(TestGoods.Economy("industrial")));
+            Assert.That(Market.EconomyOf(1), Is.EqualTo(TestGoods.Economy("trade")));
+            Assert.That(Market.EconomyOf(2), Is.EqualTo(yard));
+            int yards = 0;
+            for (int s = 3; s < 20000; s++)
+            {
+                bool isYard = Market.IsShipyard(s);
+                if (isYard) yards++;
+                Assert.That(Market.EconomyOf(s) == yard, Is.EqualTo(isYard), "station " + s);
+            }
+            Assert.That(yards, Is.InRange(50, 400));   // about one in a hundred
+        }
+
+        [Test]
+        public void AShipyardBuysMachineryAndIsotopesAndSellsNeither()
+        {
+            int yard = TestGoods.Economy("shipyard");
+            Assert.That(Market.AskFactor(yard, TestGoods.Machinery), Is.EqualTo(0.0));
+            Assert.That(Market.AskFactor(yard, TestGoods.Isotopes), Is.EqualTo(0.0));
+            Assert.That(Market.BidFactor(yard, TestGoods.Machinery), Is.EqualTo(1.5));
+            Assert.That(Market.BidFactor(yard, TestGoods.Isotopes), Is.EqualTo(1.5));
+        }
     }
 }

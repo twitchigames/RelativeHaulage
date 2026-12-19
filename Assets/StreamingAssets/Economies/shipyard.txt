@@ -1,0 +1,11 @@
+# An economy: what a kind of station is for.
+# A shipyard builds and fits ships. It buys machinery and isotopes, and the stock it takes in is used up over time, so it keeps buying.
+# Later it will also sell upgrades and drones. Those are not goods yet, so there is nothing to list here for them.
+# Which stations are shipyards is not random like the other economies: see Market.IsShipyard.
+id: shipyard
+name: Shipyard
+solid: Icosahedron
+suffix: Shipyard
+suffix: Dockyard
+suffix: Drydock
+suffix: Slipway
