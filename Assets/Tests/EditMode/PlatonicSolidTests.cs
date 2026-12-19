@@ -41,5 +41,41 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(PlatonicSolid.ForStation(farm, false), Is.EqualTo(SolidKind.Dodecahedron));
             Assert.That(PlatonicSolid.ForStation(mining, true), Is.EqualTo(SolidKind.Icosahedron));
         }
+
+        [Test]
+        public void TheRingHasItsRimsPostsAndFaces()
+        {
+            var s = PlatonicSolid.Of(SolidKind.Ring);
+            Assert.That(s.Vertices.Length, Is.EqualTo(48));
+            Assert.That(s.EdgeCount, Is.EqualTo(72));
+            Assert.That(s.FaceNormals.Length, Is.EqualTo(26));
+            Assert.That(48 - 72 + 26, Is.EqualTo(2));
+            for (int e = 0; e < s.EdgeCount; e++) Assert.That(s.EdgeFaces[e].Length, Is.EqualTo(2), "edge " + e);
+            foreach (Vec3 v in s.Vertices) Assert.That(v.Length, Is.LessThanOrEqualTo(1.0));
+            foreach (Vec3 n in s.FaceNormals) Assert.That(n.Length, Is.EqualTo(1.0).Within(1e-9));
+        }
+
+        [Test]
+        public void EveryRingEdgeJoinsTwoVerticesThatShareItsFaces()
+        {
+            var s = PlatonicSolid.Of(SolidKind.Ring);
+            for (int e = 0; e < s.EdgeCount; e++)
+            {
+                Vec3 a = s.Vertices[s.Edges[e, 0]], b = s.Vertices[s.Edges[e, 1]];
+                foreach (int f in s.EdgeFaces[e])
+                {
+                    // Both ends of an edge are the same distance along the normal of each face the edge borders.
+                    double da = a.Dot(s.FaceNormals[f]), db = b.Dot(s.FaceNormals[f]);
+                    Assert.That(da, Is.EqualTo(db).Within(1e-9), "edge " + e + " face " + f);
+                }
+            }
+        }
+
+        [Test]
+        public void TheRingCanBeNamedInAnEconomyFile()
+        {
+            Assert.That(System.Enum.TryParse("Ring", true, out SolidKind kind), Is.True);
+            Assert.That(kind, Is.EqualTo(SolidKind.Ring));
+        }
     }
 }
