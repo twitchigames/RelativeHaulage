@@ -7,11 +7,11 @@ using RelativisticTrader.Core;
 /// where each station is and asks here whether to show its model. A model is loaded the first time it is wanted and put away
 /// when the ship has been away from it for a while.
 ///
-/// The model sits camera-relative and scaled down. Everything, its distance and its size, is multiplied by RenderScale, which
-/// looks the same from the ship but keeps the depth range small enough for the camera. The sky is drawn into the main-view
-/// window, which is smaller than the screen, so the model is put on the ray through the very pixel where the sky puts the
-/// station, and the camera's field of view is set to give the sky's pixels per unit of angle. The model is not given any
-/// relativistic effects, which is why it only shows when the ship is slow. Stars and icons are still drawn over the top of it.
+/// The models are drawn by a camera of their own into a picture the size of the main-view window, with the same field of
+/// view as the sky, so they sit exactly where the sky puts the station and the window clips them. SkyView draws that picture
+/// after the stars and before the icons and the HUD. The model sits camera-relative and scaled down: its distance and its
+/// size are both multiplied by RenderScale, which looks the same from the ship but keeps the camera's depth range small.
+/// The model is not given any relativistic effects, which is why it only shows when the ship is slow.
 /// </summary>
 public sealed class StationModelView
 {
@@ -37,23 +37,59 @@ public sealed class StationModelView
     private readonly ShipController _ship;
     private readonly StationModelCatalogue _catalogue;
     private readonly Dictionary<int, Entry> _entries = new Dictionary<int, Entry>();
+    // The layer the models are on. Only the model camera draws it, and the main camera leaves it out.
+    private const int ModelLayer = 30;
+
     private readonly Transform _root;
     private readonly Camera _camera;
+    private RenderTexture _texture;
     private bool _lightChecked;
+    private bool _anyShowing;
 
     public StationModelView(ShipController ship)
     {
         _ship = ship;
         _catalogue = StationModelCatalogue.LoadFolder(Application.streamingAssetsPath);
         _root = new GameObject("Station models").transform;
-        _camera = Camera.main;
+
+        var cameraObject = new GameObject("Station model camera");
+        cameraObject.transform.SetParent(_root, false);
+        _camera = cameraObject.AddComponent<Camera>();
+        _camera.clearFlags = CameraClearFlags.SolidColor;
+        _camera.backgroundColor = new Color(0f, 0f, 0f, 0f);   // clear, so the stars show round the model
+        _camera.cullingMask = 1 << ModelLayer;
+        _camera.allowHDR = false;
+        _camera.depth = -50f;
+        _camera.enabled = false;
+        if (Camera.main != null) Camera.main.cullingMask &= ~(1 << ModelLayer);
+    }
+
+    /// <summary>Frees the picture the models are drawn into.</summary>
+    public void Dispose()
+    {
+        _camera.targetTexture = null;
+        if (_texture != null) { _texture.Release(); Object.Destroy(_texture); _texture = null; }
+        foreach (KeyValuePair<int, Entry> pair in _entries)
+            if (pair.Value.Loaded != null) pair.Value.Loaded.Dispose();
+        _entries.Clear();
+        if (_root != null) Object.Destroy(_root.gameObject);
+    }
+
+    /// <summary>Draws the models, if any are on show, over the whole of the window, which is width by height pixels.</summary>
+    public void Draw(float width, float height)
+    {
+        if (!_anyShowing || _texture == null) return;
+        Color saved = GUI.color;
+        GUI.color = Color.white;   // the stars before it left the GUI tinted
+        GUI.DrawTexture(new Rect(0f, 0f, width, height), _texture, ScaleMode.StretchToFill, true);
+        GUI.color = saved;
     }
 
     /// <summary>
     /// Call once a frame before asking about any station: puts every model out of sight and frees the ones not wanted for a
-    /// while. focalPixels is the sky's focal length in pixels, the number that turns a tangent of angle into pixels.
+    /// while. width and height are the main-view window's size in pixels, and verticalFovDegrees is the sky's field of view.
     /// </summary>
-    public void BeginFrame(float focalPixels)
+    public void BeginFrame(float width, float height, float verticalFovDegrees)
     {
         if (!_lightChecked)
         {
@@ -67,14 +103,23 @@ public sealed class StationModelView
             }
         }
 
-        if (_camera != null)
+        // A picture the size of the window, so the models are drawn at the sky's own scale and the window clips them.
+        int w = Mathf.Max(16, Mathf.RoundToInt(width)), h = Mathf.Max(16, Mathf.RoundToInt(height));
+        if (_texture == null || _texture.width != w || _texture.height != h)
         {
-            // The full-screen camera gets the sky's pixels per unit of angle, so a model is as big as the icon's true size says.
-            _camera.fieldOfView = 2f * Mathf.Atan(Screen.height / (2f * Mathf.Max(1f, focalPixels))) * Mathf.Rad2Deg;
-            float far = Mathf.Max(100f, RangeKm * 1000f * RenderScale * 1.5f);
-            _camera.farClipPlane = far;
-            _camera.nearClipPlane = Mathf.Max(0.01f, far * 1e-5f);
+            _camera.targetTexture = null;
+            if (_texture != null) { _texture.Release(); Object.Destroy(_texture); }
+            _texture = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
+            _texture.antiAliasing = 4;
+            _texture.Create();
+            _camera.targetTexture = _texture;
         }
+        _camera.fieldOfView = verticalFovDegrees;
+        float far = Mathf.Max(100f, RangeKm * 1000f * RenderScale * 1.5f);
+        _camera.farClipPlane = far;
+        _camera.nearClipPlane = Mathf.Max(0.01f, far * 1e-5f);
+        _camera.enabled = false;   // switched on again by the first station that shows
+        _anyShowing = false;
 
         List<int> drop = null;
         foreach (KeyValuePair<int, Entry> pair in _entries)
@@ -96,13 +141,13 @@ public sealed class StationModelView
     }
 
     /// <summary>
-    /// Asks for a station's model. screenPosition is the screen pixel (from the top left, as the GUI has it) where the sky puts
-    /// the station, and distanceMetres is how far away it looks. Returns true if the model is on screen, so the caller can
-    /// leave out the icon.
+    /// Asks for a station's model. dir is where the ship sees the station, in the ship's own axes (the way the sky has them,
+    /// with the view along minus z), and distanceMetres is how far away it looks. Returns true if the model is on show, so
+    /// the caller can leave out the icon.
     /// </summary>
-    public bool TryShow(int station, Vector2 screenPosition, double distanceMetres)
+    public bool TryShow(int station, Vec3 dir, double distanceMetres, bool rearView)
     {
-        if (_camera == null || distanceMetres <= 0.0) return false;
+        if (distanceMetres <= 0.0) return false;
 
         Entry e;
         if (!_entries.TryGetValue(station, out e))
@@ -127,17 +172,27 @@ public sealed class StationModelView
             return false;   // the icon stays until the model has arrived
         }
 
-        // On the ray through the pixel where the sky draws the station. Screen y counts from the bottom, the GUI's from the top.
-        Ray ray = _camera.ScreenPointToRay(new Vector3(screenPosition.x, Screen.height - screenPosition.y, 0f));
+        double dx = dir.X, dy = dir.Y, dz = dir.Z;
+        if (rearView) { dx = -dx; dz = -dz; }
+        if (dz >= -1e-6) { e.Showing = false; return false; }   // behind the ship
+        var view = new Vector3((float)dx, (float)dy, (float)-dz).normalized;   // the ship looks along -z, and Unity along +z
         float placed = (float)(distanceMetres * RenderScale);
 
         Transform t = e.Loaded.Root.transform;
-        t.position = _camera.transform.position + ray.direction * placed;   // the ray starts on the near plane, so measure from the camera itself
+        t.position = _camera.transform.TransformPoint(view * placed);
         t.localScale = Vector3.one * (e.FitScale * RenderScale);
         t.Rotate(Vector3.up, SpinDegreesPerSecond * Time.deltaTime, Space.Self);
         e.Loaded.Root.SetActive(true);
         e.Showing = true;
+        _anyShowing = true;
+        _camera.enabled = true;
         return true;
+    }
+
+    private static void SetLayer(Transform t, int layer)
+    {
+        t.gameObject.layer = layer;
+        for (int i = 0; i < t.childCount; i++) SetLayer(t.GetChild(i), layer);
     }
 
     private async void Load(int station, Entry entry)
@@ -167,6 +222,7 @@ public sealed class StationModelView
             }
             if (any) longest = Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z));
             entry.FitScale = longest > 0f ? StationSizeKm * 1000f / longest : 1f;
+            SetLayer(loaded.Root.transform, ModelLayer);
             loaded.Root.SetActive(false);
             entry.Loaded = loaded;
         }
