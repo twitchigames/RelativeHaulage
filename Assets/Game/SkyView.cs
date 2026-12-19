@@ -89,7 +89,7 @@ public class SkyView : MonoBehaviour
     private int _dotCount;
 
     [Header("Station icons")]
-    [Tooltip("Show Station Icons: Draws each nearby station as a turning Platonic solid: a tetrahedron for a mine, a cube for a trade post, an octahedron for industry, a dodecahedron for a farm and an icosahedron for a shipyard.")]
+    [Tooltip("Show Station Icons: Draws each nearby station as a turning Platonic solid: a tetrahedron for a mine, a cube for a trade post, an octahedron for industry, a dodecahedron for a farm, a ring for a habitat and an icosahedron for a shipyard.")]
     public bool showStationIcons = true;
     [Tooltip("Station Icon Range Au: Stations are drawn when the ship is within this many AU of them.")]
     public float stationIconRangeAu = 5000f;
