@@ -36,8 +36,44 @@ namespace RelativisticTrader.Core
         /// <summary>Coordinate (galaxy) time of the ship's current event, in years.</summary>
         public double Time { get; private set; }
 
-        /// <summary>Position of the ship in the galaxy frame, in light-years.</summary>
+        /// <summary>
+        /// Position of the ship in the galaxy frame, in light-years, to the nearest double. Far from Sol that is coarse: at 11 ly
+        /// a double steps by about 20 metres. The true position is this plus <see cref="PositionResidual"/>, so for anything
+        /// measured against something nearby use <see cref="VectorTo(Vec3)"/> and not a subtraction of two positions.
+        /// </summary>
         public Vec3 Position { get; private set; }
+
+        /// <summary>
+        /// What <see cref="Position"/> has rounded away. The ship's true position is the sum of the two, which is as if
+        /// the origin were carried along with the ship: small steps are kept however far the ship is from Sol.
+        /// </summary>
+        public Vec3 PositionResidual { get; private set; }
+
+        /// <summary>The straight line from the ship to a fixed point, to a precision that does not depend on how far out the ship is.</summary>
+        public Vec3 VectorTo(Vec3 point)
+        {
+            return (point - Position) - PositionResidual;
+        }
+
+        /// <summary>
+        /// The straight line from the ship to a body that moves in a straight line, where it is at the given time: its
+        /// position at time zero plus its velocity times the time. The two parts are kept apart until the end for the same reason.
+        /// </summary>
+        public Vec3 VectorTo(Vec3 positionAtZero, Vec3 velocity, double time)
+        {
+            return ((positionAtZero - Position) + velocity * time) - PositionResidual;
+        }
+
+        private static void Accumulate(double hi, double lo, double add, out double newHi, out double newLo)
+        {
+            double s = hi + add;
+            double b = s - hi;
+            double err = (hi - (s - b)) + (add - b);   // exactly what the addition lost
+            double low = lo + err;
+            double t = s + low;
+            newLo = low - (t - s);
+            newHi = t;
+        }
 
         /// <summary>Time elapsed on the ship's own clock, in years.</summary>
         public double ProperTime { get; private set; }
@@ -258,6 +294,7 @@ namespace RelativisticTrader.Core
             Array.Copy(_lambda, c._lambda, 16);
             c.Time = Time;
             c.Position = Position;
+            c.PositionResidual = PositionResidual;
             c.ProperTime = ProperTime;
             c._stepsSinceCleanup = _stepsSinceCleanup;
             return c;
@@ -332,7 +369,12 @@ namespace RelativisticTrader.Core
             double gz = l[3, 0] * dt + l[3, 1] * dx + l[3, 2] * dy + l[3, 3] * dz;
 
             Time += gt;
-            Position = new Vec3(Position.X + gx, Position.Y + gy, Position.Z + gz);
+            double hx, hy, hz, lx, ly, lz;
+            Accumulate(Position.X, PositionResidual.X, gx, out hx, out lx);
+            Accumulate(Position.Y, PositionResidual.Y, gy, out hy, out ly);
+            Accumulate(Position.Z, PositionResidual.Z, gz, out hz, out lz);
+            Position = new Vec3(hx, hy, hz);
+            PositionResidual = new Vec3(lx, ly, lz);
 
             if (mag == 0.0) return;
 

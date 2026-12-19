@@ -38,14 +38,14 @@ namespace RelativisticTrader.Core
             double t = ship.Time;
             double te = t;
             Vec3 s = star.PositionAt(te);
-            double dist = (ship.Position - s).Length;
+            double dist = ship.VectorTo(star.Position, star.Velocity, te).Length;
             for (int i = 0; i < 30; i++)
             {
                 double next = t - dist;
                 if (Math.Abs(next - te) < 1e-12) break;
                 te = next;
                 s = star.PositionAt(te);
-                dist = (ship.Position - s).Length;
+                dist = ship.VectorTo(star.Position, star.Velocity, te).Length;
             }
             lagYears = t - te;
             return Reading(star, te, s);
