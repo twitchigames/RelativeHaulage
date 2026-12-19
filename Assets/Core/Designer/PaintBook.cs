@@ -87,6 +87,13 @@ namespace RelativisticTrader.Core
             else _paint.Remove(face.Key);
         }
 
+        /// <summary>Gives a face the paint of another one, if that has any.</summary>
+        internal void Copy(SurfaceFace from, SurfaceFace to)
+        {
+            Paint? own = Own(from);
+            if (own.HasValue) Set(to, own);
+        }
+
         /// <summary>The same paint for a simpler model of the same design, which is used from far away.</summary>
         public PaintBook For(Surface detailed, Surface simple)
         {

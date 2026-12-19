@@ -57,8 +57,10 @@ namespace RelativisticTrader.Core
         /// <summary>Half the width of the coupling, in metres.</summary>
         public readonly double Size;
         public readonly SocketKind Kind;
+        /// <summary>Whether this is only meant to carry other parts. The part itself hangs on it only if the player asks for that.</summary>
+        public readonly bool OnlyCarries;
 
-        public PartSocket(string name, Vec3 at, Vec3 outward, Vec3 up, double size, SocketKind kind)
+        public PartSocket(string name, Vec3 at, Vec3 outward, Vec3 up, double size, SocketKind kind, bool onlyCarries)
         {
             Name = name;
             At = at;
@@ -66,6 +68,7 @@ namespace RelativisticTrader.Core
             Up = up;
             Size = size;
             Kind = kind;
+            OnlyCarries = onlyCarries;
         }
 
         public DesignPlacement Placement { get { return DesignPlacement.Facing(At, Out, Up); } }

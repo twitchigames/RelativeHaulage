@@ -1,0 +1,365 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using RelativisticTrader.Core;
+
+/// <summary>
+/// The designer: build a station or a ship out of parts that snap together, paint it, and save it as part of a faction. It has
+/// a scene of its own. This script makes everything it needs, reads the mouse and the keys, and passes on what the player does
+/// to DesignerSession. DesignerPanels draws the buttons.
+/// </summary>
+public sealed class DesignerScreen : MonoBehaviour
+{
+    [Tooltip("Star Data: Drag Assets/Data/stars.bytes here. It is used to check the name of the faction's home star.")]
+    public TextAsset starData;
+    [Tooltip("Background: The colour behind the design.")]
+    public Color background = new Color(0.016f, 0.02f, 0.032f);
+
+    private const int ModelLayer = 0;
+    private const string SamplesFolder = "Designs";
+    private static readonly Color Aim = new Color(0.2f, 0.75f, 1f, 0.4f), Chosen = new Color(0.2f, 0.75f, 1f, 0.22f), Fits = new Color(0.25f, 1f, 0.6f, 0.45f), Clashes = new Color(1f, 0.3f, 0.2f, 0.5f);
+
+    public DesignerSession Session { get; private set; }
+    public readonly DesignerState State = new DesignerState();
+
+    private StarCatalogue _stars;
+    private Camera _camera;
+    private Cubemap _surroundings;
+    private DesignerCamera _orbit;
+    private DesignerMaterials _materials;
+    private DesignModel _model;
+    private DesignerMarks _marks;
+    private DesignerPanels _panels;
+    private int _shownVersion = -1;
+    private SurfaceFace _under;       // the face under the mouse
+    private Snap _snap;               // where the new part would go
+    private Vector2 _pressedAt;
+    private bool _painting;
+
+    private void Awake()
+    {
+        if (!GoodsCatalog.IsLoaded) GoodsCatalog.LoadFolder(Application.streamingAssetsPath);
+        _stars = starData != null ? StarCatalogue.Load(starData.bytes) : null;
+        _camera = MakeCamera();
+        _orbit = new DesignerCamera(_camera);
+        _materials = new DesignerMaterials();
+        _model = new DesignModel(new GameObject("Design").transform, ModelLayer, _materials);
+        _marks = new DesignerMarks(ModelLayer);
+        _panels = new DesignerPanels(this);
+        if (!_materials.IsReady) State.Message = "The material pictures of the designer are missing from the project.";
+        Session = new DesignerSession(new Design("New station", DesignKind.Station));
+        OpenSample("station");
+    }
+
+    private Camera MakeCamera()
+    {
+        var made = new GameObject("Designer camera") { tag = "MainCamera" }.AddComponent<Camera>();
+        made.gameObject.AddComponent<AudioListener>();
+        made.clearFlags = CameraClearFlags.SolidColor;
+        made.backgroundColor = background;
+        made.fieldOfView = 45f;
+        made.rect = DesignerPanels.Free;
+        made.allowHDR = false;   // the same as in flight, so that a design looks the same there
+        AddLight("Sun", new Vector3(38f, -130f, 0f), new Color(1f, 0.96f, 0.9f), 1.6f, LightShadows.Soft);
+        AddLight("Fill", new Vector3(-20f, 60f, 0f), new Color(0.6f, 0.75f, 1f), 0.45f, LightShadows.None);
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+        RenderSettings.ambientLight = new Color(0.3f, 0.32f, 0.36f);
+        RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Custom;
+        RenderSettings.customReflectionTexture = _surroundings = MakeSurroundings();
+        return made;
+    }
+
+    /// <summary>Something soft for metal to reflect: light from above and dark below. Without it, metal would be black on its shaded side.</summary>
+    private static Cubemap MakeSurroundings()
+    {
+        const int Size = 16;
+        Color above = new Color(0.5f, 0.55f, 0.62f), level = new Color(0.22f, 0.24f, 0.28f), below = new Color(0.07f, 0.075f, 0.09f);
+        var cube = new Cubemap(Size, TextureFormat.RGBA32, true);
+        foreach (CubemapFace face in new[] { CubemapFace.PositiveX, CubemapFace.NegativeX, CubemapFace.PositiveY, CubemapFace.NegativeY, CubemapFace.PositiveZ, CubemapFace.NegativeZ })
+        {
+            var pixels = new Color[Size * Size];
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                float height = face == CubemapFace.PositiveY ? 1f : face == CubemapFace.NegativeY ? -1f : 1f - 2f * (i / Size + 0.5f) / Size;   // the first row of a side is its top
+                pixels[i] = height > 0f ? Color.Lerp(level, above, height) : Color.Lerp(level, below, -height);
+            }
+            cube.SetPixels(pixels, face);
+        }
+        cube.Apply(true);
+        return cube;
+    }
+
+    private static void AddLight(string name, Vector3 turn, Color colour, float strength, LightShadows shadows)
+    {
+        Light light = new GameObject(name).AddComponent<Light>();
+        light.type = LightType.Directional;
+        light.transform.rotation = Quaternion.Euler(turn);
+        light.color = colour;
+        light.intensity = strength;
+        light.shadows = shadows;
+    }
+
+    private void OnDestroy()
+    {
+        _panels.Dispose();
+        Destroy(_surroundings);
+        _model.Clear();
+        _marks.Dispose();
+        _materials.Dispose();
+    }
+
+    private void OnGUI() { _panels.Draw(); }
+
+    private void Update()
+    {
+        _camera.rect = DesignerPanels.Free;   // follows the size of the window
+        ReadKeys();
+        ReadMouse();
+        ShowDesign();
+        ShowMarks();
+        _marks.Draw(_camera);
+    }
+
+    // ---- What the player does ----
+
+    private void ReadKeys()
+    {
+        Keyboard keys = Keyboard.current;
+        if (keys == null || GUIUtility.keyboardControl != 0) return;   // while a name is being typed
+        bool control = keys[Key.LeftCtrl].isPressed || keys[Key.RightCtrl].isPressed, shift = keys[Key.LeftShift].isPressed || keys[Key.RightShift].isPressed;
+        if (control && keys[Key.Z].wasPressedThisFrame) { if (shift) Redo(); else Undo(); return; }
+        if (control && keys[Key.Y].wasPressedThisFrame) { Redo(); return; }
+        if (keys[Key.Escape].wasPressedThisFrame) { State.NewPart = null; State.Chosen = null; }
+        if (keys[Key.R].wasPressedThisFrame) TurnPart(shift ? -1 : 1);
+        if (keys[Key.Delete].wasPressedThisFrame) RemoveChosen();
+        if (keys[Key.M].wasPressedThisFrame) MirrorChosen();
+        if (keys[Key.D].wasPressedThisFrame && State.Page == DesignerPage.Paint) NextDesign();
+        if (keys[Key.Home].wasPressedThisFrame) LookAtAll();
+        if (keys[Key.F].wasPressedThisFrame && _under != null) _orbit.LookAt(DesignMesh.ToUnity(_under.Centre), DesignMesh.ToUnity(_under.Normal), (float)_under.Radius * 2f);
+    }
+
+    private void ReadMouse()
+    {
+        Mouse mouse = Mouse.current;
+        if (mouse == null) return;
+        Vector2 at = mouse.position.ReadValue(), moved = mouse.delta.ReadValue();
+        bool free = !_panels.Covers(at);
+        if (mouse.rightButton.isPressed && moved != Vector2.zero) _orbit.Turn(moved);
+        if (mouse.middleButton.isPressed && moved != Vector2.zero) _orbit.Slide(moved);
+        float wheel = mouse.scroll.ReadValue().y;
+        if (free && wheel != 0f) _orbit.Zoom(Mathf.Sign(wheel));
+
+        Aiming(free, at);
+        if (mouse.leftButton.wasPressedThisFrame && free) Press();
+        else if (_painting && mouse.leftButton.isPressed) PaintUnderMouse();
+        if (_painting && mouse.leftButton.wasReleasedThisFrame) { _painting = false; Session.EndStroke(); }
+    }
+
+    /// <summary>Works out what the mouse points at.</summary>
+    private void Aiming(bool free, Vector2 at)
+    {
+        _under = null;
+        _snap = null;
+        if (!free) return;
+        Ray ray = _camera.ScreenPointToRay(at);
+        Vec3 from = DesignMesh.ToDesign(ray.origin), direction = DesignMesh.ToDesign(ray.direction);
+        double ignored;
+        if (State.Page == DesignerPage.Build && State.NewPart != null)
+            _snap = DesignSnap.Find(Session.Bare, State.NewPart, State.NewOptions, SnapAim.Along(from, direction, null, State.ExtraTurn));
+        else _under = Session.Surface.Hit(from, direction, out ignored);
+        if (_under != null && State.Page == DesignerPage.Paint && !Surface.IsMain(_under)) _under = null;
+    }
+
+    private void Press()
+    {
+        GUIUtility.keyboardControl = 0;
+        State.Message = "";
+        if (State.Page == DesignerPage.Paint)
+        {
+            if (Keyboard.current != null && Keyboard.current[Key.LeftAlt].isPressed) { PickUpPaint(); return; }
+            _painting = true;
+            Session.BeginStroke();
+            PaintUnderMouse();
+        }
+        else if (State.Page == DesignerPage.Build)
+        {
+            if (State.NewPart != null) PlacePart();
+            else State.Chosen = _under != null ? _under.Part : null;
+        }
+    }
+
+    // ---- Building ----
+
+    public void PlacePart()
+    {
+        if (_snap == null) { State.Message = Session.Bare.Parts.Count > 0 ? "There is no free joint for this part." : ""; return; }
+        bool first = Session.Bare.Parts.Count == 0;
+        Session.AddAll(State.NewPart, WhereNewPartGoes());
+        if (_snap.Collides) State.Message = "This part runs through another one. Undo takes it back.";
+        if (first) { ShowDesign(); LookAtAll(); }
+    }
+
+    private List<Snap> WhereNewPartGoes()
+    {
+        var places = new List<Snap> { _snap };
+        if (State.FillAlike) places.AddRange(DesignSnap.Alike(Session.Bare, State.NewPart, _snap));
+        return places;
+    }
+
+    public void TurnPart(int steps)
+    {
+        if (State.NewPart != null) State.ExtraTurn += steps;
+        else if (Session.Part(State.Chosen) != null) Session.Turn(State.Chosen, steps);
+    }
+
+    public void RemoveChosen()
+    {
+        if (State.Page != DesignerPage.Build || Session.Part(State.Chosen) == null) return;
+        Session.Remove(State.Chosen);
+        State.Chosen = null;
+    }
+
+    public void MirrorChosen()
+    {
+        if (State.Page != DesignerPage.Build || Session.Part(State.Chosen) == null) return;
+        if (!Session.Mirror(State.Chosen)) State.Message = "There is no free joint on the other side.";
+    }
+
+    /// <summary>Takes another part of the same kind and size in hand.</summary>
+    public void CopyChosen()
+    {
+        DesignPart part = Session.Part(State.Chosen);
+        if (part == null) return;
+        State.PickPart(part.Type);
+        State.NewOptions = part.Options.ToDictionary(o => o.Key, o => o.Value);
+    }
+
+    public void ResizeChosen(string option, double value)
+    {
+        DesignPart part = Session.Part(State.Chosen);
+        if (part == null) return;
+        Dictionary<string, double> options = PartsLibrary.Find(part.Type).Complete(part.Options);
+        options[option] = value;
+        Session.Resize(State.Chosen, options);
+    }
+
+    // ---- Painting ----
+
+    private List<SurfaceFace> Reach() { return Session.Reach(_under, State.Scope, State.MirrorX, State.MirrorY, State.MirrorZ); }
+
+    private void PaintUnderMouse()
+    {
+        if (_under == null) return;
+        Repaint(Session.Paint(Reach(), (face, now) => State.Brush.IsEraser ? (Paint?)null
+            : now.Style == State.Brush.Style ? new Paint(State.Brush.Style, State.Colour, now.Design, now.Turn) : new Paint(State.Brush.Style, State.Colour)));
+    }
+
+    private void PickUpPaint()
+    {
+        if (_under == null) return;
+        Paint paint = Session.Book.Shown(_under);
+        DesignerBrush brush = DesignerBrush.All.FirstOrDefault(b => b.Style == paint.Style && !b.IsEraser);
+        if (brush == null) return;
+        State.PickBrush(brush);
+        State.Colour = paint.Colour;
+    }
+
+    /// <summary>Gives what is under the mouse the next design of its style.</summary>
+    public void NextDesign()
+    {
+        if (_under == null) return;
+        Repaint(Session.Paint(Reach(), (face, now) => now.WithDesign((now.Design + 1) % PaintLayout.DesignCount(face.Corners))));
+    }
+
+    private void Repaint(IEnumerable<string> parts) { _model.Repaint(parts, Session.Book, Session.UsualSize); }
+
+    // ---- Steps back ----
+
+    public void Undo() { Repaint(Session.Undo()); }
+    public void Redo() { Repaint(Session.Redo()); }
+
+    // ---- Files ----
+
+    public void StartNew(DesignKind kind)
+    {
+        Open(new Design(kind == DesignKind.Ship ? "New ship" : "New station", kind));
+        State.Page = DesignerPage.Build;
+        State.PickPart(kind == DesignKind.Ship ? "hull" : "ball");
+    }
+
+    public void OpenSample(string name)
+    {
+        string path = Path.Combine(Application.streamingAssetsPath, SamplesFolder, name + FactionFolder.DesignExtension), problem;
+        Design design;
+        if (!File.Exists(path)) State.Message = "The example '" + name + "' is missing.";
+        else if (DesignFile.TryRead(File.ReadAllText(path), out design, out problem)) Open(design);
+        else State.Message = problem;
+    }
+
+    public void Open(Design design)
+    {
+        Session.Open(design);
+        State.NewPart = null;
+        State.Chosen = null;
+        State.Message = "";
+        State.Use = design.Kind == DesignKind.Ship ? FactionFolder.ShipUse : State.Use == FactionFolder.ShipUse ? "trade" : State.Use;
+        ShowDesign();
+        LookAtAll();
+    }
+
+    /// <summary>Saves the design as part of the faction on the save page. Returns whether it worked, and tells the player.</summary>
+    public bool Save()
+    {
+        FactionFolder faction;
+        string problem;
+        object design;
+        if (_stars == null) { State.Message = "The star data is missing, so the home star cannot be checked."; return false; }
+        var details = new FactionDetails(State.FactionName, "#" + State.FactionColour.ToString("x6"), State.HomeStar);
+        if (!FactionFolder.TryCreate(FactionFiles.Root, details, _stars, out faction, out problem)
+            || !Json.TryParse(DesignFile.Write(Session.Design), out design, out problem)
+            || !FactionFiles.TrySave(faction, State.Use, (Dictionary<string, object>)design, out problem)) { State.Message = problem; return false; }
+        Session.MarkSaved();
+        State.Message = "Saved in " + faction.Path;
+        _panels.ForgetFactions();
+        return true;
+    }
+
+    public void OpenSaved(FactionFolder faction, string use)
+    {
+        Dictionary<string, object> saved;
+        Design design;
+        string problem;
+        if (!FactionFiles.TryLoadDesign(faction, use, out saved, out problem) || !DesignFile.TryRead(Json.Write(saved), out design, out problem)) { State.Message = problem; return; }
+        Open(design);
+        State.FactionName = faction.Details.Name;
+        State.HomeStar = faction.Details.HomeStar;
+        State.FactionColour = System.Convert.ToInt32(faction.Details.Colour.Substring(1), 16);
+        State.Use = use;
+    }
+
+    // ---- Showing ----
+
+    public void LookAtAll() { _orbit.Fit(_model.Bounds); }
+
+    private void ShowDesign()
+    {
+        if (_shownVersion == Session.Version) return;
+        _shownVersion = Session.Version;
+        _model.ShowAll(Session.Surface, Session.Book, Session.UsualSize);
+        _orbit.SetSize(_model.Bounds);
+        if (Session.Part(State.Chosen) == null) State.Chosen = null;
+    }
+
+    private void ShowMarks()
+    {
+        if (State.Page == DesignerPage.Paint && _under != null) _marks.ShowFaces(Reach(), Aim);
+        else if (State.Page == DesignerPage.Build && _under != null && State.NewPart == null) _marks.ShowFaces(Session.Surface.Faces.Where(f => f.Part == _under.Part), Chosen);
+        else _marks.HideFaces();
+        if (State.Page == DesignerPage.Build && State.Chosen != null) _marks.ShowPart(Session.Surface.Faces.Where(f => f.Part == State.Chosen), Aim);
+        else _marks.HidePart();
+        if (_snap != null) _marks.ShowGhosts(PartsLibrary.Find(State.NewPart).Shape(_snap.Options, 1), WhereNewPartGoes().Select(s => s.Placement), _snap.Collides ? Clashes : Fits);
+        else _marks.HideGhost();
+    }
+}

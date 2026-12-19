@@ -28,7 +28,7 @@ namespace RelativisticTrader.Core
     /// </summary>
     public static class PartsMaterials
     {
-        public const string Black = "black", Graphite = "graphite", Grey = "grey", Gold = "gold", Core = "core";
+        public const string Black = "black", Graphite = "graphite", Grey = "grey", Gold = "gold", Groove = "core";
         public const string WarmLight = "warm_light", WhiteLight = "white_light", RedLight = "red_light", BlueLight = "blue_light";
 
         public static readonly IReadOnlyList<PartMaterial> All = new[]
@@ -37,7 +37,7 @@ namespace RelativisticTrader.Core
             new PartMaterial(Graphite, .05, .053, .06, .6, .45, false),
             new PartMaterial(Grey, .34, .35, .37, .3, .5, false),
             new PartMaterial(Gold, .60, .36, .10, .9, .35, false),
-            new PartMaterial(Core, .008, .008, .01, 0, .9, false),
+            new PartMaterial(Groove, .008, .008, .01, 0, .9, false),
             new PartMaterial(WarmLight, 1, .55, .2, 0, .5, true),
             new PartMaterial(WhiteLight, .85, .93, 1, 0, .5, true),
             new PartMaterial(RedLight, 1, .04, .02, 0, .5, true),

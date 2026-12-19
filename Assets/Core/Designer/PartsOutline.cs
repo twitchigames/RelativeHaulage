@@ -70,6 +70,23 @@ namespace RelativisticTrader.Core
             return moved;
         }
 
+        /// <summary>Like Inset, but by less if the outline is too narrow somewhere to keep all its sides.</summary>
+        public static Vec3[] InsetSafely(Vec3[] corners, double distance)
+        {
+            for (int tries = 0; tries < 12; tries++, distance *= 0.6)
+            {
+                Vec3[] moved = Inset(corners, distance);
+                bool whole = true;
+                for (int i = 0; i < corners.Length; i++)
+                {
+                    int j = (i + 1) % corners.Length;
+                    whole &= (moved[j] - moved[i]).Dot(corners[j] - corners[i]) > 0.1 * (corners[j] - corners[i]).SqrLength;
+                }
+                if (whole) return moved;
+            }
+            return corners;
+        }
+
         /// <summary>Whether an outline lies inside another one in the same plane, or right on its edge.</summary>
         public static bool Contains(Vec3[] outer, Vec3[] inner, double tolerance)
         {

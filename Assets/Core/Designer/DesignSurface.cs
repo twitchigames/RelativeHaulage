@@ -5,30 +5,45 @@ using System.Globalization;
 namespace RelativisticTrader.Core
 {
     /// <summary>Collects the faces of all placed parts of a design into one surface that can be painted.</summary>
-    public sealed class DesignSurface
+    public static class DesignSurface
     {
         private const double KeyStep = 0.1;      // metres. Finer than any two faces of one part lie apart
         private const double NormalStep = 0.2;
 
-        private readonly List<SurfaceFace> _faces = new List<SurfaceFace>();
+        // The designs on the sheets are fitted to about this size, so that panels keep their scale while a design grows.
+        private const double StationSize = 2000.0, ShipSize = 250.0;
 
-        /// <summary>Adds a part. isCovered tells which of its sockets have another part on them, so that the caps there are left out.</summary>
-        public void Add(string part, PartShape shape, DesignPlacement placement, Func<string, bool> isCovered)
+        /// <summary>How large designs of this kind usually are, in metres. It sets how fine the painted detail is.</summary>
+        public static double UsualSize(DesignKind kind) { return kind == DesignKind.Ship ? ShipSize : StationSize; }
+
+        public static Surface Of(IEnumerable<PlacedPart> parts)
         {
-            var made = new SurfaceFace[shape.Faces.Count];
-            for (int i = 0; i < made.Length; i++)
-            {
-                PartFace face = shape.Faces[i];
-                if (face.Socket != null && isCovered(face.Socket)) continue;
-                var corners = new Vec3[face.Corners.Length];
-                for (int c = 0; c < corners.Length; c++) corners[c] = placement.Point(face.Corners[c]);
-                SurfaceFace owner = face.Role == PartFaceRole.Side && face.Owner >= 0 ? made[face.Owner] : null;
-                made[i] = new SurfaceFace(_faces.Count, part, face.Material, corners, KeyOf(part, face), owner, face.Role == PartFaceRole.Floor);
-                _faces.Add(made[i]);
-            }
+            var faces = new List<SurfaceFace>();
+            foreach (PlacedPart part in parts) AddPart(part, faces);
+            return new Surface(faces);
         }
 
-        public Surface Finish() { return new Surface(_faces); }
+        private static void AddPart(PlacedPart part, List<SurfaceFace> faces)
+        {
+            var made = new SurfaceFace[part.Faces.Count];
+            for (int pass = 0; pass < 2; pass++)   // plates first, because their sides point to them
+                for (int i = 0; i < made.Length; i++)
+                {
+                    PartFace face = part.Faces[i];
+                    bool isSide = face.Role == PartFaceRole.Side;
+                    if (isSide != (pass == 1)) continue;
+                    made[i] = new SurfaceFace(faces.Count, part.Part.Id, face.Material, Placed(face, part.Placement), KeyOf(part.Part.Id, face),
+                        isSide && face.Owner >= 0 ? made[face.Owner] : null, face.Role == PartFaceRole.Floor);
+                    faces.Add(made[i]);
+                }
+        }
+
+        private static Vec3[] Placed(PartFace face, DesignPlacement placement)
+        {
+            var corners = new Vec3[face.Corners.Length];
+            for (int i = 0; i < corners.Length; i++) corners[i] = placement.Point(face.Corners[i]);
+            return corners;
+        }
 
         private static string KeyOf(string part, PartFace face)
         {

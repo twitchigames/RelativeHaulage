@@ -54,11 +54,11 @@ namespace RelativisticTrader.Core
         public readonly DesignKind Kind;
         public readonly IReadOnlyList<DesignPart> Parts;
         /// <summary>The paint, in the plain form that <see cref="Json"/> reads and writes. A design only carries it along.</summary>
-        public readonly object Paint;
+        public readonly IDictionary<string, object> Paint;
         /// <summary>The highest number ever given to a part, so that a new part never gets the paint of one that was removed.</summary>
         public readonly int LastNumber;
 
-        public Design(string name, DesignKind kind, IReadOnlyList<DesignPart> parts = null, object paint = null, int lastNumber = 0)
+        public Design(string name, DesignKind kind, IReadOnlyList<DesignPart> parts = null, IDictionary<string, object> paint = null, int lastNumber = 0)
         {
             Name = name;
             Kind = kind;
@@ -69,7 +69,7 @@ namespace RelativisticTrader.Core
         }
 
         public Design WithParts(IReadOnlyList<DesignPart> parts) { return new Design(Name, Kind, parts, Paint, LastNumber); }
-        public Design WithPaint(object paint) { return new Design(Name, Kind, Parts, paint, LastNumber); }
+        public Design WithPaint(IDictionary<string, object> paint) { return new Design(Name, Kind, Parts, paint, LastNumber); }
         public Design WithName(string name) { return new Design(name, Kind, Parts, Paint, LastNumber); }
 
         /// <summary>The part with this id, or null.</summary>

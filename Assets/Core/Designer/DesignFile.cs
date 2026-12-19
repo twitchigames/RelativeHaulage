@@ -68,7 +68,7 @@ namespace RelativisticTrader.Core
             if (list.Count > MostParts) throw new FormatException("This design has more than " + MostParts + " parts.");
             var parts = new List<DesignPart>();
             foreach (object item in list) parts.Add(ReadPart(item as IDictionary<string, object>));
-            var design = new Design(Get(file, "name") as string ?? "", kind == ShipKind ? DesignKind.Ship : DesignKind.Station, parts, Get(file, "paint"), Whole(Get(file, "lastNumber")));
+            var design = new Design(Get(file, "name") as string ?? "", kind == ShipKind ? DesignKind.Ship : DesignKind.Station, parts, Get(file, "paint") as IDictionary<string, object>, Whole(Get(file, "lastNumber")));
             string problem = DesignSteps.ProblemWith(design);
             if (problem != null) throw new FormatException(problem);
             return design;

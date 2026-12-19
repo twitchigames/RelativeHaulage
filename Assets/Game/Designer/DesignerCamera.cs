@@ -5,7 +5,7 @@ public sealed class DesignerCamera
 {
     private const float DegreesPerPixel = 0.3f, SteepestDegrees = 88f, ZoomPerStep = 0.15f;
     private const float ClosestShare = 0.02f, FurthestShare = 6f;    // of the size of the design
-    private const float FitShare = 1.15f;
+    private const float FitShare = 0.75f;                             // the corners of a design hardly ever reach the ball round it
 
     private readonly Camera _camera;
     private Vector3 _target;
@@ -18,7 +18,8 @@ public sealed class DesignerCamera
     {
         SetSize(bounds);
         _target = bounds.center;
-        _distance = _size * FitShare;
+        float half = _camera.fieldOfView * 0.5f * Mathf.Deg2Rad, narrowest = Mathf.Min(half, Mathf.Atan(Mathf.Tan(half) * _camera.aspect));
+        _distance = _size * 0.5f / Mathf.Sin(narrowest) * FitShare;
         Place();
     }
 
