@@ -18,6 +18,9 @@ namespace RelativisticTrader.Core
         public string Solid = "";
         /// <summary>Words a station of this economy can be named with, such as "Trading Post".</summary>
         public string[] Suffixes = { "Station" };
+        /// <summary>The id of an economy this one is built on, or empty. What this file does not set comes from the parent.</summary>
+        public string Parent = "";
+        internal bool SolidSet, SuffixesSet;
     }
 
     /// <summary>What a station charges and what it pays, as factors on the good's market price. Sells can be zero (it never sells the good) or buys can (it never takes it back), but not both.</summary>
@@ -41,6 +44,9 @@ namespace RelativisticTrader.Core
         /// design says what the law does.
         /// </summary>
         public string Legal = "";
+        /// <summary>The id of a good this one is built on, or empty. What this file does not set comes from the parent.</summary>
+        public string Parent = "";
+        internal bool PriceSet, ShelfLifeSet, LegalSet;
         /// <summary>
         /// Economy id to the two price factors for a station of that economy. Sells is what the station charges the player
         /// (below 1 where the good is made, above 1 where it is scarce). Buys is what the station pays the player (high where
@@ -97,6 +103,11 @@ namespace RelativisticTrader.Core
     ///               "affinity: industrial buys 1.5 sells 1.2" (either word can be left out, and the other follows with the usual
     ///               gap), or "affinity: farm 0.4" for a single factor with the usual gap either side.
     ///   Economies:  id, name, solid, and any number of "suffix: words" lines.
+    ///
+    /// Either kind of file can also say "parent: id". The new definition starts as a copy of its parent, whichever file or mod
+    /// the parent is in, and only what it states itself is different. A good's affinity lines are added to the parent's, and
+    /// replace the parent's line for the same economy. An economy's own suffix lines replace the parent's whole list. A
+    /// parent can have a parent. A parent that does not exist, or that leads back to itself, is reported and ignored.
     /// </summary>
     public static class GoodsCatalog
     {
@@ -203,6 +214,9 @@ namespace RelativisticTrader.Core
                 if (g != null) goods[g.Id] = g;
             }
 
+            ResolveEconomyParents(economies, problems);
+            ResolveGoodParents(goods, problems);
+
             if (economies.Count == 0 || goods.Count == 0)
                 throw new InvalidOperationException("No usable " + (economies.Count == 0 ? "economies" : "goods") + " were found.\n" + string.Join("\n", problems.ToArray()));
 
@@ -222,6 +236,80 @@ namespace RelativisticTrader.Core
             for (int i = 0; i < _all.Length; i++) _all[i] = new Good(i);
             _problems = problems;
             Version++;
+        }
+
+
+        // ---- Parents ----
+
+        private static void ResolveEconomyParents(Dictionary<string, EconomyDef> economies, List<string> problems)
+        {
+            var done = new HashSet<string>();
+            foreach (string id in new List<string>(economies.Keys))
+                ResolveEconomy(id, economies, done, new List<string>(), problems);
+        }
+
+        private static void ResolveEconomy(string id, Dictionary<string, EconomyDef> all, HashSet<string> done, List<string> chain, List<string> problems)
+        {
+            if (done.Contains(id)) return;
+            EconomyDef e = all[id];
+            chain.Add(id);
+            if (e.Parent.Length > 0)
+            {
+                if (chain.Contains(e.Parent))
+                    problems.Add("Economy '" + id + "' has parent '" + e.Parent + "', which leads back to it (parent ignored).");
+                else if (!all.ContainsKey(e.Parent))
+                    problems.Add("Economy '" + id + "' has parent '" + e.Parent + "', which does not exist (ignored).");
+                else
+                {
+                    ResolveEconomy(e.Parent, all, done, chain, problems);
+                    EconomyDef p = all[e.Parent];
+                    if (!e.SolidSet) e.Solid = p.Solid;
+                    if (!e.SuffixesSet) e.Suffixes = p.Suffixes;
+                }
+            }
+            chain.RemoveAt(chain.Count - 1);
+            done.Add(id);
+        }
+
+        private static void ResolveGoodParents(Dictionary<string, GoodDef> goods, List<string> problems)
+        {
+            var done = new HashSet<string>();
+            foreach (string id in new List<string>(goods.Keys))
+                ResolveGood(id, goods, done, new List<string>(), problems);
+
+            // A good with a parent was allowed to leave its price out. If it still has none, there was nothing to inherit.
+            foreach (string id in new List<string>(goods.Keys))
+                if (goods[id].Price <= 0.0)
+                {
+                    problems.Add("Good '" + id + "' has no price, and neither has anything it is built on (skipped).");
+                    goods.Remove(id);
+                }
+        }
+
+        private static void ResolveGood(string id, Dictionary<string, GoodDef> all, HashSet<string> done, List<string> chain, List<string> problems)
+        {
+            if (done.Contains(id)) return;
+            GoodDef g = all[id];
+            chain.Add(id);
+            if (g.Parent.Length > 0)
+            {
+                if (chain.Contains(g.Parent))
+                    problems.Add("Good '" + id + "' has parent '" + g.Parent + "', which leads back to it (parent ignored).");
+                else if (!all.ContainsKey(g.Parent))
+                    problems.Add("Good '" + id + "' has parent '" + g.Parent + "', which does not exist (ignored).");
+                else
+                {
+                    ResolveGood(g.Parent, all, done, chain, problems);
+                    GoodDef p = all[g.Parent];
+                    if (!g.PriceSet) g.Price = p.Price;
+                    if (!g.ShelfLifeSet) g.ShelfLifeDays = p.ShelfLifeDays;
+                    if (!g.LegalSet) g.Legal = p.Legal;
+                    foreach (KeyValuePair<string, PriceFactors> a in p.Affinity)
+                        if (!g.Affinity.ContainsKey(a.Key)) g.Affinity[a.Key] = a.Value;
+                }
+            }
+            chain.RemoveAt(chain.Count - 1);
+            done.Add(id);
         }
 
         // ---- Parsing ----
@@ -322,13 +410,20 @@ namespace RelativisticTrader.Core
                 {
                     case "id": idText = value; break;
                     case "name": def.Name = value; break;
-                    case "legal": def.Legal = value; break;
+                    case "legal": def.Legal = value; def.LegalSet = true; break;
+                    case "parent":
+                    {
+                        string parentId = CleanId(value);
+                        if (parentId != null) def.Parent = parentId;
+                        else problems.Add(Where(source, n) + "parent must be the id of another good (ignored).");
+                        break;
+                    }
                     case "price":
-                        if (Number(value, out number) && number > 0.0) def.Price = number;
+                        if (Number(value, out number) && number > 0.0) { def.Price = number; def.PriceSet = true; }
                         else { problems.Add(Where(source, n) + "price must be a number above zero."); bad = true; }
                         break;
                     case "spoils-in-days":
-                        if (Number(value, out number) && number >= 0.0) def.ShelfLifeDays = number;
+                        if (Number(value, out number) && number >= 0.0) { def.ShelfLifeDays = number; def.ShelfLifeSet = true; }
                         else { problems.Add(Where(source, n) + "spoils-in-days must be zero (never) or more."); bad = true; }
                         break;
                     case "affinity":
@@ -347,7 +442,7 @@ namespace RelativisticTrader.Core
 
             string id = CleanId(idText ?? fallbackId);
             if (id == null) { problems.Add(source + ": the id is missing or has characters other than letters, digits, - and _."); return null; }
-            if (def.Price <= 0.0 && !bad) { problems.Add(source + ": a price is required."); bad = true; }
+            if (def.Price <= 0.0 && def.Parent.Length == 0 && !bad) { problems.Add(source + ": a price is required."); bad = true; }
             if (bad) return null;
 
             def.Id = id;
@@ -374,7 +469,14 @@ namespace RelativisticTrader.Core
                 {
                     case "id": idText = value; break;
                     case "name": def.Name = value; break;
-                    case "solid": def.Solid = value; break;
+                    case "solid": def.Solid = value; def.SolidSet = true; break;
+                    case "parent":
+                    {
+                        string parentId = CleanId(value);
+                        if (parentId != null) def.Parent = parentId;
+                        else problems.Add(Where(source, n) + "parent must be the id of another economy (ignored).");
+                        break;
+                    }
                     case "suffix": if (value.Length > 0) suffixes.Add(value); break;
                     default:
                         problems.Add(Where(source, n) + "unknown key '" + key + "' (ignored).");
@@ -387,7 +489,7 @@ namespace RelativisticTrader.Core
 
             def.Id = id;
             if (string.IsNullOrEmpty(def.Name)) def.Name = id;
-            if (suffixes.Count > 0) def.Suffixes = suffixes.ToArray();
+            if (suffixes.Count > 0) { def.Suffixes = suffixes.ToArray(); def.SuffixesSet = true; }
             return def;
         }
     }
