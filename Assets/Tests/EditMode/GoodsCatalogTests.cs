@@ -490,5 +490,86 @@ namespace RelativisticTrader.Core.Tests
                 Assert.That(inv.Stock(4, b, 1.0), Is.EqualTo(inv.Normal(4, b)));
             });
         }
+
+        // ---- Parents ----
+
+        [Test]
+        public void AnEconomyKeepsWhatItDoesNotChangeFromItsParent()
+        {
+            string[] economies =
+            {
+                "id: trade\nname: Trade\nsolid: Cube\nsuffix: Exchange\nsuffix: Waypoint",
+                "id: military\nname: Military\nparent: trade",
+                "id: research\nname: Research\nparent: trade\nsolid: Octahedron\nsuffix: Lab",
+            };
+            TestGoods.WithCatalogue(economies, new[] { "id: stuff\nprice: 1" }, () =>
+            {
+                EconomyDef military = GoodsCatalog.Economies[GoodsCatalog.EconomyIndex("military")];
+                Assert.That(military.Name, Is.EqualTo("Military"));
+                Assert.That(military.Solid, Is.EqualTo("Cube"));
+                Assert.That(military.Suffixes, Is.EqualTo(new[] { "Exchange", "Waypoint" }));
+                EconomyDef research = GoodsCatalog.Economies[GoodsCatalog.EconomyIndex("research")];
+                Assert.That(research.Solid, Is.EqualTo("Octahedron"));
+                Assert.That(research.Suffixes, Is.EqualTo(new[] { "Lab" }));
+                Assert.That(GoodsCatalog.Problems, Is.Empty);
+            });
+        }
+
+        [Test]
+        public void AParentCanHaveAParentAndComesFromAnyFile()
+        {
+            string[] economies =
+            {
+                "id: spy\nparent: military",
+                "id: military\nparent: trade\nsolid: Tetrahedron",
+                "id: trade\nsolid: Cube\nsuffix: Exchange",
+            };
+            TestGoods.WithCatalogue(economies, new[] { Grain }, () =>
+            {
+                EconomyDef spy = GoodsCatalog.Economies[GoodsCatalog.EconomyIndex("spy")];
+                Assert.That(spy.Solid, Is.EqualTo("Tetrahedron"));
+                Assert.That(spy.Suffixes, Is.EqualTo(new[] { "Exchange" }));
+            });
+        }
+
+        [Test]
+        public void AGoodKeepsItsParentsPriceAndAffinitiesUnlessItChangesThem()
+        {
+            const string Fine = "id: fine-grain\nparent: grain\nprice: 60\naffinity: mining 0.9";
+            TestGoods.WithCatalogue(Economies, new[] { Grain, Fine }, () =>
+            {
+                GoodDef fine = GoodsCatalog.Goods[0].Id == "fine-grain" ? GoodsCatalog.Goods[0] : GoodsCatalog.Goods[1];
+                GoodDef grain = GoodsCatalog.Goods[0].Id == "grain" ? GoodsCatalog.Goods[0] : GoodsCatalog.Goods[1];
+                Assert.That(fine.Price, Is.EqualTo(60.0));
+                Assert.That(fine.Legal, Is.EqualTo("legal"));
+                Assert.That(fine.Affinity.ContainsKey("farm"), Is.True);
+                Assert.That(fine.Affinity["farm"].Sells, Is.EqualTo(grain.Affinity["farm"].Sells));
+                Assert.That(fine.Affinity.ContainsKey("mining"), Is.True);
+                Assert.That(grain.Affinity.ContainsKey("mining"), Is.False);
+                Assert.That(fine.Hash, Is.Not.EqualTo(grain.Hash));
+            });
+        }
+
+        [Test]
+        public void ABadParentIsReportedAndIgnored()
+        {
+            string[] economies =
+            {
+                "id: a\nparent: b\nsolid: Cube",
+                "id: b\nparent: a\nsolid: Octahedron",
+                "id: c\nparent: nothing-here\nsolid: Cube",
+            };
+            const string Orphan = "id: orphan\nparent: nothing-here\nprice: 5";
+            const string NoPrice = "id: noprice\nparent: nothing-here";
+            TestGoods.WithCatalogue(economies, new[] { Grain, Orphan, NoPrice }, () =>
+            {
+                Assert.That(GoodsCatalog.EconomyIndex("a"), Is.GreaterThanOrEqualTo(0));
+                Assert.That(GoodsCatalog.EconomyIndex("c"), Is.GreaterThanOrEqualTo(0));
+                Good g;
+                Assert.That(GoodsCatalog.TryFind("orphan", out g), Is.True);
+                Assert.That(GoodsCatalog.TryFind("noprice", out g), Is.False);
+                Assert.That(GoodsCatalog.Problems.Count, Is.GreaterThanOrEqualTo(4));
+            });
+        }
     }
 }
