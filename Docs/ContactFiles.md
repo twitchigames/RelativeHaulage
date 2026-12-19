@@ -6,7 +6,7 @@
 
 ```
 Assets/StreamingAssets/
-  News/       story: anything that happened out there (price shocks, border changes, later supernovae)
+  News/       news pings: anything that happened out there (price shocks, border changes, later supernovae)
   Missions/   mission types: an offer, what to do, the reward
   Comms/      options the player can ask the targeted station for over comms
   Hails/      messages sent to the player unasked, by a station or a ship
@@ -14,7 +14,7 @@ Assets/StreamingAssets/
   Mods/<mod>/ any of the above
 ```
 
-Pings carry prices only. They have no files here. Anything story-like goes in News.
+There are two kinds of ping. Price pings carry prices and have no files here. News pings carry news, and each file in News is one item a news ping can carry.
 
 ## Shared rules (same as Goods and Economies)
 
@@ -99,4 +99,4 @@ Trade, prices and docking already exist in code. Whether they move into files is
 5. Standing thresholds for offers, and whether failing a mission costs anything.
 6. How the player accepts a mission, and where active missions are listed.
 7. What hails are for in play.
-8. The design doc says border news rides on the pings. With pings price-only, the doc needs updating.
+8. When a news ping goes out: as soon as the event happens, or on a schedule like the monthly price ping.

@@ -1,4 +1,4 @@
-# A news item. DRAFT: nothing reads news files yet. Docs/ContactFiles.md has the full standard, and keys marked (proposal) there
+# A news item, sent out as a news ping. DRAFT: nothing reads news files yet. Docs/ContactFiles.md has the full standard, and keys marked (proposal) there
 # are waiting for a design decision.
 # id, name, parent   as for goods and economies
 # from               station, ship or any, then optional filters in any order: economy <id>, faction <id>, ship-kind <word>
