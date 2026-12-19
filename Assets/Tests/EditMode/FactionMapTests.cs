@@ -141,5 +141,29 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(r.BuyFactor(1e9), Is.GreaterThanOrEqualTo(0.97 - 1e-9));
             Assert.That(r.BuyFactor(-1e9), Is.LessThanOrEqualTo(1.03 + 1e-9));
         }
+
+        [Test]
+        public void TheSecondFactionStartsAtTheStarItIsGiven()
+        {
+            var procyon = new Vec3(-4.7, 10.4, 0.3);
+            for (int seed = 0; seed < 10; seed++)
+            {
+                var m = new FactionMap(seed, Vec3.Zero, null, procyon, "Procyon");
+                Assert.That(m[0].HomeStar, Is.EqualTo("Sol"));
+                Assert.That(m[1].HomeStar, Is.EqualTo("Procyon"));
+                Assert.That((m[1].Position - procyon).Length, Is.EqualTo(0.0), "seed " + seed);
+                Assert.That(m[2].HomeStar, Is.EqualTo(""));
+                Assert.That(m.AliveCount(0.0), Is.EqualTo(3));
+                Assert.That(m.Owner(procyon, 0.0), Is.EqualTo(1), "seed " + seed);
+            }
+        }
+
+        [Test]
+        public void WithoutAStarTheSecondFactionStartsAtASeededDistance()
+        {
+            var m = Make(4);
+            Assert.That(m[1].HomeStar, Is.EqualTo(""));
+            Assert.That(m[1].Position.Length, Is.InRange(m.Settings.RivalStartLy * 0.8 - 1e-9, m.Settings.RivalStartLy * 1.2 + 1e-9));
+        }
     }
 }

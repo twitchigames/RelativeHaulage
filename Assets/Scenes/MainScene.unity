@@ -463,6 +463,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fd5fd4774689cba4199389e86f649dc1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ShipController
+  universeSeed: 0
   starData: {fileID: 4900000, guid: 5c2f6ff838f4d484bb93172f8427cbba, type: 3}
   maxAccelerationG: 10
   allowReverseThrust: 0
@@ -473,14 +474,32 @@ MonoBehaviour:
   timeRateIndex: 0
   startYear: 2000
   assistGain: 3
-  autoBrakeMaxThrottle: 0.6
-  autoBrakeAlignDegrees: 5
   autoStopSpeedMetersPerSecond: 1
   maxGamma: 10000
+  factionCount: 24
+  factionHorizonYears: 1500
+  factionRivalStartLy: 12
+  factionSplitShare: 0.3
+  solFactionTilt: 1.15
+  factionDeathChance: 0.25
+  contestedMargin: 0.12
+  maxPriceEffect: 0.03
+  relationScale: 10
+  testRelation: 0
+  reactorWatts: 1000000000
+  reactorHalfLifeYears: 432.2
+  lifeSupportWatts: 200000000
+  systemsWatts: 50000000
+  capacitorRatingWatts: 3000000000
+  capacitorSecondsAtRating: 86400
+  shieldAreaSquareMetres: 10
+  shieldDrawFraction: 0.002
+  autopilotPowerMargin: 0.9
   autopilotThrottle: 0.6
   autopilotTopRate: 8
   autopilotMinRealSeconds: 0.5
   autopilotAlignDegrees: 0.001
+  autopilotAimMissKm: 500
   autopilotMaxTurnSeconds: 20
   autopilotOpeningStopMetersPerSecond: 100
   autopilotMinBurnSeconds: 2
@@ -488,9 +507,14 @@ MonoBehaviour:
   starStandoffAu: 1
   startingCredits: 1000
   holdCapacity: 100
+  stationStockPerHold: 10
+  stockHalfLifeYears: 5
+  priceImpact: 0.5
   stationListRangeLy: 1
-  contactRangeAu: 0.05
-  contactSpeedMetersPerSecond: 1000
+  settlementSpeedC: 0.1
+  shipyardChance: 0.01
+  tradeRangeKm: 11000
+  autopilotStandoffFraction: 0.9
 --- !u!114 &988097110
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -503,6 +527,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 00d22f2e336337c409890650efc8edd1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FlightHud
+  showDebugOverlay: 0
 --- !u!114 &988097111
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -523,6 +548,12 @@ MonoBehaviour:
   exposureIgnoreWithinLy: 1
   pickRadiusPixels: 14
   noseTargetRadiusPixels: 80
+  showStationIcons: 1
+  stationIconRangeAu: 5000
+  stationSizeKm: 100
+  stationIconMinPixels: 4
+  stationIconFadePower: 0.18
+  stationIconMaxPixels: 400
   cmbGlowDecades: 0
   cmbGlowFloor: 0.05
   hideStars: 0

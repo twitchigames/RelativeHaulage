@@ -238,7 +238,10 @@ public class ShipController : MonoBehaviour
             DeathChance = factionDeathChance,
             ContestedMargin = contestedMargin
         };
-        Factions = new FactionMap(universeSeed, Stars[StarCatalogue.SolIndex].Position, fs);
+        int procyon;
+        bool hasProcyon = Stars.TryFindByName("Procyon", out procyon);   // the second faction starts here, when the catalogue has it
+        Factions = new FactionMap(universeSeed, Stars[StarCatalogue.SolIndex].Position, fs,
+            hasProcyon ? Stars[procyon].Position : (Vec3?)null, "Procyon");
         Ownership = new StationOwnership(Factions, Stars, Stations);
     }
 
