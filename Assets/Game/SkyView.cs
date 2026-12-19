@@ -101,6 +101,19 @@ public class SkyView : MonoBehaviour
     public float stationIconFadePower = 0.18f;
     [Tooltip("Station Icon Max Pixels: The largest the icon is drawn, however close.")]
     public float stationIconMaxPixels = 400f;
+    [Tooltip("Show Station Models: When the ship is close and slow, draws the station's real 3D model where its icon would be and leaves the icon out. The models are the files under StreamingAssets/Stations.")]
+    public bool showStationModels = true;
+    [Tooltip("Station Model Range Km: The model is shown when the ship is within this many kilometres of the station.")]
+    public float stationModelRangeKm = 50000f;
+    [Tooltip("Station Model Max Speed: The model is shown only when the ship's speed relative to the station is below this, in metres per second. The model has no relativistic effects, so it is only right when the ship is slow.")]
+    public float stationModelMaxSpeed = 10000f;
+    [Tooltip("Station Model Render Scale: Models and their distances are multiplied by this before they go to the camera, which looks the same but keeps the camera's depth range small. 0.001 turns a kilometre into a metre.")]
+    public float stationModelRenderScale = 0.001f;
+    [Tooltip("Station Model Spin: How fast the model turns, in degrees a second.")]
+    public float stationModelSpin = 2f;
+    [Tooltip("Station Model Switch Heights: The screen height, as a fraction of the screen, below which each level of detail gives way to the next, most detailed first.")]
+    public float[] stationModelSwitchHeights = { 0.35f, 0.12f };
+    private StationModelView _models;
     private readonly StationIcons _stationIcons = new StationIcons();
     private readonly List<int> _iconCandidates = new List<int>();
     private float _iconRefreshAt;
@@ -500,8 +513,23 @@ public class SkyView : MonoBehaviour
     // second, because searching every station each frame is not needed.
     private void UpdateStationIcons(ShipState ship, float w, float h, float f)
     {
+        if (_models != null) _models.BeginFrame(verticalFovDegrees);
         if (!showStationIcons || _ship.Stations == null) return;
         double rangeLy = stationIconRangeAu * Units.AuInLightYears;
+        if (showStationModels && _models == null)
+        {
+            _models = new StationModelView(_ship);
+            _models.BeginFrame(verticalFovDegrees);
+        }
+        if (_models != null)
+        {
+            _models.RangeKm = showStationModels ? stationModelRangeKm : 0f;
+            _models.MaxSpeedMetresPerSecond = stationModelMaxSpeed;
+            _models.StationSizeKm = stationSizeKm;
+            _models.RenderScale = stationModelRenderScale;
+            _models.SpinDegreesPerSecond = stationModelSpin;
+            _models.SwitchHeights = stationModelSwitchHeights;
+        }
 
         if (Time.unscaledTime >= _iconRefreshAt)
         {
@@ -521,6 +549,7 @@ public class SkyView : MonoBehaviour
 
             float sx, sy;
             if (!Project(dir.X, dir.Y, dir.Z, w, h, f, out sx, out sy)) continue;
+            if (_models != null && _models.TryShow(i, dir, dist * Units.MetersPerLightYear, rearView)) continue;   // the real model is drawn instead of the icon
 
             // The true angular size, including the way aberration enlarges things ahead and shrinks them behind.
             double radiusLy = 0.5 * stationSizeKm * 1000.0 / Units.MetersPerLightYear;
