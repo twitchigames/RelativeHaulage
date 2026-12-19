@@ -42,6 +42,11 @@ namespace RelativisticTrader.Core
     public sealed class Faction
     {
         public string Name;
+        /// <summary>
+        /// The name of the star the faction spawns from, for the factions that start at a named star (Sol, Procyon), or empty.
+        /// It names the faction's folder of station models.
+        /// </summary>
+        public string HomeStar = "";
         public Vec3 Position;
         public double BirthYears;
         /// <summary>The faction this one split from, or -1 for the ones that were there from the start.</summary>
@@ -62,12 +67,20 @@ namespace RelativisticTrader.Core
         public FactionSettings Settings { get; private set; }
         private readonly List<Faction> _factions = new List<Faction>();
         private readonly uint _mix;
+        private readonly Vec3? _secondPosition;
+        private readonly string _secondHomeStar;
 
         public int Count { get { return _factions.Count; } }
         public Faction this[int index] { get { return _factions[index]; } }
 
-        public FactionMap(int worldSeed, Vec3 solPosition, FactionSettings settings = null)
+        /// <summary>
+        /// secondPosition and secondHomeStar, when given, put the second starting faction at a named star. Without them it
+        /// starts a seeded distance and direction from Sol, as the third one always does.
+        /// </summary>
+        public FactionMap(int worldSeed, Vec3 solPosition, FactionSettings settings = null, Vec3? secondPosition = null, string secondHomeStar = null)
         {
+            _secondPosition = secondPosition;
+            _secondHomeStar = secondHomeStar ?? "";
             Settings = settings ?? new FactionSettings();
             _mix = Market.Hash((uint)worldSeed ^ 0xFAC710E5u);
             Generate(solPosition);
@@ -104,6 +117,8 @@ namespace RelativisticTrader.Core
                     f.BirthYears = 0.0;
                     f.StartStrength = 1.0;
                     f.Position = k == 0 ? sol : sol + Direction(k, 20) * (s.RivalStartLy * (0.8 + 0.4 * U(k, 22)));
+                    if (k == 0) f.HomeStar = "Sol";
+                    if (k == 1 && _secondPosition.HasValue) { f.Position = _secondPosition.Value; f.HomeStar = _secondHomeStar; }
                 }
                 else
                 {
