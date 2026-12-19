@@ -82,6 +82,21 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void GrowingWhileAButtonIsHeldIsOneStep()
+        {
+            DesignerSession s = BallAndBeam();
+            s.Paint(s.Reach(Plate(s, "p1"), PaintScope.Whole, false, false, false), (f, p) => Red);
+            int painted = s.Book.Count;
+            var hold = new object();
+            foreach (double size in new[] { 220.0, 250.0, 280.0 }) s.Resize("p1", new Dictionary<string, double> { { "size", size } }, hold);
+            s.Undo();
+            Assert.IsFalse(s.Part("p1").Options.ContainsKey("size"), "back to how it was before the button was pressed");
+            Assert.AreEqual(painted, s.Surface.Faces.Count(f => s.Book.Own(f).HasValue));
+            s.Redo();
+            Assert.AreEqual(280.0, s.Part("p1").Options["size"]);
+        }
+
+        [Test]
         public void AMirroredPartIsPaintedToo()
         {
             DesignerSession s = BallAndBeam();

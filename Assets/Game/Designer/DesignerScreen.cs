@@ -239,27 +239,25 @@ public sealed class DesignerScreen : MonoBehaviour
         State.NewOptions = part.Options.ToDictionary(o => o.Key, o => o.Value);
     }
 
-    public void ResizeChosen(string option, double value)
+    /// <summary>
+    /// Gives the chosen part another size. If still names one of its sockets, that end seems to stay where it is and the other
+    /// one moves. Steps with the same hold are taken back as one.
+    /// </summary>
+    public void ResizeChosen(PartOption option, double value, string still = null, object hold = null)
     {
         DesignPart part = Session.Part(State.Chosen);
         if (part == null) return;
+        Vector3 before = still != null ? EndOfChosen(still) : Vector3.zero;
         Dictionary<string, double> options = PartsLibrary.Find(part.Type).Complete(part.Options);
-        options[option] = value;
-        Session.Resize(State.Chosen, options);
+        options[option.Key] = value;
+        Session.Resize(State.Chosen, options, hold);
+        if (still != null) _orbit.Follow(EndOfChosen(still) - before);
     }
 
     /// <summary>The chosen part as it stands in the design, or null.</summary>
     public PlacedPart ChosenPart
     {
         get { return State.Page == DesignerPage.Build && State.NewPart == null ? Session.Parts.FirstOrDefault(p => p.Part.Id == State.Chosen) : null; }
-    }
-
-    /// <summary>Makes a long part longer or shorter at one end. The end called still seems to stay where it is, and the other one moves.</summary>
-    public void StretchChosen(PartOption length, double value, string still)
-    {
-        Vector3 before = EndOfChosen(still);
-        ResizeChosen(length.Key, value);
-        _orbit.Follow(EndOfChosen(still) - before);
     }
 
     private Vector3 EndOfChosen(string socket)
@@ -275,7 +273,7 @@ public sealed class DesignerScreen : MonoBehaviour
         PartOption size = type.Options[0];   // the main size comes first
         double now = type.Complete(State.NewPart != null ? State.NewOptions : ChosenPart.Part.Options)[size.Key], next = PartSizing.Next(size, now, steps);
         if (State.NewPart != null) State.NewOptions[size.Key] = next;
-        else if (next != now) ResizeChosen(size.Key, next);
+        else if (next != now) ResizeChosen(size, next);
     }
 
     /// <summary>A point of the design in screen pixels from the bottom left. Z is how far it is in front of the camera.</summary>

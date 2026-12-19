@@ -19,6 +19,8 @@ namespace RelativisticTrader.Core
         {
             public Design Before, After;
             public PaintStep Paint;
+            /// <summary>Steps with the same object here belong to one press of a button, and are taken back as one.</summary>
+            public object Hold;
         }
 
         private readonly List<Step> _done = new List<Step>();
@@ -69,7 +71,18 @@ namespace RelativisticTrader.Core
 
         public void Add(string type, IReadOnlyDictionary<string, double> options, DesignJoint at) { Change(DesignSteps.Add(_design, type, options, at)); }
         public void Remove(string id) { Change(DesignSteps.Remove(_design, id)); }
-        public void Resize(string id, IReadOnlyDictionary<string, double> options) { Change(DesignSteps.Change(_design, id, options), new Dictionary<string, string> { { id, id } }); }
+        /// <summary>Gives a part other sizes. Steps in a row with the same hold count as one step for undo.</summary>
+        public void Resize(string id, IReadOnlyDictionary<string, double> options, object hold = null)
+        {
+            Step last = _done.Count > 0 ? _done[_done.Count - 1] : null;
+            bool goesOn = hold != null && last != null && ReferenceEquals(last.Hold, hold);
+            Change(DesignSteps.Change(_design, id, options), new Dictionary<string, string> { { id, id } });
+            Step made = _done[_done.Count - 1];
+            made.Hold = hold;
+            if (!goesOn || made == last) return;
+            made.Before = last.Before;
+            _done.Remove(last);
+        }
         /// <summary>Copies a part, with all that hangs on it and its paint, to the other side. Returns false if there is no free joint there.</summary>
         public bool Mirror(string id)
         {

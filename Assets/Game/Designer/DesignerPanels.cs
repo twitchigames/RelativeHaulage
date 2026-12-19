@@ -14,9 +14,9 @@ public sealed class DesignerPanels
     private static readonly Rect BrushPicture = new Rect(0.25f, 0.75f, 0.25f, 0.25f);
 
     private readonly DesignerScreen _screen;
-    private readonly PartCard _card;
+    private readonly PartHandles _handles;
     private readonly Texture2D _panel;
-    private GUIStyle _label, _soft, _head, _button, _field, _box, _small;
+    private GUIStyle _label, _soft, _head, _button, _field, _box, _small, _number;
     private Vector2 _leftScroll, _rightScroll;
     private List<FactionFolder> _factions;
     private string _sliding;              // the option whose slider is being moved, as part and option
@@ -25,7 +25,7 @@ public sealed class DesignerPanels
     public DesignerPanels(DesignerScreen screen)
     {
         _screen = screen;
-        _card = new PartCard(screen);
+        _handles = new PartHandles(screen);
         _panel = new Texture2D(1, 1);
         _panel.SetPixel(0, 0, new Color(0.05f, 0.07f, 0.11f, 0.95f));
         _panel.Apply();
@@ -40,7 +40,7 @@ public sealed class DesignerPanels
     public bool Covers(Vector2 at)
     {
         float x = at.x / Scale, y = Height - at.y / Scale;
-        return x < Side || x > Width - Side || y < Top || y > Height - Bottom || x < 0f || y < 0f || _card.Covers(new Vector2(x, y));
+        return x < Side || x > Width - Side || y < Top || y > Height - Bottom || x < 0f || y < 0f || _handles.Covers(new Vector2(x, y));
     }
 
     /// <summary>The part of the screen between the panels, as shares of it, counted from the bottom left.</summary>
@@ -61,7 +61,7 @@ public sealed class DesignerPanels
         EnsureStyles();
         Matrix4x4 before = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(Scale, Scale, 1f));
-        _card.Draw(new Rect(Side, Top, Width - Side * 2f, Height - Top - Bottom), ToPanel);
+        _handles.Draw(new Rect(Side, Top, Width - Side * 2f, Height - Top - Bottom), ToPanel);
         DrawTop();
         DrawBottom();
         DrawSide(new Rect(0f, Top, Side, Height - Top - Bottom), ref _leftScroll, true);
@@ -77,6 +77,7 @@ public sealed class DesignerPanels
         _head = new GUIStyle(_label) { fontSize = 16, fontStyle = FontStyle.Bold, normal = { textColor = Head } };
         _button = new GUIStyle(GUI.skin.button) { fontSize = 16, wordWrap = true };
         _small = new GUIStyle(_button) { fontSize = 13, alignment = TextAnchor.LowerCenter, wordWrap = false, padding = new RectOffset(0, 0, 0, 5) };
+        _number = new GUIStyle(_label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
         _field = new GUIStyle(GUI.skin.textField) { fontSize = 16, alignment = TextAnchor.MiddleLeft };
         _box = new GUIStyle(GUI.skin.box) { normal = { background = _panel } };
     }
@@ -162,9 +163,27 @@ public sealed class DesignerPanels
             GUILayout.Label(_screen.Session.Parts.Count + " parts", _soft);
             return;
         }
-        Heading(PartsLibrary.Find(part.Type).Name);
-        GUILayout.Label("Plus and minus change its size. Hold Shift for larger steps.", _label);
+        PartType type = PartsLibrary.Find(part.Type);
+        Dictionary<string, double> sizes = type.Complete(part.Options);
+        Heading(type.Name);
+        foreach (PartOption option in type.Options) DrawSize(option, sizes[option.Key]);
+        GUILayout.Space(Gap);
+        if (Button("Turn", false, part.At != null)) _screen.TurnPart(1);
+        if (Button("Mirror to the other side", false, part.At != null)) _screen.MirrorChosen();
+        if (Button("Add another like this")) _screen.CopyChosen();
+        if (Button("Remove")) _screen.RemoveChosen();
+        GUILayout.Label("The round arrows make it smaller or larger. Hold them to go on.", _soft);
         if (part.At != null) GUILayout.Label("Remove also takes away what hangs on it. Undo brings it back.", _soft);
+    }
+
+    private void DrawSize(PartOption option, double now)
+    {
+        GUILayout.BeginHorizontal();
+        GUILayout.Label(option.Name, _label, GUILayout.Width(74f), GUILayout.Height(Row));
+        if (Button("\u2212", false, PartSizing.CanShrink(option, now), GUILayout.Width(Row), GUILayout.Height(Row))) _screen.ResizeChosen(option, PartSizing.Next(option, now, -1));
+        GUILayout.Label(now.ToString("0"), _number, GUILayout.Height(Row));
+        if (Button("+", false, PartSizing.CanGrow(option, now), GUILayout.Width(Row), GUILayout.Height(Row))) _screen.ResizeChosen(option, PartSizing.Next(option, now, 1));
+        GUILayout.EndHorizontal();
     }
 
     private void DrawNewPart()
@@ -319,7 +338,7 @@ public sealed class DesignerPanels
 
     public void Dispose()
     {
-        _card.Dispose();
+        _handles.Dispose();
         Object.Destroy(_panel);
     }
 }
