@@ -28,6 +28,7 @@ There are two kinds of ping. Price pings carry prices and have no files here. Ne
 ## Fixed by the design (no file can change these)
 
 - Everything travels at light speed from where the sender is when it sends.
+- A news ping goes out a random time after the event, picked from the seed so it is the same every game.
 - Everything is dated on the sender's clock. News also carries when the event happened (issue #15: sort by arrival or by event).
 - Any reply from the player is a request with the light lag both ways.
 - Nothing pauses the game.
@@ -50,6 +51,7 @@ Placeholders in text: `{from}`, `{star}`, `{faction}`, `{target}`, `{good}`, `{q
 |---|---|---|
 | `trigger` | no | The event reported: `price-shock`, `border-change`, `station-founded` **(proposal)**, `station-lost`, `supernova`. |
 | `match` | yes | Narrows the trigger: `good <id>`, `direction up/down`, `economy <id>`, `faction <id>`. |
+| `delay-days` | no | **(proposal)** The range for the random wait between the event and the news ping, on the sender's clock: `delay-days 1-30`. |
 | `reach` | no | `system` or `galaxy`. Default `galaxy`. |
 | `access` | no | `free`, `local` or `all` (the two subscription tiers). Default `free`. |
 | `importance` | no | **(proposal)** `big` or `normal`. Big news is free; what counts as big is open. |
@@ -99,4 +101,4 @@ Trade, prices and docking already exist in code. Whether they move into files is
 5. Standing thresholds for offers, and whether failing a mission costs anything.
 6. How the player accepts a mission, and where active missions are listed.
 7. What hails are for in play.
-8. When a news ping goes out: as soon as the event happens, or on a schedule like the monthly price ping.
+8. How long the random wait before a news ping can be, and whether each news file sets its own range or one range covers all news.
