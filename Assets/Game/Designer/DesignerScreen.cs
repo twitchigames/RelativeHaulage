@@ -198,6 +198,7 @@ public sealed class DesignerScreen : MonoBehaviour
         bool first = Session.Bare.Parts.Count == 0;
         Session.AddAll(State.NewPart, WhereNewPartGoes());
         if (_snap.Collides) State.Message = "This part runs through another one. Undo takes it back.";
+        _snap = null;   // that joint is taken now
         if (first) { ShowDesign(); LookAtAll(); }
     }
 
