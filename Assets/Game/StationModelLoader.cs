@@ -35,7 +35,8 @@ public sealed class LoadedStationModel : IDisposable
 public static class StationModelLoader
 {
     /// <summary>
-    /// Loads every level of detail of a model as a child of parent. switchHeights are the screen heights (as a fraction of the
+    /// Loads every level of detail of a model as a child of parent. The model starts parked far below the scene, so that a
+    /// half-loaded model at the file's own size is never seen, and the caller moves it into place. switchHeights are the screen heights (as a fraction of the
     /// screen) below which each level gives way to the next one, most detailed first. Returns null if no level could be loaded.
     /// </summary>
     public static async Task<LoadedStationModel> Load(StationModel model, string name, Transform parent, float[] switchHeights)
@@ -43,6 +44,7 @@ public static class StationModelLoader
         var loaded = new LoadedStationModel();
         loaded.Root = new GameObject(name);
         loaded.Root.transform.SetParent(parent, false);
+        loaded.Root.transform.position = new Vector3(0f, -1e7f, 0f);   // parked far out of sight while it loads, at the file's own size; the caller places it
 
         var levels = new List<Renderer[]>();
         for (int i = 0; i < model.Paths.Length; i++)

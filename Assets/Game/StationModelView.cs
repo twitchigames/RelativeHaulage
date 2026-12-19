@@ -8,7 +8,9 @@ using RelativisticTrader.Core;
 /// when the ship has been away from it for a while.
 ///
 /// The model sits camera-relative and scaled down. Everything, its distance and its size, is multiplied by RenderScale, which
-/// looks the same from the ship but keeps the depth range small enough for the camera. The model is not given any
+/// looks the same from the ship but keeps the depth range small enough for the camera. The sky is drawn into the main-view
+/// window, which is smaller than the screen, so the model is put on the ray through the very pixel where the sky puts the
+/// station, and the camera's field of view is set to give the sky's pixels per unit of angle. The model is not given any
 /// relativistic effects, which is why it only shows when the ship is slow. Stars and icons are still drawn over the top of it.
 /// </summary>
 public sealed class StationModelView
@@ -47,8 +49,11 @@ public sealed class StationModelView
         _camera = Camera.main;
     }
 
-    /// <summary>Call once a frame before asking about any station: puts every model out of sight and frees the ones not wanted for a while.</summary>
-    public void BeginFrame(float verticalFovDegrees)
+    /// <summary>
+    /// Call once a frame before asking about any station: puts every model out of sight and frees the ones not wanted for a
+    /// while. focalPixels is the sky's focal length in pixels, the number that turns a tangent of angle into pixels.
+    /// </summary>
+    public void BeginFrame(float focalPixels)
     {
         if (!_lightChecked)
         {
@@ -64,7 +69,8 @@ public sealed class StationModelView
 
         if (_camera != null)
         {
-            _camera.fieldOfView = verticalFovDegrees;   // the same view as the sky, so the model lands where the icon would be
+            // The full-screen camera gets the sky's pixels per unit of angle, so a model is as big as the icon's true size says.
+            _camera.fieldOfView = 2f * Mathf.Atan(Screen.height / (2f * Mathf.Max(1f, focalPixels))) * Mathf.Rad2Deg;
             float far = Mathf.Max(100f, RangeKm * 1000f * RenderScale * 1.5f);
             _camera.farClipPlane = far;
             _camera.nearClipPlane = Mathf.Max(0.01f, far * 1e-5f);
@@ -90,11 +96,11 @@ public sealed class StationModelView
     }
 
     /// <summary>
-    /// Asks for a station's model. dir is where the ship sees the station, in the ship's own axes (the way the sky has them,
-    /// with the view along minus z), and distanceMetres is how far away it looks. Returns true if the model is on screen, so
-    /// the caller can leave out the icon.
+    /// Asks for a station's model. screenPosition is the screen pixel (from the top left, as the GUI has it) where the sky puts
+    /// the station, and distanceMetres is how far away it looks. Returns true if the model is on screen, so the caller can
+    /// leave out the icon.
     /// </summary>
-    public bool TryShow(int station, Vec3 dir, double distanceMetres, bool rearView)
+    public bool TryShow(int station, Vector2 screenPosition, double distanceMetres)
     {
         if (_camera == null || distanceMetres <= 0.0) return false;
 
@@ -121,14 +127,12 @@ public sealed class StationModelView
             return false;   // the icon stays until the model has arrived
         }
 
-        double dx = dir.X, dy = dir.Y, dz = dir.Z;
-        if (rearView) { dx = -dx; dz = -dz; }
-        if (dz >= -1e-6) { e.Showing = false; return false; }   // behind the ship
-        var view = new Vector3((float)dx, (float)dy, (float)-dz).normalized;   // the ship looks along -z, and Unity along +z
+        // On the ray through the pixel where the sky draws the station. Screen y counts from the bottom, the GUI's from the top.
+        Ray ray = _camera.ScreenPointToRay(new Vector3(screenPosition.x, Screen.height - screenPosition.y, 0f));
         float placed = (float)(distanceMetres * RenderScale);
 
         Transform t = e.Loaded.Root.transform;
-        t.position = _camera.transform.TransformPoint(view * placed);
+        t.position = _camera.transform.position + ray.direction * placed;   // the ray starts on the near plane, so measure from the camera itself
         t.localScale = Vector3.one * (e.FitScale * RenderScale);
         t.Rotate(Vector3.up, SpinDegreesPerSecond * Time.deltaTime, Space.Self);
         e.Loaded.Root.SetActive(true);

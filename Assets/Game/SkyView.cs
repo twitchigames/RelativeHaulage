@@ -513,13 +513,13 @@ public class SkyView : MonoBehaviour
     // second, because searching every station each frame is not needed.
     private void UpdateStationIcons(ShipState ship, float w, float h, float f)
     {
-        if (_models != null) _models.BeginFrame(verticalFovDegrees);
+        if (_models != null) _models.BeginFrame(f);
         if (!showStationIcons || _ship.Stations == null) return;
         double rangeLy = stationIconRangeAu * Units.AuInLightYears;
         if (showStationModels && _models == null)
         {
             _models = new StationModelView(_ship);
-            _models.BeginFrame(verticalFovDegrees);
+            _models.BeginFrame(f);
         }
         if (_models != null)
         {
@@ -549,7 +549,9 @@ public class SkyView : MonoBehaviour
 
             float sx, sy;
             if (!Project(dir.X, dir.Y, dir.Z, w, h, f, out sx, out sy)) continue;
-            if (_models != null && _models.TryShow(i, dir, dist * Units.MetersPerLightYear, rearView)) continue;   // the real model is drawn instead of the icon
+            // The real model is drawn instead of the icon, while the station is inside the window (the camera fills the screen, the sky does not).
+            if (_models != null && sx >= 0f && sx <= w && sy >= 0f && sy <= h
+                && _models.TryShow(i, new Vector2(HudLayout.View.x + sx, HudLayout.View.y + sy), dist * Units.MetersPerLightYear)) continue;
 
             // The true angular size, including the way aberration enlarges things ahead and shrinks them behind.
             double radiusLy = 0.5 * stationSizeKm * 1000.0 / Units.MetersPerLightYear;
