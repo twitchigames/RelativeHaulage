@@ -1,0 +1,18 @@
+# A channel: one way a message travels to the player. DRAFT: nothing reads channel files yet. Docs/ContactFiles.md has the full standard.
+# Every message goes at the speed of light from where the sender is when it sends, and carries the date it was sent on the
+# sender's clock. No file can change that, so there is no speed key.
+# kind         broadcast (to everyone, on a schedule), reply (only answers the player's requests) or direct (to the player, unasked)
+# sender       station or ship, one line each
+# every-days   for a broadcast, days between sends on the sender's clock (a month is 28 days)
+# range        galaxy, system, or a distance such as "0.5 ly" or "100 au"
+# access       free, local or all (local and all are the two subscription tiers)
+# charge       credits taken when the player sends a request on this channel
+#
+# The monthly ping every station sends. Commodity prices in it are free. The rest is read with a subscription.
+id: monthly-ping
+name: Monthly ping
+kind: broadcast
+sender: station
+every-days: 28
+range: galaxy
+access: free

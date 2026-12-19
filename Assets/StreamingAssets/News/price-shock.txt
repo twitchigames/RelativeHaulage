@@ -1,0 +1,26 @@
+# A news item. DRAFT: nothing reads news files yet. Docs/ContactFiles.md has the full standard, and keys marked (proposal) there
+# are waiting for a design decision.
+# id, name, parent   as for goods and economies
+# channel            the id of a channel that carries it, one line each
+# from               station, ship or any, then optional filters in any order: economy <id>, faction <id>, ship-kind <word>
+# weight             how likely it is picked against other items that fit, default 1
+# trigger            the game event it reports: price-shock, border-change, station-founded, station-lost, supernova
+# match              narrows the trigger, all lines must match: good <id>, direction up|down, economy <id>, faction <id>
+# importance         (proposal) big or normal
+# reach              system or galaxy
+# headline           one line
+# body               one paragraph per line
+# effect             (proposal) a shock this item causes: "price <good> x<factor> fade-years <n>"
+# Text can use {from}, {star}, {faction}, {good}, {event-date} and the others listed in the standard.
+#
+# Reports a price jump at the station that sends it. Price shocks do not exist in the economy yet.
+id: price-shock
+name: Price shock
+channel: monthly-ping
+from: station
+trigger: price-shock
+match: direction up
+importance: normal
+reach: galaxy
+headline: {good} prices jump at {from}
+body: Traders at {from} in the {star} system report a sharp rise in the price of {good} since {event-date}.

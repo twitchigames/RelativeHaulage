@@ -1,0 +1,10 @@
+# A channel. DRAFT: nothing reads channel files yet. See monthly-ping.txt for the keys and Docs/ContactFiles.md for the standard.
+# A station's answer to something the player asked over comms, as trade and price requests work today.
+# The charge is per request. Current prices set their own 5 credit charge in code (CommsLink.PricesCharge).
+id: comms-reply
+name: Comms reply
+kind: reply
+sender: station
+range: galaxy
+access: free
+charge: 0

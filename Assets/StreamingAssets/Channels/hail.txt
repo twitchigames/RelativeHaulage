@@ -1,0 +1,10 @@
+# A channel. DRAFT: nothing reads channel files yet. See monthly-ping.txt for the keys and Docs/ContactFiles.md for the standard.
+# A message sent to the player unasked, by a station or by a ship. Other ships are not built, and what a hail looks like in
+# play is open, so this file is only a placeholder for the shape.
+id: hail
+name: Hail
+kind: direct
+sender: station
+sender: ship
+range: 0.1 ly
+access: free
