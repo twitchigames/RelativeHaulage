@@ -47,6 +47,7 @@ public sealed class StationModelView
     private readonly Camera _camera;
     private RenderTexture _texture;
     private bool _lightChecked;
+    private Transform _light;   // the light this makes when the scene has none; it is turned with the station, see BeginFrame
     private bool _anyShowing;
     private float _near, _far;   // the clip planes the models on show this frame need
     private Quaternion _attitude = Quaternion.identity;   // how the galaxy's axes sit in the camera's view this frame
@@ -106,10 +107,14 @@ public sealed class StationModelView
             {
                 var lightObject = new GameObject("Station model light");
                 lightObject.transform.SetParent(_root, false);
-                lightObject.transform.rotation = Quaternion.Euler(40f, -30f, 0f);
                 lightObject.AddComponent<Light>().type = LightType.Directional;
+                _light = lightObject.transform;
             }
         }
+
+        // The light shines from one side of the station, whichever way the ship turns, so it turns with the station's
+        // orientation in the view and not with the camera. (It does not follow the spin.)
+        if (_light != null) _light.rotation = _camera.transform.rotation * _attitude * Quaternion.Euler(40f, -30f, 0f);
 
         // A picture the size of the window, so the models are drawn at the sky's own scale and the window clips them.
         int w = Mathf.Max(16, Mathf.RoundToInt(width)), h = Mathf.Max(16, Mathf.RoundToInt(height));
