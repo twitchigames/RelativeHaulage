@@ -9,10 +9,11 @@ namespace RelativisticTrader.Core
     public static class Optics
     {
         /// <summary>
-        /// Stars closer than this (in light-years, about 9,500 km) are skipped to avoid dividing by zero.
-        /// It is far smaller than any star's radius, so a ship can fly right up to a star's surface.
+        /// Stars closer than this (in light-years, about 9.5 metres) are skipped to avoid dividing by zero.
+        /// It is far smaller than any star's radius, so a ship can fly right up to a star's surface, and small enough
+        /// that a ship can fly about inside a station.
         /// </summary>
-        public const double MinDistance = 1e-12;
+        public const double MinDistance = 1e-15;
 
         /// <summary>The Sun's radius in light-years (695,700 km).</summary>
         public const double SolarRadiusLy = 7.353554802309249e-8;
