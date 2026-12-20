@@ -90,7 +90,7 @@ public sealed class StationModelView
         _light.enabled = ours;
         if (!ours) return;
         _muted.Clear();
-        foreach (Light other in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+        foreach (Light other in Object.FindObjectsByType<Light>())
             if (other != _light && other.enabled) { other.enabled = false; _muted.Add(other); }
     }
 
