@@ -46,7 +46,7 @@ namespace RelativisticTrader.Core
 
         private static void Tiles(PartsSolid s, double r, PartTiling tiling, int n, double port)
         {
-            const double Floor = 0.955, Gap = 0.055, Bevel = 0.05, FarSize = 0.95, OtherFloor = 0.93, OtherHeight = 0.08, OtherGap = 0.007;   // shares of the radius, or of a tile
+            const double Floor = 0.955, Gap = 0.055, Bevel = 0.05, FarSize = 0.95, PlainSize = 0.98, OtherFloor = 0.93, OtherHeight = 0.08, OtherGap = 0.007;   // shares of the radius, or of a tile
             if (s.Level == 1)   // one plain ball shows in all the grooves
                 foreach (PartsOutline.Tile t in PartsOutline.Ball(2)) s.Face(Scaled(t.Corners, r * 0.91), Groove, PartFaceRole.Floor);
             bool isOther = tiling != PartTiling.Hexagons;
@@ -61,7 +61,7 @@ namespace RelativisticTrader.Core
                 if (IsUnderPort(t.Corners, r, port)) continue;
                 if (isOther)
                 {
-                    if (tiling == PartTiling.Smooth || s.Level == 1) s.Face(Scaled(t.Corners, r), material);
+                    if (tiling == PartTiling.Smooth || s.Level == 1) s.Face(Scaled(t.Corners, r * PlainSize), material);
                     else s.BallPlate(Scaled(t.Corners, r), material, r * OtherHeight, r * OtherGap);
                     continue;
                 }

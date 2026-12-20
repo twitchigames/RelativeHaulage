@@ -40,7 +40,7 @@ public sealed partial class DesignerPanels
     public bool Covers(Vector2 at)
     {
         float x = at.x / Scale, y = Height - at.y / Scale;
-        return x < Side || x > Width - RightSide || y < Top || y > Height - Bottom || x < 0f || y < 0f || _handles.Covers(new Vector2(x, y)) || _gizmo.HoldsMouse || _icons.Contains(new Vector2(x, y));
+        return x < Side || x > Width - RightSide || y < Top || y > Height - Bottom || x < 0f || y < 0f || _handles.Covers(new Vector2(x, y)) || _gizmo.HoldsMouse || _tools.Contains(new Vector2(x, y)) || _sections.Contains(new Vector2(x, y));
     }
 
     /// <summary>The part of the screen between the panels, as shares of it, counted from the bottom left.</summary>
@@ -59,6 +59,7 @@ public sealed partial class DesignerPanels
         GUI.matrix = Matrix4x4.Scale(new Vector3(Scale, Scale, 1f));
         DrawHandles(new Rect(Side, Top, Width - Side - RightSide, Height - Top - Bottom));
         DrawTools();
+        DrawSections();
         DrawTop();
         DrawBottom();
         DrawSide(new Rect(0f, Top, Side, Height - Top - Bottom), ref _leftScroll, true);
@@ -112,8 +113,8 @@ public sealed partial class DesignerPanels
         GUI.Box(new Rect(0f, 0f, Width, Top), GUIContent.none, _box);
         GUILayout.BeginArea(new Rect(Pad, 9f, Width - Pad * 2f, Top - 14f));
         GUILayout.BeginHorizontal();
-        foreach (DesignerPage page in new[] { DesignerPage.Build, DesignerPage.Paint, DesignerPage.Decals, DesignerPage.Save })
-            if (Button(page.ToString(), State.Page == page, true, GUILayout.Width(84f), GUILayout.Height(Row))) { State.Page = page; State.NewPart = null; }
+        foreach (DesignerPage page in new[] { DesignerPage.Build, DesignerPage.Paint, DesignerPage.Save })   // the decals are a section of the Build page
+            if (Button(page.ToString(), State.Page == page || (page == DesignerPage.Build && State.Page == DesignerPage.Decals), true, GUILayout.Width(84f), GUILayout.Height(Row))) { State.Page = page; State.NewPart = null; }
         GUILayout.Space(Pad * 2f);
         if (Button("Undo", false, _screen.Session.CanUndo, GUILayout.Width(74f), GUILayout.Height(Row))) _screen.Undo();
         if (Button("Redo", false, _screen.Session.CanRedo, GUILayout.Width(74f), GUILayout.Height(Row))) _screen.Redo();
@@ -130,7 +131,7 @@ public sealed partial class DesignerPanels
     {
         get
         {
-            if (State.NewPart != null) return "Click to place it.   R turns.   + and - change the size.   Esc lets go.";
+            if (State.NewPart != null) return "Click to place it.   R turns.   + and - change the size.   Right click lets go.";
             if (State.Chosen != null) return "M mirrors.   C copies.   R turns a step.   Backspace puts it back on its joint.   Delete removes.   Hold Shift to drag without steps.";
             return "Pick a part on the left, or click a part of your design.";
         }

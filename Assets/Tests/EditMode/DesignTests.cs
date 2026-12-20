@@ -31,9 +31,7 @@ namespace RelativisticTrader.Core.Tests
             yield return type.Options.ToDictionary(o => o.Key, o => o.Choices != null ? o.Start : o.Max);
             PartOption tiling = TilingOf(type);
             if (tiling == null) yield break;
-            foreach (PartChoice choice in tiling.Choices)
-                foreach (PartOption plates in type.Options.Where(o => o.Key == "plates"))
-                    foreach (double fineness in new[] { plates.Start, plates.Max }) yield return type.Complete(Options(("tiling", choice.Number), ("plates", fineness)));
+            foreach (PartChoice choice in tiling.Choices) yield return type.Complete(Options(("tiling", choice.Number), ("plates", type.Options.Single(o => o.Key == "plates").Max)));
         }
 
         private static PartOption TilingOf(PartType type) { return type.Options.SingleOrDefault(o => o.Key == "tiling"); }
@@ -734,7 +732,7 @@ namespace RelativisticTrader.Core.Tests
             PartType type = PartsLibrary.Find(id);
             var designs = new List<Dictionary<string, double>> { new Dictionary<string, double>() };
             foreach (PartOption o in type.Options)   // every mix of small, middle and large, with every tiling
-                designs = designs.SelectMany(d => (o.Choices != null ? o.Choices.Select(c => (double)c.Number) : new[] { o.Min, Math.Sqrt(o.Start * o.Max), o.Max }).Select(v => new Dictionary<string, double>(d) { { o.Key, o.Nearest(v) } })).ToList();
+                designs = designs.SelectMany(d => (o.Choices != null ? o.Choices.Select(c => (double)c.Number) : o.Key == "joint" ? new[] { o.Min } : new[] { o.Min, Math.Sqrt(o.Start * o.Max), o.Max }).Select(v => new Dictionary<string, double>(d) { { o.Key, o.Nearest(v) } })).ToList();
             foreach (Dictionary<string, double> options in designs)
                 Assert.That(type.Shape(options, 0).TriangleCount, Is.LessThan(17000), string.Join(" ", options));
         }

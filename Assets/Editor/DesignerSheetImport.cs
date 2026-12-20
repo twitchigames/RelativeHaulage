@@ -5,6 +5,7 @@ using UnityEngine;
 /// <summary>
 /// Imports the material pictures of the designer the right way by their names, so nobody has to set them by hand:
 /// style_base and style_emit hold colours, style_normal is a normal map and style_mask holds plain numbers.
+/// Other pictures, such as the sheet of decals, keep the settings they were saved with.
 /// </summary>
 public sealed class DesignerSheetImport : AssetPostprocessor
 {
@@ -14,11 +15,13 @@ public sealed class DesignerSheetImport : AssetPostprocessor
     private void OnPreprocessTexture()
     {
         if (!assetPath.StartsWith(Folder, StringComparison.Ordinal)) return;
-        var importer = (TextureImporter)assetImporter;
         string name = System.IO.Path.GetFileNameWithoutExtension(assetPath);
-        importer.textureType = name.EndsWith("_normal", StringComparison.Ordinal) ? TextureImporterType.NormalMap : TextureImporterType.Default;
-        importer.sRGBTexture = name.EndsWith("_base", StringComparison.Ordinal) || name.EndsWith("_emit", StringComparison.Ordinal);
-        importer.alphaSource = name.EndsWith("_mask", StringComparison.Ordinal) ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
+        bool isColour = Is(name, "_base") || Is(name, "_emit"), isNormal = Is(name, "_normal"), isMask = Is(name, "_mask");
+        if (!isColour && !isNormal && !isMask) return;
+        var importer = (TextureImporter)assetImporter;
+        importer.textureType = isNormal ? TextureImporterType.NormalMap : TextureImporterType.Default;
+        importer.sRGBTexture = isColour;
+        importer.alphaSource = isMask ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
         importer.mipmapEnabled = true;
         importer.streamingMipmaps = false;
         importer.anisoLevel = SharpAtAnAngle;
@@ -27,4 +30,6 @@ public sealed class DesignerSheetImport : AssetPostprocessor
         importer.maxTextureSize = LargestSize;
         importer.textureCompression = TextureImporterCompression.CompressedHQ;
     }
+
+    private static bool Is(string name, string ending) { return name.EndsWith(ending, StringComparison.Ordinal); }
 }

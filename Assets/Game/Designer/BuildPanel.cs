@@ -8,27 +8,18 @@ using RelativisticTrader.Core;
 public sealed partial class DesignerPanels
 {
     private const int PartsInARow = 3;
-    private const float PartSize = 66f, PartGap = 4f, Icon = 48f, IconGap = 6f, Frame = 2f;
+    private const float PartSize = 66f, PartGap = 4f, Icon = 48f, IconGap = 6f, Frame = 2f, GroupGap = 18f;
     private static readonly Color Box = new Color(0.13f, 0.18f, 0.25f), BoxUnder = new Color(0.25f, 0.45f, 0.62f), Outline = new Color(0.24f, 0.31f, 0.4f);
 
-    private readonly HashSet<string> _folded = new HashSet<string>();   // the groups of parts that are closed
-    private Rect _icons;      // where the tools are, so that a click on them does not go to the design
+    private Rect _tools, _sections;   // where the icons are, so that a click on them does not go to the design
     private string _hint;     // the name of what the mouse is on
 
     // ---- The parts ----
 
     private void DrawParts()
     {
-        foreach (IGrouping<string, PartType> group in PartsLibrary.All.GroupBy(part => part.Group))
-        {
-            GUILayout.Space(Gap);
-            bool isFolded = _folded.Contains(group.Key);
-            if (GUILayout.Button((isFolded ? "+  " : "\u2212  ") + group.Key, _head))
-            {
-                if (isFolded) _folded.Remove(group.Key); else _folded.Add(group.Key);
-            }
-            if (!isFolded) DrawGroup(group.ToList());
-        }
+        Heading(State.Section);
+        DrawGroup(PartsLibrary.All.Where(part => part.Group == State.Section).ToList());
     }
 
     private void DrawGroup(List<PartType> parts)
@@ -68,24 +59,72 @@ public sealed partial class DesignerPanels
 
     // ---- The tools ----
 
+    /// <summary>The sections of parts, along the top of the view. The decals are one of them, although they have a page of their own.</summary>
+    private void DrawSections()
+    {
+        _sections = new Rect();
+        bool onDecals = State.Page == DesignerPage.Decals;
+        if (State.Page != DesignerPage.Build && !onDecals) return;
+        float left = Side + IconGap * 2f, top = Top + IconGap * 2f, x = left;
+        foreach (string section in PartGroups.All)
+        {
+            Texture picture = _screen.Pictures.Of(PartsLibrary.All.First(part => part.Group == section).Id);
+            if (!NextIcon(ref x, top, !onDecals && State.Section == section, section, inside => { if (picture != null) GUI.DrawTexture(inside, picture); })) continue;
+            if (State.Section != section) _leftScroll = Vector2.zero;
+            State.Page = DesignerPage.Build;
+            State.Section = section;
+        }
+        if (NextIcon(ref x, top, onDecals, "Decals", DrawDecalIcon)) { State.Page = DesignerPage.Decals; _screen.LetGo(); }
+        _sections = Rect.MinMaxRect(left, top, x, top + Icon);
+    }
+
+    private void DrawDecalIcon(Rect inside)
+    {
+        const string Mark = "Star";
+        if (Decals.Sheet != null) GUI.DrawTextureWithTexCoords(Shrunk(inside, 6f), Decals.Sheet, CellOf(DecalSheet.Marks.Contains(Mark) ? Mark : DecalSheet.Marks[0]));
+    }
+
+    private static Rect Shrunk(Rect place, float by) { return new Rect(place.x + by, place.y + by, place.width - by * 2f, place.height - by * 2f); }
+
     private void DrawTools()
     {
-        _icons = new Rect();
+        _tools = new Rect();
         if (State.Page != DesignerPage.Build) return;
         float left = Side + IconGap * 2f, top = Height - Bottom - Icon - IconGap * 2f, x = left;
         DrawTool(ref x, top, HandleTool.Size, "Size  (1)", DesignerIcons.Size);
         DrawTool(ref x, top, HandleTool.Move, "Move  (2)   " + AxesHint, DesignerIcons.Move);
         DrawTool(ref x, top, HandleTool.Turn, "Turn  (3)   " + AxesHint, DesignerIcons.Turn);
-        if (State.NewPart != null)
-        {
-            PartType type = PartsLibrary.Find(State.NewPart);
-            bool onSurface = _screen.GoesOnSurface(type);
-            x += IconGap * 3f;
-            if (NextIcon(ref x, top, State.FillAlike, onSurface ? "Fill all matching plates" : "Fill all matching joints", DesignerIcons.Fill)) State.FillAlike = !State.FillAlike;
-            if (!type.IsDetail && NextIcon(ref x, top, State.OnSurface, "Anywhere on a surface", DesignerIcons.OnSurface)) State.OnSurface = !State.OnSurface;
-            if (onSurface && NextIcon(ref x, top, State.ToMiddle, "In the middle of a plate", DesignerIcons.ToMiddle)) State.ToMiddle = !State.ToMiddle;
-        }
-        _icons = Rect.MinMaxRect(left, top, x, top + Icon);
+        if (State.NewPart != null) DrawPlacing(ref x, top, PartsLibrary.Find(State.NewPart));
+        DrawTilings(ref x, top);
+        _tools = Rect.MinMaxRect(left, top, x, top + Icon);
+    }
+
+    /// <summary>How the part in hand is placed.</summary>
+    private void DrawPlacing(ref float x, float top, PartType type)
+    {
+        bool onSurface = _screen.GoesOnSurface(type);
+        x += GroupGap;
+        if (NextIcon(ref x, top, State.FillAlike, onSurface ? "Fill all matching plates" : "Fill all matching joints", DesignerIcons.Fill)) State.FillAlike = !State.FillAlike;
+        if (!type.IsDetail && NextIcon(ref x, top, State.OnSurface, "Anywhere on a surface", DesignerIcons.OnSurface)) State.OnSurface = !State.OnSurface;
+        if (onSurface && NextIcon(ref x, top, State.ToMiddle, "In the middle of a plate", DesignerIcons.ToMiddle)) State.ToMiddle = !State.ToMiddle;
+    }
+
+    /// <summary>The tiles that the part in hand or the chosen one can have, and whether they are fine or coarse.</summary>
+    private void DrawTilings(ref float x, float top)
+    {
+        PartType type = _screen.CurrentType;
+        PartOption tiling = type != null ? type.Options.FirstOrDefault(o => o.Key == PartsLibrary.TilingKey) : null;
+        if (tiling == null) return;
+        Dictionary<string, double> now = type.Complete(_screen.CurrentOptions);
+        x += GroupGap;
+        foreach (PartChoice choice in tiling.Choices)
+            if (NextIcon(ref x, top, now[tiling.Key] == choice.Number, choice.Name, inside => TilingIcons.Draw((PartTiling)choice.Number, Shrunk(inside, 7f)))) _screen.SetOption(tiling, choice.Number);
+        PartOption plates = type.Options.FirstOrDefault(o => o.Key == PartsLibrary.PlatesKey);
+        if (plates == null) return;
+        x += GroupGap;
+        double size = now[plates.Key];
+        if (NextIcon(ref x, top, false, "Larger tiles", inside => DesignerIcons.Tiles(inside, 2, size > plates.Min))) _screen.SetOption(plates, plates.Nearest(size - plates.Step));
+        if (NextIcon(ref x, top, false, "Smaller tiles", inside => DesignerIcons.Tiles(inside, 5, size < plates.Max))) _screen.SetOption(plates, plates.Nearest(size + plates.Step));
     }
 
     private string AxesHint { get { return State.Axes == AdjustAxes.Part ? "along the part, X for the whole design" : "along the whole design, X for the part"; } }
@@ -184,6 +223,15 @@ public static class DesignerIcons
         Vector2 c = box.center;
         HandleInk.Path(new[] { c + new Vector2(-Half, -Half), c + new Vector2(Half, -Half), c + new Vector2(Half, Half), c + new Vector2(-Half, Half), c + new Vector2(-Half, -Half) }, 2.5f, i => Ink);
         Square(c, 4.5f, HandleInk.Calm);
+    }
+
+    /// <summary>A square divided into so many by so many tiles.</summary>
+    public static void Tiles(Rect box, int inARow, bool isAllowed)
+    {
+        const float Across = 28f;
+        float tile = Across / inARow;
+        for (int x = 0; x < inARow; x++) for (int y = 0; y < inARow; y++)
+            Square(box.center + new Vector2(x - (inARow - 1) * 0.5f, y - (inARow - 1) * 0.5f) * tile, tile * 0.5f - 1.5f, isAllowed ? Ink : HandleInk.Off);
     }
 
     private static void Square(Vector2 centre, float half, Color colour) { HandleInk.Line(centre - new Vector2(half, 0f), centre + new Vector2(half, 0f), half * 2f, colour); }

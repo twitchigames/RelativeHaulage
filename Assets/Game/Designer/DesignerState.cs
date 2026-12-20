@@ -42,6 +42,8 @@ public sealed class DesignerState
     public bool IsSpinning;
 
     // Building
+    /// <summary>The section of parts that is open, from PartGroups.</summary>
+    public string Section = PartGroups.Structure;
     /// <summary>The kind of part that is about to be placed, or null.</summary>
     public string NewPart;
     public Dictionary<string, double> NewOptions = new Dictionary<string, double>();

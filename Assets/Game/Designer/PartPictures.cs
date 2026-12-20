@@ -38,7 +38,8 @@ public sealed class PartPictures : IDisposable
         _camera.allowHDR = false;
     }
 
-    public bool IsReady { get { return _made.Count == PartsLibrary.All.Count; } }
+    /// <summary>Whether a picture was made this frame, so that more may follow.</summary>
+    public bool IsBusy { get; private set; }
 
     /// <summary>The picture of a kind of part, or null if it is not made yet.</summary>
     public Texture Of(string type)
@@ -47,10 +48,14 @@ public sealed class PartPictures : IDisposable
         return _made.TryGetValue(type, out picture) && picture.IsCreated() ? picture : null;
     }
 
-    /// <summary>Call once a frame, outside OnGUI.</summary>
-    public void MakeNext()
+    /// <summary>
+    /// Call once a frame, outside OnGUI. It makes the first picture of every section, which stands for the section, and all of the
+    /// section that is open.
+    /// </summary>
+    public void MakeNext(string section)
     {
-        PartType next = PartsLibrary.All.FirstOrDefault(type => Of(type.Id) == null);
+        PartType next = PartGroups.All.Select(group => PartsLibrary.All.First(type => type.Group == group)).Concat(PartsLibrary.All.Where(type => type.Group == section)).FirstOrDefault(type => Of(type.Id) == null);
+        IsBusy = next != null;
         if (next == null) return;
         RenderTexture old;
         if (_made.TryGetValue(next.Id, out old)) UnityEngine.Object.Destroy(old);   // the graphics card has lost it
@@ -59,8 +64,6 @@ public sealed class PartPictures : IDisposable
 
     private RenderTexture Make(PartType type)
     {
-        var picture = new RenderTexture(Pixels, Pixels, 24) { antiAliasing = Smoothing, name = type.Id };
-        picture.Create();
         Dictionary<string, double> options = type.Complete(null);
         PartShape shape = type.Shape(options, 0);
         var part = new PlacedPart(new DesignPart("picture", type.Id, options, null), shape, type.IsDetail ? Standing : DesignPlacement.Identity, shape.Faces, 1);
@@ -72,9 +75,13 @@ public sealed class PartPictures : IDisposable
         model.AddComponent<MeshFilter>().sharedMesh = mesh;
         model.AddComponent<MeshRenderer>().sharedMaterials = layers.Select(layer => _materials.Get(layer.Style, layer.Colour)).ToArray();
         Frame(mesh);
-        _camera.targetTexture = picture;
+        RenderTexture sharp = RenderTexture.GetTemporary(Pixels, Pixels, 24, RenderTextureFormat.Default, RenderTextureReadWrite.Default, Smoothing);
+        _camera.targetTexture = sharp;
         _camera.Render();
         _camera.targetTexture = null;
+        var picture = new RenderTexture(Pixels, Pixels, 0) { name = type.Id };   // a copy without depth and smoothing takes far less memory
+        Graphics.Blit(sharp, picture);
+        RenderTexture.ReleaseTemporary(sharp);
         UnityEngine.Object.DestroyImmediate(model);   // at once, or it would be in the next picture too
         UnityEngine.Object.Destroy(mesh);
         return picture;

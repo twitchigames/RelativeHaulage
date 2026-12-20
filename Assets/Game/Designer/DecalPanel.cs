@@ -43,9 +43,13 @@ public sealed partial class DesignerPanels
     {
         const float Size = 48f, Edge = 8f;
         Rect place = PictureButton(Size, Size, "", IsInHand(DecalSource.Mark, mark), () => Decals.PickMark(mark));
+        if (Decals.Sheet != null) GUI.DrawTextureWithTexCoords(new Rect(place.x + Edge, place.y + Edge, Size - Edge * 2f, Size - Edge * 2f), Decals.Sheet, CellOf(mark));
+    }
+
+    private static Rect CellOf(string mark)
+    {
         DecalStamp cell = DecalSheet.PictureOf(mark);
-        var from = new Rect((float)cell.From.U, (float)cell.From.V, (float)(cell.To.U - cell.From.U), (float)(cell.To.V - cell.From.V));
-        if (Decals.Sheet != null) GUI.DrawTextureWithTexCoords(new Rect(place.x + Edge, place.y + Edge, Size - Edge * 2f, Size - Edge * 2f), Decals.Sheet, from);
+        return new Rect((float)cell.From.U, (float)cell.From.V, (float)(cell.To.U - cell.From.U), (float)(cell.To.V - cell.From.V));
     }
 
     private Rect PictureButton(float wide, float high, string text, bool picked, Action pick)

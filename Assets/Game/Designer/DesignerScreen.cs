@@ -42,7 +42,7 @@ public sealed class DesignerScreen : MonoBehaviour
     private SurfaceFace _under;       // the face under the mouse
     private Snap _snap;               // where the new part would go
     private SurfaceFace _snapFace;    // the face it would stand on, or null if it goes on a joint
-    private Vector2 _pressedAt;
+    private float _rightMoved;        // how far the mouse has moved since the right button went down
     private bool _painting;
 
     private void Awake()
@@ -130,8 +130,8 @@ public sealed class DesignerScreen : MonoBehaviour
     private void Update()
     {
         _camera.rect = _panels.Free;   // follows the size of the window
-        _pace.Update(State.IsSpinning || !Pictures.IsReady);
-        Pictures.MakeNext();
+        _pace.Update(State.IsSpinning || Pictures.IsBusy);
+        Pictures.MakeNext(State.Section);
         ReadKeys();
         ReadMouse();
         ShowDesign();
@@ -150,7 +150,7 @@ public sealed class DesignerScreen : MonoBehaviour
         Decals.Turn(_spins, _spinTime);
         if (_spins.Count > 0 || !State.IsSpinning) return;
         State.IsSpinning = false;
-        State.Message = "Only living rings and O'Neill cylinders turn. Add one to see it spin.";
+        State.Message = "Nothing here turns yet. Living rings and O'Neill cylinders do.";
     }
 
     // ---- What the player does ----
@@ -163,7 +163,7 @@ public sealed class DesignerScreen : MonoBehaviour
         if (control && keys[Key.Z].wasPressedThisFrame) { if (shift) Redo(); else Undo(); return; }
         if (control && keys[Key.Y].wasPressedThisFrame) { Redo(); return; }
         if (State.Page == DesignerPage.Decals) { ReadDecalKeys(keys, shift); return; }
-        if (keys[Key.Escape].wasPressedThisFrame) { State.NewPart = null; State.Chosen = null; }
+        if (keys[Key.Escape].wasPressedThisFrame) LetGo();
         if (keys[Key.R].wasPressedThisFrame) TurnPart(shift ? -1 : 1);
         if (State.Page == DesignerPage.Build && (keys[Key.Equals].wasPressedThisFrame || keys[Key.NumpadPlus].wasPressedThisFrame)) StepSize(1);
         if (State.Page == DesignerPage.Build && (keys[Key.Minus].wasPressedThisFrame || keys[Key.NumpadMinus].wasPressedThisFrame)) StepSize(-1);
@@ -202,7 +202,7 @@ public sealed class DesignerScreen : MonoBehaviour
         if (mouse == null) return;
         Vector2 at = mouse.position.ReadValue(), moved = mouse.delta.ReadValue();
         bool free = !_panels.Covers(at);
-        if (mouse.rightButton.isPressed && moved != Vector2.zero) _orbit.Turn(moved);
+        ReadRightButton(mouse, free, moved);
         if (mouse.middleButton.isPressed && moved != Vector2.zero) _orbit.Slide(moved);
         float wheel = mouse.scroll.ReadValue().y;
         if (free && wheel != 0f) _orbit.Zoom(Mathf.Sign(wheel));
@@ -212,6 +212,24 @@ public sealed class DesignerScreen : MonoBehaviour
         else if (_painting && mouse.leftButton.isPressed) PaintUnderMouse();
         if (mouse.leftButton.wasReleasedThisFrame) Decals.Release();
         if (_painting && mouse.leftButton.wasReleasedThisFrame) { _painting = false; Session.EndStroke(); }
+    }
+
+    /// <summary>A drag turns the view. A click without a drag empties the hand.</summary>
+    private void ReadRightButton(Mouse mouse, bool free, Vector2 moved)
+    {
+        const float ClickPixels = 6f;   // a hand is never quite still
+        if (mouse.rightButton.wasPressedThisFrame) _rightMoved = free ? 0f : float.MaxValue;
+        if (mouse.rightButton.isPressed && moved != Vector2.zero) { _rightMoved += moved.magnitude; _orbit.Turn(moved); }
+        if (mouse.rightButton.wasReleasedThisFrame && _rightMoved < ClickPixels * DesignView.Scale) LetGo();
+    }
+
+    /// <summary>Empties the hand: no new part, no chosen one and no decal.</summary>
+    public void LetGo()
+    {
+        State.NewPart = null;
+        State.Chosen = null;
+        State.Message = "";
+        Decals.LetGo();
     }
 
     /// <summary>Works out what the mouse points at.</summary>
@@ -371,12 +389,21 @@ public sealed class DesignerScreen : MonoBehaviour
 
     private void StepSize(int steps)
     {
-        PartType type = PartsLibrary.Find(State.NewPart ?? (ChosenPart != null ? ChosenPart.Part.Type : ""));
+        PartType type = CurrentType;
         if (type == null) return;
         PartOption size = type.Options[0];   // the main size comes first
-        double now = type.Complete(State.NewPart != null ? State.NewOptions : ChosenPart.Part.Options)[size.Key], next = PartSizing.Next(size, now, steps);
-        if (State.NewPart != null) State.NewOptions[size.Key] = next;
-        else if (next != now) ResizeChosen(size, next);
+        SetOption(size, PartSizing.Next(size, type.Complete(CurrentOptions)[size.Key], steps));
+    }
+
+    /// <summary>The kind of the part in hand, or else of the chosen one, or null.</summary>
+    public PartType CurrentType { get { return PartsLibrary.Find(State.NewPart ?? (ChosenPart != null ? ChosenPart.Part.Type : null)); } }
+    public IReadOnlyDictionary<string, double> CurrentOptions { get { return State.NewPart != null ? State.NewOptions : ChosenPart.Part.Options; } }
+
+    /// <summary>Changes the part in hand, or else the chosen one.</summary>
+    public void SetOption(PartOption option, double value)
+    {
+        if (CurrentType.Complete(CurrentOptions)[option.Key] == value) return;
+        if (State.NewPart != null) State.NewOptions[option.Key] = value; else ResizeChosen(option, value);
     }
 
     /// <summary>A point of the design in screen pixels from the bottom left. Z is how far it is in front of the camera.</summary>

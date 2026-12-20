@@ -49,6 +49,13 @@ namespace RelativisticTrader.Core
     /// <summary>What a part tries to keep when it is turned to fit: its top up, its nose forward, or its length along the long side of a face.</summary>
     public enum PartKeeps { Up, Forward, Lengthwise }
 
+    /// <summary>The sections that the parts are sorted in.</summary>
+    public static class PartGroups
+    {
+        public const string Structure = "Structure", Habitation = "Habitation", Industry = "Industry", ShipModules = "Ship modules", Engines = "Engines", Details = "Details";
+        public static readonly IReadOnlyList<string> All = new[] { Structure, Habitation, Industry, ShipModules, Engines, Details };
+    }
+
     /// <summary>A kind of part in the library.</summary>
     public sealed class PartType
     {
@@ -58,11 +65,11 @@ namespace RelativisticTrader.Core
         /// <summary>The option that holds the full width of the part's couplings, and the kind of coupling it is for.</summary>
         public readonly string FitOption;
         /// <summary>A detail stands anywhere on a surface and has no sockets.</summary>
-        public bool IsDetail { get { return Group == PartsLibrary.DetailsGroup; } }
+        public readonly bool IsDetail;
         public readonly SocketKind FitKind;
         private readonly Func<IReadOnlyDictionary<string, double>, int, PartShape> _build;
 
-        internal PartType(string id, string name, string group, string fitOption, SocketKind fitKind, PartKeeps keeps,
+        internal PartType(string id, string name, string group, string fitOption, SocketKind fitKind, PartKeeps keeps, bool isDetail,
                           Func<IReadOnlyDictionary<string, double>, int, PartShape> build, params PartOption[] options)
         {
             Id = id;
@@ -71,6 +78,7 @@ namespace RelativisticTrader.Core
             FitOption = fitOption;
             FitKind = fitKind;
             Keeps = keeps;
+            IsDetail = isDetail;
             _build = build;
             Options = options;
         }
@@ -112,98 +120,15 @@ namespace RelativisticTrader.Core
     public static class PartsLibrary
     {
         public const int Levels = 3;
-        public const string DetailsGroup = "Details";
         internal const string JointKey = "joint";
+        /// <summary>The options for what tiles a part has and how fine they are.</summary>
+        public const string TilingKey = "tiling", PlatesKey = "plates";
 
-        private static PartOption Metres(string key, string name, double min, double max, double step, double start) { return new PartOption(key, name, min, max, step, start); }
-
-        private static PartOption Joint(double start = 48) { return Metres(JointKey, "Joint", 2, 400, 1, start); }
-
-        // ---- Skins ----
-
-        private const string PlatesKey = "plates", TilingKey = "tiling";
-        private const double UsualPlates = 3.0;
-
-        // Flat hexagons cannot close round a cylinder, because its sides only bend one way.
-        private static readonly PartTiling[] OnRounds = { PartTiling.Squares, PartTiling.Bricks, PartTiling.Planks, PartTiling.Bands, PartTiling.Triangles, PartTiling.Diamonds, PartTiling.Scales, PartTiling.Smooth };
-        private static readonly PartTiling[] OnWalls = OnRounds.Concat(new[] { PartTiling.Hexagons }).OrderBy(t => t).ToArray();
-        private static readonly PartTiling[] OnBalls = OnWalls;
-
-        private static readonly PartOption Plates = new PartOption(PlatesKey, "Plates", 1, 5, 1, UsualPlates);
-
-        private static PartOption Tiling(PartTiling start, PartTiling[] tilings)
-        {
-            return new PartOption(TilingKey, "Tiling", tilings.Select(t => new PartChoice((int)t, t.ToString())).ToArray(), (int)start);
-        }
-
-        /// <summary>A part with a skin that the player can divide in different ways.</summary>
-        private static Func<IReadOnlyDictionary<string, double>, int, PartShape> Skinned(Action<PartsSolid, IReadOnlyDictionary<string, double>> build, char? turns = null, bool isBounded = false)
-        {
-            return (o, level) => PartsSolid.Make(level, new PartSkin((PartTiling)(int)o[TilingKey], Math.Pow(2.0, (o[PlatesKey] - UsualPlates) / 2.0)), s => build(s, o), turns, isBounded);
-        }
-
-        private static PartType Port(string id, string name, string group, Func<IReadOnlyDictionary<string, double>, int, PartShape> build, params PartOption[] options)
-        {
-            return new PartType(id, name, group, JointKey, SocketKind.Port, PartKeeps.Up, build, options);
-        }
-
-        private static PartType Hull(string id, string name, Func<IReadOnlyDictionary<string, double>, int, PartShape> build, PartOption length)
-        {
-            return new PartType(id, name, "Ship", "width", SocketKind.Hull, PartKeeps.Up, build, Metres("width", "Width", 20, 300, 2, 60), length, Plates, Tiling(PartTiling.Squares, OnWalls));
-        }
-
-        private static PartType Detail(string id, string name, PartKeeps keeps, Func<IReadOnlyDictionary<string, double>, int, PartShape> build, double start, params PartOption[] more)
-        {
-            var options = new List<PartOption> { Metres("size", "Size", 0.5, 200, 0.5, start) };
-            options.AddRange(more);
-            return new PartType(id, name, DetailsGroup, "size", SocketKind.Port, keeps, build, options.ToArray());
-        }
-
+        /// <summary>Every part, in the order of the sections and as it is shown.</summary>
         public static readonly IReadOnlyList<PartType> All = new[]
         {
-            Port("ball", "Armoured ball", "Structure", Skinned((s, o) => PartsStation.Ball(s, o["size"], o["joint"], (int)o["plates"]), isBounded: true),
-                 Metres("size", "Size", 4, 5000, 1, 200), Joint(), new PartOption("plates", "Plates", 4, 8, 2, 6), Tiling(PartTiling.Hexagons, OnBalls)),
-            Port("pole", "Beam", "Structure", Skinned((s, o) => PartsStation.Pole(s, o["length"], o["joint"])), Metres("length", "Length", 5, 5000, 1, 300), Joint(), Plates, Tiling(PartTiling.Squares, OnWalls)),
-            Port("collar", "Adapter", "Structure", (o, l) => PartsStation.Collar(o["joint"], o["end"], l), Joint(), Metres("end", "Far joint", 2, 400, 1, 72)),
-            Port("hub", "Hexagon hub", "Structure", Skinned((s, o) => PartsStation.Hub(s, o["size"], o["joint"])), Metres("size", "Size", 5, 2000, 1, 150), Joint(), Plates, Tiling(PartTiling.Squares, OnWalls)),
-            Port("frame", "Hexagon frame", "Structure", Skinned((s, o) => PartsStation.Frame(s, o["size"], o["joint"])), Metres("size", "Size", 15, 5000, 1, 420), Joint(), Plates, Tiling(PartTiling.Squares, OnWalls)),
-            Port("ring", "Living ring", "Living", Skinned((s, o) => PartsStation.Ring(s, o["size"], o["joint"]), 'Y'), Metres("size", "Size", 15, 5000, 1, 360), Joint(), Plates, Tiling(PartTiling.Squares, OnRounds)),
-            Port("drum", "O'Neill cylinder", "Living", Skinned((s, o) => PartsStation.Drum(s, o["size"], o["length"], o["joint"]), 'Z'),
-                 Metres("size", "Size", 8, 5000, 1, 180), Metres("length", "Length", 10, 8000, 1, 320), Joint(), Plates, Tiling(PartTiling.Squares, OnRounds)),
-            Port("deck", "Landing deck", "Industry", Skinned((s, o) => PartsStation.Deck(s, o["size"], o["reach"], o["joint"])),
-                 Metres("size", "Pad size", 40, 300, 5, 100), Metres("reach", "Arm", 10, 200, 5, 30), Joint(24), Plates, Tiling(PartTiling.Squares, OnWalls)),
-            Port("rack", "Container rack", "Industry", (o, l) => PartsStation.Rack(o["size"], (int)o["bays"], o["joint"], l),
-                 Metres("size", "Size", 10, 300, 5, 110), new PartOption("bays", "Bays", 1, 8, 1, 4), Joint()),
-            Port("tank", "Tank", "Industry", Skinned((s, o) => PartsStation.Tank(s, o["size"], o["length"], o["joint"])),
-                 Metres("size", "Size", 5, 400, 1, 110), Metres("length", "Length", 10, 800, 2, 220), Joint(), Plates, Tiling(PartTiling.Squares, OnRounds)),
-            Port("fins", "Heat fins", "Industry", (o, l) => PartsStation.Fins(o["size"], o["length"], o["joint"], l),
-                 Metres("size", "Size", 10, 600, 5, 200), Metres("length", "Length", 10, 800, 5, 180), Joint()),
-            Port("dish", "Dish", "Industry", (o, l) => PartsStation.Dish(o["size"], o["joint"], l), Metres("size", "Size", 10, 500, 5, 140), Joint(24)),
-            Port("spire", "Spire", "Industry", Skinned((s, o) => PartsStation.Spire(s, o["height"], o["joint"])), Metres("height", "Height", 10, 1000, 5, 300), Joint(), Plates, Tiling(PartTiling.Squares, OnWalls)),
-            Hull("nose", "Nose", Skinned((s, o) => PartsShip.Nose(s, o["width"], o["length"])), Metres("length", "Length", 20, 400, 5, 85)),
-            Hull("hull", "Hull section", Skinned((s, o) => PartsShip.Hull(s, o["width"], o["length"])), Metres("length", "Length", 30, 400, 5, 80)),
-            Hull("engine", "Engine block", Skinned((s, o) => PartsShip.Engine(s, o["width"], o["length"])), Metres("length", "Length", 20, 300, 5, 60)),
-            new PartType("bridge", "Bridge", "Ship", JointKey, SocketKind.Port, PartKeeps.Up, (o, l) => PartsShip.Bridge(o["size"], o["joint"], l),
-                         Metres("size", "Size", 10, 200, 2, 34), Joint(12)),
-            new PartType("wing", "Wing", "Ship", JointKey, SocketKind.Port, PartKeeps.Forward, Skinned((s, o) => PartsShip.Wing(s, o["span"], o["chord"], o["joint"])),
-                         Metres("span", "Span", 10, 400, 5, 60), Metres("chord", "Depth", 10, 300, 5, 60), Joint(12), Plates, Tiling(PartTiling.Squares, OnWalls)),
-
-            Detail("mast", "Antenna mast", PartKeeps.Up, (o, l) => PartsDetails.Mast(o["size"], l), 30),
-            Detail("scanner", "Dish on an arm", PartKeeps.Up, (o, l) => PartsDetails.Scanner(o["size"], l), 18),
-            Detail("dome", "Sensor dome", PartKeeps.Up, (o, l) => PartsDetails.Dome(o["size"], l), 16),
-            Detail("solar", "Solar wing", PartKeeps.Lengthwise, (o, l) => PartsDetails.SolarWing(o["size"], (int)o["panels"], l), 60, new PartOption("panels", "Panels", 2, 8, 1, 5)),
-            Detail("radiator", "Radiator panel", PartKeeps.Lengthwise, (o, l) => PartsDetails.Radiator(o["size"], l), 24),
-            Detail("pipes", "Pipes", PartKeeps.Lengthwise, (o, l) => PartsDetails.Pipes(o["size"], l), 24),
-            Detail("bottles", "Gas bottles", PartKeeps.Lengthwise, (o, l) => PartsDetails.Bottles(o["size"], l), 14),
-            Detail("vent", "Vent", PartKeeps.Up, (o, l) => PartsDetails.Vent(o["size"], l), 10),
-            Detail("hatch", "Airlock", PartKeeps.Up, (o, l) => PartsDetails.Hatch(o["size"], l), 8),
-            Detail("ladder", "Ladder", PartKeeps.Lengthwise, (o, l) => PartsDetails.Ladder(o["size"], l), 16),
-            Detail("crane", "Crane arm", PartKeeps.Lengthwise, (o, l) => PartsDetails.Crane(o["size"], l), 34),
-            Detail("clamp", "Docking clamp", PartKeeps.Up, (o, l) => PartsDetails.Clamp(o["size"], l), 18),
-            Detail("thruster", "Steering thrusters", PartKeeps.Up, (o, l) => PartsDetails.Thruster(o["size"], l), 8),
-            Detail("lamp", "Navigation light", PartKeeps.Up, (o, l) => PartsDetails.Lamp(o["size"], (int)o["colour"], l), 4, new PartOption("colour", "Colour", 1, 5, 1, 1)),
-            Detail("boxes", "Equipment", PartKeeps.Lengthwise, (o, l) => PartsDetails.Boxes(o["size"], (int)o["pattern"], l), 14, new PartOption("pattern", "Pattern", 1, 4, 1, 1)),
-        };
+            CatalogueStructure.Types, CatalogueHabitation.Types, CatalogueIndustry.Types, CatalogueShipModules.Types, CatalogueEngines.Types, CatalogueDetails.Types
+        }.SelectMany(types => types).ToArray();
 
         private static readonly Dictionary<string, PartType> ById = All.ToDictionary(t => t.Id);
 

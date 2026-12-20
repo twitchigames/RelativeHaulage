@@ -73,7 +73,7 @@ namespace RelativisticTrader.Core
                 case PartTiling.Scales: across = isStrip ? 1 : count(width, 1.0); along = count(length, ScaleLength); break;
                 case PartTiling.Hexagons: across = count(width, HexagonWidth); along = even(length, HexagonWidth * RowShare); break;
                 case PartTiling.Triangles: across = count(width, TriangleWidth); along = isStrip ? count(length, TriangleWidth * RowShare) : even(length, TriangleWidth * RowShare); break;
-                case PartTiling.Diamonds: across = even(width, DiamondWidth / 2.0); along = even(length, DiamondLength / 2.0); break;
+                case PartTiling.Diamonds: across = even(width, DiamondWidth / 2.0); along = isStrip ? count(length, DiamondLength / 2.0) : even(length, DiamondLength / 2.0); break;
                 default: across = count(width, 1.0); along = count(length, 1.0); break;
             }
             lock (Walls)
@@ -150,7 +150,7 @@ namespace RelativisticTrader.Core
         {
             for (int i = 0; i <= across; i++)
                 for (int j = 0; j <= along; j++)
-                    if ((i + j) % 2 == 1)
+                    if ((i + j) % 2 == 0)   // so that even the smallest wall has a whole one in its middle
                         yield return new[] { new Vec3((double)i / across, (j - 1.0) / along, 0), new Vec3((i + 1.0) / across, (double)j / along, 0), new Vec3((double)i / across, (j + 1.0) / along, 0), new Vec3((i - 1.0) / across, (double)j / along, 0) };
         }
 
@@ -185,7 +185,7 @@ namespace RelativisticTrader.Core
         public static PartsOutline.Tile[] OfBall(PartTiling tiling, int plates)
         {
             if (tiling == PartTiling.Hexagons) return PartsOutline.Ball(plates);
-            if (tiling == PartTiling.Smooth) return PartsOutline.Ball(plates < 8 ? 2 : 4);
+            if (tiling == PartTiling.Smooth) return PartsOutline.Ball(4);
             lock (Balls)
             {
                 PartsOutline.Tile[] tiles;
