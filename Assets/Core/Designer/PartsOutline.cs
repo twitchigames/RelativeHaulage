@@ -8,7 +8,19 @@ namespace RelativisticTrader.Core
     {
         private const double Tiny = 1e-9;
 
-        public static Vec3 Normal(Vec3[] corners) { return Geometry.AreaVector(corners).Normalized(); }
+        public static Vec3 Normal(Vec3[] corners)
+        {
+            Vec3 sum = Vec3.Zero;
+            for (int i = 2; i < corners.Length; i++) sum += Geometry.Cross(corners[i - 1] - corners[0], corners[i] - corners[0]);
+            return sum.Normalized();
+        }
+
+        public static Vec3 Middle(Vec3[] corners)
+        {
+            Vec3 sum = Vec3.Zero;
+            for (int i = 0; i < corners.Length; i++) sum += corners[i];
+            return sum / corners.Length;
+        }
 
         /// <summary>A regular outline. Its first side faces +X.</summary>
         public static Vec3[] Regular(int sides, double radius, double z)
@@ -44,43 +56,49 @@ namespace RelativisticTrader.Core
             return Slanted(x, y, (x + y - cut) / Math.Sqrt(2.0), z, Math.PI / 4.0);
         }
 
-        public static double InnerRadius(Vec3[] corners)
+        /// <summary>For every side, the way from it to the inside, with length 1. An inset outline has the same ones.</summary>
+        public static Vec3[] Inward(Vec3[] corners)
         {
-            Vec3 middle = Geometry.Mean(corners), normal = Normal(corners);
+            Vec3 normal = Normal(corners);
+            var inward = new Vec3[corners.Length];
+            for (int i = 0; i < corners.Length; i++) inward[i] = Geometry.Cross(normal, corners[(i + 1) % corners.Length] - corners[i]).Normalized();
+            return inward;
+        }
+
+        public static double InnerRadius(Vec3[] corners) { return InnerRadius(corners, Inward(corners)); }
+
+        public static double InnerRadius(Vec3[] corners, Vec3[] inward)
+        {
+            Vec3 middle = Middle(corners);
             double least = double.MaxValue;
-            for (int i = 0; i < corners.Length; i++) least = Math.Min(least, (middle - corners[i]).Dot(Inward(corners, i, normal)));
+            for (int i = 0; i < corners.Length; i++) least = Math.Min(least, (middle - corners[i]).Dot(inward[i]));
             return least;
         }
 
-        private static Vec3 Inward(Vec3[] c, int side, Vec3 normal)
-        {
-            return Geometry.Cross(normal, (c[(side + 1) % c.Length] - c[side]).Normalized());
-        }
-
         /// <summary>The outline with every side moved inward by the same distance.</summary>
-        public static Vec3[] Inset(Vec3[] corners, double distance)
+        private static Vec3[] Inset(Vec3[] corners, Vec3[] inward, double distance)
         {
-            Vec3 normal = Normal(corners);
             var moved = new Vec3[corners.Length];
             for (int i = 0; i < corners.Length; i++)
             {
-                Vec3 u = Inward(corners, (i + corners.Length - 1) % corners.Length, normal), v = Inward(corners, i, normal);
+                Vec3 u = inward[i == 0 ? corners.Length - 1 : i - 1], v = inward[i];
                 moved[i] = corners[i] + (u + v) * (distance / Math.Max(1.0 + u.Dot(v), Tiny));
             }
             return moved;
         }
 
-        /// <summary>Like Inset, but by less if the outline is too narrow somewhere to keep all its sides.</summary>
-        public static Vec3[] InsetSafely(Vec3[] corners, double distance)
+        /// <summary>The same, but by less if the outline is too narrow somewhere to keep all its sides.</summary>
+        public static Vec3[] InsetSafely(Vec3[] corners, Vec3[] inward, double distance)
         {
             for (int tries = 0; tries < 12; tries++, distance *= 0.6)
             {
-                Vec3[] moved = Inset(corners, distance);
+                Vec3[] moved = Inset(corners, inward, distance);
                 bool whole = true;
-                for (int i = 0; i < corners.Length; i++)
+                for (int i = 0; i < corners.Length && whole; i++)
                 {
-                    int j = (i + 1) % corners.Length;
-                    whole &= (moved[j] - moved[i]).Dot(corners[j] - corners[i]) > 0.1 * (corners[j] - corners[i]).SqrLength;
+                    int j = i + 1 == corners.Length ? 0 : i + 1;
+                    Vec3 side = corners[j] - corners[i];
+                    whole = (moved[j] - moved[i]).Dot(side) > 0.1 * side.SqrLength;
                 }
                 if (whole) return moved;
             }
@@ -90,10 +108,10 @@ namespace RelativisticTrader.Core
         /// <summary>Whether an outline lies inside another one in the same plane, or right on its edge.</summary>
         public static bool Contains(Vec3[] outer, Vec3[] inner, double tolerance)
         {
-            Vec3 normal = Normal(outer);
+            Vec3[] inward = Inward(outer);
             for (int i = 0; i < outer.Length; i++)
                 foreach (Vec3 p in inner)
-                    if ((p - outer[i]).Dot(Inward(outer, i, normal)) < -tolerance) return false;
+                    if ((p - outer[i]).Dot(inward[i]) < -tolerance) return false;
             return true;
         }
 

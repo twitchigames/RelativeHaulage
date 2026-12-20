@@ -77,7 +77,7 @@ namespace RelativisticTrader.Core
                 PartType type = PartsLibrary.Find(p.Type);
                 if (type == null) return "This game has no part called '" + p.Type + "'.";
                 if (shapes.ContainsKey(p.Id)) return "There are two parts called " + p.Id + ".";
-                PartShape shape = type.Shape(p.Options, PartsLibrary.Levels - 1);
+                PartShape shape = ShapeOf(p);
                 if ((p.At == null) != (shapes.Count == 0)) return "Part " + p.Id + (p.At == null ? " hangs on nothing." : " comes before the part it hangs on.");
                 if (p.At == null && type.IsDetail) return "A design cannot start with " + type.Name + ". It stands on another part.";
                 if (p.At != null)
@@ -240,7 +240,7 @@ namespace RelativisticTrader.Core
         /// <summary>The same turn as a number from 0 up to a full turn.</summary>
         internal static int InRange(int turn, int around) { return (turn % around + around) % around; }
 
-        internal static Design With(Design design, List<DesignPart> parts, int lastNumber) { return new Design(design.Name, design.Kind, parts, design.Paint, lastNumber); }
+        internal static Design With(Design design, List<DesignPart> parts, int lastNumber) { return new Design(design.Name, design.Kind, parts, design.Paint, lastNumber, design.Decals); }
 
         private static Design Checked(Design design)
         {
@@ -274,7 +274,7 @@ namespace RelativisticTrader.Core
 
         // ---- Where everything is ----
 
-        internal static PartShape ShapeOf(DesignPart part, int level = PartsLibrary.Levels - 1) { return PartsLibrary.Find(part.Type).Shape(part.Options, level); }
+        internal static PartShape ShapeOf(DesignPart part, int level = PartsLibrary.Levels - 1) { return part.Shape(level); }
 
         /// <summary>The place of every part, by its id.</summary>
         public static Dictionary<string, DesignPlacement> Placements(Design design)
@@ -341,7 +341,7 @@ namespace RelativisticTrader.Core
         public static List<PlacedPart> Build(Design design, int level)
         {
             Dictionary<string, DesignPlacement> places = Placements(design);
-            HashSet<(string, string)> covered = CoveredSockets(design, places, level);
+            Dictionary<string, List<string>> covered = CoveredSockets(design, places, level);
             var turning = new HashSet<string>();
             var built = new List<PlacedPart>();
             var rides = new Dictionary<string, string>();
@@ -349,34 +349,38 @@ namespace RelativisticTrader.Core
             foreach (DesignPart p in design.Parts)
             {
                 PartShape shape = ShapeOf(p, level);
+                List<string> hidden;
+                covered.TryGetValue(p.Id, out hidden);
                 rides[p.Id] = p.At == null ? null : rides[p.At.Part] ?? (p.At.Spot != null && turning.Contains(p.At.Part) ? p.At.Part : null);
                 if (shape.Turns != null) turning.Add(p.Id);
-                built.Add(new PlacedPart(p, shape, places[p.Id], Without(shape.Faces, s => covered.Contains((p.Id, s))), pad, rides[p.Id]));
+                built.Add(new PlacedPart(p, shape, places[p.Id], shape.Without(hidden), pad, rides[p.Id]));
                 pad += shape.Pads.Count;
             }
             return built;
         }
 
         /// <summary>Two parts that meet would have two faces in the same place. A face goes if the other one covers all of it. Both stay if the part was moved or turned, so that no hole shows.</summary>
-        private static HashSet<(string, string)> CoveredSockets(Design design, Dictionary<string, DesignPlacement> places, int level)
+        private static Dictionary<string, List<string>> CoveredSockets(Design design, Dictionary<string, DesignPlacement> places, int level)
         {
-            var covered = new HashSet<(string, string)>();
+            var covered = new Dictionary<string, List<string>>();
+            Action<string, string> cover = (part, socket) =>
+            {
+                List<string> sockets;
+                if (!covered.TryGetValue(part, out sockets)) covered[part] = sockets = new List<string>();
+                sockets.Add(socket);
+            };
+            var parts = new Dictionary<string, DesignPart>();
             foreach (DesignPart p in design.Parts)
             {
+                parts[p.Id] = p;
                 if (p.At == null || p.At.Spot != null || p.At.Shift != null) continue;
-                PartFace own = FaceOn(ShapeOf(p, level), p.At.Own), other = FaceOn(ShapeOf(design.Part(p.At.Part), level), p.At.Socket);
+                PartFace own = ShapeOf(p, level).FaceOn(p.At.Own), other = ShapeOf(parts[p.At.Part], level).FaceOn(p.At.Socket);
                 Vec3[] a = Placed(own, places[p.Id]), b = Placed(other, places[p.At.Part]);
                 double tolerance = 1e-6 * (a[0] - a[1]).Length;
-                if (PartsOutline.Contains(b, a, tolerance)) covered.Add((p.Id, p.At.Own));
-                if (PartsOutline.Contains(a, b, tolerance)) covered.Add((p.At.Part, p.At.Socket));
+                if (PartsOutline.Contains(b, a, tolerance)) cover(p.Id, p.At.Own);
+                if (PartsOutline.Contains(a, b, tolerance)) cover(p.At.Part, p.At.Socket);
             }
             return covered;
-        }
-
-        private static PartFace FaceOn(PartShape shape, string socket)
-        {
-            foreach (PartFace f in shape.Faces) if (f.Socket == socket) return f;
-            throw new InvalidOperationException("The socket " + socket + " has no face.");
         }
 
         private static Vec3[] Placed(PartFace face, DesignPlacement place)
@@ -384,20 +388,6 @@ namespace RelativisticTrader.Core
             var corners = new Vec3[face.Corners.Length];
             for (int i = 0; i < corners.Length; i++) corners[i] = place.Point(face.Corners[i]);
             return corners;
-        }
-
-        private static IReadOnlyList<PartFace> Without(IReadOnlyList<PartFace> faces, Func<string, bool> isCovered)
-        {
-            var kept = new List<PartFace>();
-            var newIndex = new int[faces.Count];
-            for (int i = 0; i < faces.Count; i++)
-            {
-                PartFace f = faces[i];
-                if (f.Socket != null && isCovered(f.Socket)) { newIndex[i] = -1; continue; }
-                newIndex[i] = kept.Count;
-                kept.Add(f.Owner < 0 ? f : new PartFace(f.Corners, f.Material, f.Role, newIndex[f.Owner], f.Socket));
-            }
-            return kept;
         }
 
         // ---- Collisions ----

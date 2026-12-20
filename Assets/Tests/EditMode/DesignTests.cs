@@ -620,6 +620,35 @@ namespace RelativisticTrader.Core.Tests
             AssertSame(after.Axis, axis == 'Y' ? place.Y : place.Z, 1e-9);
         }
 
+        // ---- Nothing is made twice ----
+
+        [Test]
+        public void PartsThatDidNotChangeKeepTheirShapesAndFaces()
+        {
+            Design design = Arm();
+            List<PlacedPart> before = DesignSteps.Build(design, 0);
+            PartType ball = PartsLibrary.Find("ball");
+            for (int size = 0; size < 900; size++) ball.Shape(Options(("size", 1000 + size)), 2);   // more than are remembered
+            GC.Collect();
+            Design moved = DesignSteps.MoveBy(DesignSteps.Turn(design, "p5", 1), "p5", Up, AdjustAxes.Part);
+            List<PlacedPart> after = DesignSteps.Build(Attach(moved, "collar", "p1", "left"), 0);
+            for (int i = 0; i < before.Count; i++)
+            {
+                Assert.That(after[i].Shape, Is.SameAs(before[i].Shape), before[i].Part.Id);
+                if (i > 0) Assert.That(after[i].Faces, Is.SameAs(before[i].Faces), before[i].Part.Id);
+            }
+            Assert.That(ball.Shape(before[0].Part.Options, 0), Is.SameAs(before[0].Shape), "also when asked for by its options");
+        }
+
+        [Test]
+        public void StepsKeepTheDecals()
+        {
+            Decal decal = new Decal(1, "p1", DecalSource.Picture, "test.png", new DesignSpot(new Vec3(0, 100, 0), Up, Front), 10, 1, 0, 0xffffff);
+            Design design = Arm().WithDecals(new[] { decal });
+            Assert.That(DesignSteps.Add(design, "collar", NoOptions, new DesignJoint("p1", "left", "start")).Decals, Is.EqualTo(new[] { decal }));
+            Assert.That(DesignSteps.MoveBy(design, "p2", Up, AdjustAxes.Design).Decals, Is.EqualTo(new[] { decal }));
+        }
+
         // ---- Sizes ----
 
         [Test]

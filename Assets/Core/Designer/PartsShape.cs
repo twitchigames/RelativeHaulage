@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace RelativisticTrader.Core
 {
@@ -32,7 +33,7 @@ namespace RelativisticTrader.Core
             Role = role;
             Owner = owner;
             Socket = socket;
-            Centre = Geometry.Mean(corners);
+            Centre = PartsOutline.Middle(corners);
             Normal = PartsOutline.Normal(corners);
         }
 
@@ -122,6 +123,7 @@ namespace RelativisticTrader.Core
             Pads = pads;
             Blocks = blocks;
             Turns = turns;
+            foreach (PartFace f in faces) if (f.Socket != null) _socketFaces[f.Socket] = f;
             Vec3 low, high;
             PartsOutline.Bounds(faces, out low, out high);
             Centre = (low + high) * 0.5;
@@ -133,6 +135,51 @@ namespace RelativisticTrader.Core
 
         /// <summary>No block reaches further from the part's own origin than this.</summary>
         public double Reach { get; }
+
+        // ---- What shows ----
+
+        private readonly Dictionary<string, PartFace> _socketFaces = new Dictionary<string, PartFace>();
+        private readonly Dictionary<string, IReadOnlyList<PartFace>> _without = new Dictionary<string, IReadOnlyList<PartFace>>();
+
+        /// <summary>The face that closes off a socket.</summary>
+        internal PartFace FaceOn(string socket)
+        {
+            PartFace face;
+            if (!_socketFaces.TryGetValue(socket, out face)) throw new InvalidOperationException("The socket " + socket + " has no face.");
+            return face;
+        }
+
+        /// <summary>
+        /// The faces without those of covered sockets. covered is null if there are none. The owners of the sides are places in
+        /// the new list. The same sockets always give the same list, so nothing is made again for a part that did not change.
+        /// </summary>
+        internal IReadOnlyList<PartFace> Without(ICollection<string> covered)
+        {
+            if (covered == null) return Faces;
+            var key = new StringBuilder();
+            foreach (PartSocket s in Sockets) if (covered.Contains(s.Name)) key.Append(s.Name).Append('|');
+            lock (_without)
+            {
+                IReadOnlyList<PartFace> faces;
+                string name = key.ToString();
+                if (!_without.TryGetValue(name, out faces)) _without[name] = faces = Left(covered);
+                return faces;
+            }
+        }
+
+        private List<PartFace> Left(ICollection<string> covered)
+        {
+            var kept = new List<PartFace>(Faces.Count);
+            var newIndex = new int[Faces.Count];
+            for (int i = 0; i < newIndex.Length; i++)
+            {
+                PartFace f = Faces[i];
+                if (f.Socket != null && covered.Contains(f.Socket)) { newIndex[i] = -1; continue; }
+                newIndex[i] = kept.Count;
+                kept.Add(f.Owner < 0 || newIndex[f.Owner] == f.Owner ? f : new PartFace(f.Corners, f.Material, f.Role, newIndex[f.Owner], f.Socket));
+            }
+            return kept;
+        }
 
         /// <summary>The socket with this name, or null.</summary>
         public PartSocket Socket(string name)

@@ -63,15 +63,14 @@ namespace RelativisticTrader.Core.Tests
         public void ARingTurnsByItselfAndAlikeAtEveryLevel()
         {
             List<List<DesignPiece>> levels = Built(PaintedStation());
-            Assert.AreEqual(3, levels[0].Count, "close by, every part is a piece");
-            Assert.AreEqual(2, levels[1].Count, "further away, the ring and the rest");
-            DesignSpin[] spins = levels.Select(level => level.Single(p => p.Spin != null).Spin).ToArray();
+            foreach (List<DesignPiece> level in levels) Assert.AreEqual(2, level.Select(p => p.Name).Distinct().Count(), "the ring and the rest");
+            DesignSpin[] spins = levels.Select(level => level.Where(p => p.Spin != null).Select(p => p.Spin).Distinct().Single()).ToArray();
             Assert.AreSame(spins[0], spins[1]);
             Assert.AreSame(spins[0], spins[2]);
         }
 
         [Test]
-        public void WhatStandsOnARingTurnsWithItAndDetailsJoinTheirPart()
+        public void WhatStandsOnARingTurnsWithIt()
         {
             Design design;
             string problem;
@@ -86,12 +85,49 @@ namespace RelativisticTrader.Core.Tests
                 }
             }
             List<List<DesignPiece>> levels = Built(DesignFile.Write(design));
-            DesignSpin spin = levels[0].Single(p => p.Name == "p3").Spin;
-            Assert.IsNotNull(spin);
-            Assert.AreEqual(new[] { "p1", "p2", "p3", "p5", "p7" }, levels[0].Select(p => p.Name).ToArray(), "the lamps are part of what they stand on, the dishes are not");
-            Assert.IsNull(levels[0].Single(p => p.Name == "p5").Spin, "a dish on the ball");
-            Assert.AreSame(spin, levels[0].Single(p => p.Name == "p7").Spin, "a dish on the ring");
-            Assert.AreEqual(2, levels[1].Count, "further away, the ring with its dish and the rest");
+            for (int level = 0; level < levels.Count; level++)
+            {
+                List<PlacedPart> parts = DesignSteps.Build(design, level);
+                int onTheRing = parts.Where(p => p.Part.Id == "p3" || p.RidesOn == "p3").Sum(p => p.Faces.Sum(f => f.Corners.Length - 2));
+                Assert.AreEqual(3, parts.Count(p => p.Part.Id == "p3" || p.RidesOn == "p3"), "the ring, a lamp and a dish");
+                List<DesignPiece> turning = levels[level].Where(p => p.Spin != null).ToList(), standing = levels[level].Where(p => p.Spin == null).ToList();
+                Assert.AreEqual(1, turning.Select(p => p.Spin).Distinct().Count());
+                Assert.GreaterOrEqual(Triangles(turning), onTheRing);
+                Assert.GreaterOrEqual(Triangles(standing), parts.Sum(p => p.Faces.Sum(f => f.Corners.Length - 2)) - onTheRing);
+            }
+        }
+
+        [Test]
+        public void EverythingOfOneMaterialIsDrawnTogetherAndNoMeshIsTooLarge()
+        {
+            Design design;
+            string problem;
+            string path = System.IO.Path.Combine(UnityEngine.Application.dataPath, "StreamingAssets/Designs/station.design");
+            Assert.IsTrue(DesignFile.TryRead(System.IO.File.ReadAllText(path), out design, out problem), problem);
+            List<PlacedPart> parts = DesignSteps.Build(design, 0);
+            Surface surface = DesignSurface.Of(parts);
+            List<PaintedLayer> byPart = parts.SelectMany(p => PaintedMesh.Build(surface.Faces.Where(f => f.Part == p.Part.Id), PaintBook.Load(design.Paint), DesignSurface.UsualSize(design.Kind), true)).ToList();
+
+            List<DesignPiece> pieces = Built(DesignFile.Write(design))[0];
+            List<PaintedLayer> merged = pieces.SelectMany(p => p.Layers).ToList();
+            Assert.Less(merged.Count, byPart.Count / 2);
+            Assert.AreEqual(Area(byPart), Area(merged), Area(byPart) * 1e-9, "nothing is lost where a large material is split");
+            foreach (PaintedLayer layer in merged)
+            {
+                Assert.AreEqual(layer.Places.Count, layer.Normals.Count);
+                Assert.AreEqual(layer.Places.Count, layer.PicturePoints.Count);
+                Assert.Less(layer.Triangles.Max(), layer.Places.Count);
+            }
+            Assert.Less(pieces.Max(p => p.Layers.Sum(l => l.Places.Count)), 12100);
+        }
+
+        private static double Area(IEnumerable<PaintedLayer> layers)
+        {
+            double area = 0.0;
+            foreach (PaintedLayer l in layers)
+                for (int t = 0; t < l.Triangles.Count; t += 3)
+                    area += Geometry.Cross(l.Places[l.Triangles[t + 1]] - l.Places[l.Triangles[t]], l.Places[l.Triangles[t + 2]] - l.Places[l.Triangles[t]]).Length * 0.5;
+            return area;
         }
 
         [Test]

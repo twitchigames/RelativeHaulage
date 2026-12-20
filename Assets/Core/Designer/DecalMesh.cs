@@ -49,45 +49,56 @@ namespace RelativisticTrader.Core
         /// <summary>The same for decals that are cut already. size is how large designs of this kind usually are.</summary>
         public static Dictionary<string, List<DecalLayer>> Build(IReadOnlyList<DecalPatch> patches, double size)
         {
-            var byPart = new Dictionary<string, List<DecalLayer>>();
-            var placed = new List<(Vec3 low, Vec3 high, int storey)>();
+            var layers = new Dictionary<string, List<DecalLayer>>();
+            foreach (KeyValuePair<string, List<(DecalPatch, int)>> part in Stacked(patches)) layers[part.Key] = LayersOf(part.Key, part.Value, size);
+            return layers;
+        }
+
+        /// <summary>
+        /// Which decals lie on each part, and on which storey. This is quick, and as long as it is the same for a part, the layers
+        /// of that part are too.
+        /// </summary>
+        public static Dictionary<string, List<(DecalPatch patch, int storey)>> Stacked(IReadOnlyList<DecalPatch> patches)
+        {
+            var byPart = new Dictionary<string, List<(DecalPatch patch, int storey)>>();
+            var placed = new List<(DecalPatch patch, int storey)>();
             foreach (DecalPatch patch in patches)
             {
                 if (patch.Pieces.Count == 0) continue;
-                int storey = StoreyOf(patch, placed);
-                string picture = patch.Decal.Source == DecalSource.Picture ? patch.Decal.Name : null;
-                foreach (DecalPiece piece in patch.Pieces)
+                int storey = 0;   // one above everything that was placed before and that this decal may touch
+                foreach ((DecalPatch other, int below) in placed) if (below >= storey && patch.MayTouch(other)) storey = Math.Min(MostStoreys - 1, below + 1);
+                placed.Add((patch, storey));
+                foreach (string part in patch.Parts)
                 {
-                    Vec3 lift = piece.Face.Normal * (size * LiftShare);
-                    LayerFor(byPart, piece.Face.Part, picture, patch.Decal.Colour, storey).Shape.Add(Array.ConvertAll(piece.Corners, c => c + lift), piece.Face.Normal, piece.PicturePoints);
+                    List<(DecalPatch, int)> own;
+                    if (!byPart.TryGetValue(part, out own)) byPart[part] = own = new List<(DecalPatch, int)>();
+                    own.Add((patch, storey));
                 }
             }
-            foreach (List<DecalLayer> layers in byPart.Values) layers.Sort((a, b) => a.Storey.CompareTo(b.Storey));
             return byPart;
         }
 
-        /// <summary>One above everything that was placed before and that this decal may touch.</summary>
-        private static int StoreyOf(DecalPatch patch, List<(Vec3 low, Vec3 high, int storey)> placed)
+        /// <summary>The layers for one part, from what Stacked tells about it.</summary>
+        public static List<DecalLayer> LayersOf(string part, IReadOnlyList<(DecalPatch patch, int storey)> stacked, double size)
         {
-            Vec3 low = patch.Pieces[0].Corners[0], high = low;
-            foreach (DecalPiece piece in patch.Pieces)
-                foreach (Vec3 c in piece.Corners)
+            var layers = new List<DecalLayer>();
+            foreach ((DecalPatch patch, int storey) in stacked)
+            {
+                string picture = patch.Decal.Source == DecalSource.Picture ? patch.Decal.Name : null;
+                DecalLayer layer = LayerFor(layers, picture, patch.Decal.Colour, storey);
+                foreach (DecalPiece piece in patch.Pieces)
                 {
-                    low = new Vec3(Math.Min(low.X, c.X), Math.Min(low.Y, c.Y), Math.Min(low.Z, c.Z));
-                    high = new Vec3(Math.Max(high.X, c.X), Math.Max(high.Y, c.Y), Math.Max(high.Z, c.Z));
+                    if (piece.Face.Part != part) continue;
+                    Vec3 lift = piece.Face.Normal * (size * LiftShare);
+                    layer.Shape.Add(Array.ConvertAll(piece.Corners, c => c + lift), piece.Face.Normal, piece.PicturePoints);
                 }
-            int storey = 0;
-            foreach ((Vec3 otherLow, Vec3 otherHigh, int other) in placed)
-                if (low.X <= otherHigh.X && otherLow.X <= high.X && low.Y <= otherHigh.Y && otherLow.Y <= high.Y && low.Z <= otherHigh.Z && otherLow.Z <= high.Z)
-                    storey = Math.Max(storey, Math.Min(MostStoreys - 1, other + 1));
-            placed.Add((low, high, storey));
-            return storey;
+            }
+            layers.Sort((a, b) => a.Storey.CompareTo(b.Storey));
+            return layers;
         }
 
-        private static DecalLayer LayerFor(Dictionary<string, List<DecalLayer>> byPart, string part, string picture, int colour, int storey)
+        private static DecalLayer LayerFor(List<DecalLayer> layers, string picture, int colour, int storey)
         {
-            List<DecalLayer> layers;
-            if (!byPart.TryGetValue(part, out layers)) byPart[part] = layers = new List<DecalLayer>();
             foreach (DecalLayer layer in layers) if (layer.Picture == picture && layer.Colour == colour && layer.Storey == storey) return layer;
             var made = new DecalLayer(picture, colour, storey);
             layers.Add(made);

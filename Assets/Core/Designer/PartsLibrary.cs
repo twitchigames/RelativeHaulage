@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace RelativisticTrader.Core
@@ -98,8 +99,6 @@ namespace RelativisticTrader.Core
         public const int Levels = 3;
         public const string DetailsGroup = "Details";
         internal const string JointKey = "joint";
-        private const int MostRemembered = 400;
-        private static readonly Dictionary<string, PartShape> Memory = new Dictionary<string, PartShape>();
 
         private static PartOption Metres(string key, string name, double min, double max, double step, double start) { return new PartOption(key, name, min, max, step, start); }
 
@@ -168,12 +167,22 @@ namespace RelativisticTrader.Core
             Detail("boxes", "Equipment", PartKeeps.Lengthwise, (o, l) => PartsDetails.Boxes(o["size"], (int)o["pattern"], l), 14, new PartOption("pattern", "Pattern", 1, 4, 1, 1)),
         };
 
+        private static readonly Dictionary<string, PartType> ById = All.ToDictionary(t => t.Id);
+
         /// <summary>The part with this id, or null.</summary>
         public static PartType Find(string id)
         {
-            foreach (PartType t in All) if (t.Id == id) return t;
-            return null;
+            PartType type;
+            return id != null && ById.TryGetValue(id, out type) ? type : null;
         }
+
+        // ---- Memory ----
+
+        // The shapes that were asked for lately, and all shapes that somebody still uses. Other code keeps what it found out about
+        // a shape together with it, so the same options must give the same object for as long as it is in use anywhere.
+        private const int MostRecent = 400;
+        private static readonly Dictionary<string, PartShape> Recent = new Dictionary<string, PartShape>();
+        private static readonly Dictionary<string, WeakReference<PartShape>> InUse = new Dictionary<string, WeakReference<PartShape>>();
 
         /// <summary>Building a ball takes a while, and the same shapes are asked for every frame while snapping, so they are kept.</summary>
         internal static PartShape Remembered(PartType type, Dictionary<string, double> options, int level, Func<IReadOnlyDictionary<string, double>, int, PartShape> build)
@@ -182,13 +191,26 @@ namespace RelativisticTrader.Core
             var key = new StringBuilder(type.Id).Append(level);
             foreach (PartOption o in type.Options) key.Append(' ').Append(options[o.Key].ToString("R", CultureInfo.InvariantCulture));
             string name = key.ToString();
-            lock (Memory)
+            lock (Recent)
             {
                 PartShape shape;
-                if (Memory.TryGetValue(name, out shape)) return shape;
-                if (Memory.Count >= MostRemembered) Memory.Clear();
-                return Memory[name] = build(options, level);
+                WeakReference<PartShape> used;
+                if (Recent.TryGetValue(name, out shape)) return shape;
+                if (Recent.Count >= MostRecent) Forget();
+                if (!InUse.TryGetValue(name, out used) || !used.TryGetTarget(out shape))
+                {
+                    shape = build(options, level);
+                    InUse[name] = new WeakReference<PartShape>(shape);
+                }
+                return Recent[name] = shape;
             }
+        }
+
+        private static void Forget()
+        {
+            Recent.Clear();
+            PartShape shape;
+            foreach (string name in InUse.Where(s => !s.Value.TryGetTarget(out shape)).Select(s => s.Key).ToList()) InUse.Remove(name);
         }
     }
 }

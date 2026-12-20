@@ -25,12 +25,40 @@ namespace RelativisticTrader.Core
         private readonly DesignPlacement _place;
         private readonly List<(SurfaceFace face, Vec3[] corners)> _ground;
 
+        /// <summary>The parts it lies on, and the corners of the box round it.</summary>
+        internal readonly IReadOnlyList<string> Parts;
+        internal readonly Vec3 Low, High;
+
         internal DecalPatch(Decal decal, DesignPlacement place, List<(SurfaceFace, Vec3[])> ground)
         {
             Decal = decal;
             _place = place;
             _ground = ground;
             Pieces = Print(DecalSheet.StampsOf(decal));
+            var parts = new List<string>();
+            var box = new Box3(Vec3.Zero, Vec3.Zero);
+            bool isFirst = true;
+            foreach (DecalPiece piece in Pieces)
+            {
+                if (!parts.Contains(piece.Face.Part)) parts.Add(piece.Face.Part);
+                foreach (Vec3 c in piece.Corners) { box = isFirst ? new Box3(c, c) : box.With(c); isFirst = false; }
+            }
+            Parts = parts;
+            Low = box.Low;
+            High = box.High;
+        }
+
+        internal bool MayTouch(DecalPatch other) { return new Box3(Low, High).Touches(new Box3(other.Low, other.High)); }
+
+        /// <summary>How much of the decal has a surface under it, from 0 to 1.</summary>
+        internal double Cover
+        {
+            get
+            {
+                double area = 0.0, margin = 2.0 * Margin * Decal.Size;
+                foreach ((SurfaceFace face, Vec3[] corners) in _ground) if (face.Owner == null) area += Math.Abs(Geometry.AreaVector(corners).Dot(_place.Z));
+                return area / ((Decal.Width + margin) * (Decal.Size + margin));
+            }
         }
 
         /// <summary>Whether a place on a face is inside the decal.</summary>
@@ -80,14 +108,145 @@ namespace RelativisticTrader.Core
         private const double SmallestGap = 0.05, WidestGap = 0.2;   // but at least and at most this share of the height of the decal
         private const double HiddenShare = 1e-3;       // how much lower something must lie to count as hidden, as a share of the size of the decal
 
-        private readonly Dictionary<string, PlacedPart> _parts = new Dictionary<string, PlacedPart>();
-        private readonly Surface _surface;
-
-        public DecalGround(IEnumerable<PlacedPart> parts, Surface surface)
+        /// <summary>One part of the surface with the box round it.</summary>
+        private sealed class Host
         {
-            foreach (PlacedPart part in parts) _parts[part.Part.Id] = part;
-            _surface = surface;
+            public SurfacePart Part;
+            public Box3 Box;
+            /// <summary>The turning part that it goes round with, or null.</summary>
+            public string TurnsWith;
+
+            public bool IsSame(Host o) { return Part == o.Part && TurnsWith == o.TurnsWith; }
         }
+
+        /// <summary>A decal that was cut, with the parts that were in its reach. As long as those are the same, it need not be cut again.</summary>
+        private sealed class Cutting
+        {
+            public DecalPatch Patch;
+            public List<Host> Near;
+        }
+
+        private readonly Dictionary<string, Host> _hosts = new Dictionary<string, Host>();
+        private readonly List<Host> _order = new List<Host>();
+        private readonly Dictionary<Decal, Cutting> _cuttings = new Dictionary<Decal, Cutting>();
+
+        /// <summary>The ground for a design. Give the one from before a change, and decals with nothing new in their reach stay as they were cut.</summary>
+        public DecalGround(IEnumerable<PlacedPart> parts, Surface surface, DecalGround before = null)
+        {
+            var turnsWith = new Dictionary<string, string>();
+            foreach (PlacedPart part in parts) turnsWith[part.Part.Id] = part.Shape.Turns != null ? part.Part.Id : part.RidesOn;
+            foreach (SurfacePart part in surface.Parts)
+            {
+                Host old = null;
+                bool isKnown = before != null && before._hosts.TryGetValue(part.Id, out old) && old.Part == part;
+                var host = new Host { Part = part, Box = isKnown ? old.Box : Box3.Around(part.Faces), TurnsWith = turnsWith[part.Id] };
+                _hosts[part.Id] = host;
+                _order.Add(host);
+            }
+            if (before == null) return;
+            foreach (KeyValuePair<Decal, Cutting> old in before._cuttings)
+                if (_hosts.ContainsKey(old.Key.Part) && IsStillRight(old.Key, old.Value)) _cuttings[old.Key] = old.Value;
+        }
+
+        private bool IsStillRight(Decal decal, Cutting cutting)
+        {
+            List<Host> near = Near(decal);
+            if (near.Count != cutting.Near.Count) return false;
+            for (int i = 0; i < near.Count; i++) if (!near[i].IsSame(cutting.Near[i])) return false;
+            return true;
+        }
+
+        /// <summary>The parts that a decal could touch. One that turns shares nothing with one that does not, because the decal would be torn.</summary>
+        private List<Host> Near(Decal decal)
+        {
+            Host home = _hosts[decal.Part];
+            double wide = decal.Width * 0.5 + decal.Size * DecalPatch.Margin, high = decal.Size * (0.5 + DecalPatch.Margin), deep = Math.Max(wide, high), reach = Math.Sqrt(wide * wide + high * high + deep * deep);
+            Vec3 at = home.Part.Placement.Point(decal.Spot.At), around = new Vec3(reach, reach, reach);
+            var box = new Box3(at - around, at + around);
+            return _order.FindAll(h => h.TurnsWith == home.TurnsWith && h.Box.Touches(box));
+        }
+
+        /// <summary>These decals as they lie on the surface. Others are forgotten.</summary>
+        public List<DecalPatch> Cut(IReadOnlyList<Decal> decals)
+        {
+            var patches = new List<DecalPatch>();
+            foreach (Decal d in decals)
+            {
+                Cutting cutting;
+                if (!_cuttings.TryGetValue(d, out cutting))
+                {
+                    List<Host> near = Near(d);
+                    _cuttings[d] = cutting = new Cutting { Near = near, Patch = Cut(d, near) };
+                }
+                patches.Add(cutting.Patch);
+            }
+            if (_cuttings.Count > decals.Count)
+            {
+                var wanted = new HashSet<Decal>(decals);
+                foreach (Decal d in new List<Decal>(_cuttings.Keys)) if (!wanted.Contains(d)) _cuttings.Remove(d);
+            }
+            return patches;
+        }
+
+        // ---- Finding a good place ----
+
+        private const double EnoughCover = 0.35, ClearlyMore = 1.5;
+        private const double SearchShare = 0.5;    // how far round the place to look for a better face, as a share of the height of the decal
+        private const int MostTries = 6;
+        private const double SameWay = 0.98, SeenEnough = 0.15;
+
+        /// <summary>
+        /// Puts a decal on a place of a face that somebody at eye points to. If that is only a narrow ledge or the edge of a step,
+        /// almost nothing of the decal would lie on it. Then it goes on the face beside it that holds the most of it.
+        /// </summary>
+        public Decal Put(Decal decal, SurfaceFace face, Vec3 place, Vec3 eye)
+        {
+            Decal best = On(decal, face, place);
+            double most = Cut(best).Cover;
+            if (most >= EnoughCover) return best;
+            foreach ((SurfaceFace other, Vec3 at) in Beside(face, place, eye, decal.Size * SearchShare))
+            {
+                Decal tried = On(decal, other, at);
+                double cover = Cut(tried).Cover;
+                if (cover > most * ClearlyMore) { most = cover; best = tried; }
+            }
+            return best;
+        }
+
+        /// <summary>The largest faces round a place that can be seen, one for every way they look.</summary>
+        private List<(SurfaceFace face, Vec3 at)> Beside(SurfaceFace face, Vec3 place, Vec3 eye, double reach)
+        {
+            var found = new List<(SurfaceFace face, Vec3 at)>();
+            var around = new Vec3(reach, reach, reach);
+            var box = new Box3(place - around, place + around);
+            foreach (Host host in _order)
+            {
+                if (!host.Box.Touches(box)) continue;
+                foreach (SurfaceFace other in host.Part.Faces)
+                {
+                    if (other == face || !Surface.IsMain(other)) continue;
+                    Vec3 at = DesignSpot.ClosestOn(other.Corners, place);
+                    if (Geometry.Distance(at, place) < reach && (eye - at).Normalized().Dot(other.Normal) > SeenEnough) found.Add((other, at));
+                }
+            }
+            found.Sort((a, b) => b.face.Area.CompareTo(a.face.Area));
+            var kept = new List<(SurfaceFace face, Vec3 at)>();
+            foreach ((SurfaceFace other, Vec3 at) in found)
+                if (kept.Count < MostTries && !kept.Exists(k => k.face.Normal.Dot(other.Normal) > SameWay)) kept.Add((other, at));
+            return kept;
+        }
+
+        private Decal On(Decal decal, SurfaceFace face, Vec3 place) { return decal.WithSpot(face.Part, SpotOn(face, place)); }
+
+        /// <summary>The spot for a decal on a place of a face. Its top points up, or to the front on a face that looks up or down.</summary>
+        public DesignSpot SpotOn(SurfaceFace face, Vec3 place)
+        {
+            const double Level = 0.97;   // even on the slope of a roof a text should run along it, not across
+            Vec3 up = Math.Abs(face.Normal.Y) < Level ? new Vec3(0, 1, 0) : new Vec3(0, 0, 1);
+            return new DesignSpot(place, face.Normal, up).Seen(_hosts[face.Part].Part.Placement.Inverse());
+        }
+
+        // ---- Cutting ----
 
         /// <summary>One face under a decal, or the piece of it that is in reach.</summary>
         private sealed class Candidate
@@ -109,19 +268,22 @@ namespace RelativisticTrader.Core
         }
 
         /// <summary>The decal cut to the surface. It has no pieces if there is nothing under it any more.</summary>
-        public DecalPatch Cut(Decal decal)
+        public DecalPatch Cut(Decal decal) { return Cut(decal, Near(decal)); }
+
+        private DecalPatch Cut(Decal decal, List<Host> near)
         {
-            DesignPlacement place = _parts[decal.Part].Placement.Of(decal.Placement);
+            DesignPlacement place = _hosts[decal.Part].Part.Placement.Of(decal.Placement);
             double halfWide = decal.Width * 0.5 + decal.Size * DecalPatch.Margin, halfHigh = decal.Size * (0.5 + DecalPatch.Margin), depth = Math.Max(halfWide, halfHigh);
             Func<Vec3[], Vec3[]> inReach = corners => Polygons.Deep(Polygons.Box(corners, place, -halfWide, halfWide, -halfHigh, halfHigh), place, depth);
 
             var candidates = new List<Candidate>();
-            foreach (SurfaceFace face in _surface.Faces)
-            {
-                if (face.Owner != null || face.Normal.Dot(place.Z) < SteepestFacing || !MovesWith(decal.Part, face.Part)) continue;
-                Vec3[] corners = inReach(face.Corners);
-                if (corners != null) candidates.Add(new Candidate(face, corners));
-            }
+            foreach (Host host in near)
+                foreach (SurfaceFace face in host.Part.Faces)
+                {
+                    if (face.Owner != null || face.Normal.Dot(place.Z) < SteepestFacing) continue;
+                    Vec3[] corners = inReach(face.Corners);
+                    if (corners != null) candidates.Add(new Candidate(face, corners));
+                }
             List<Candidate> connected = ConnectedTo(place.At, decal, candidates);
             var ground = new List<(SurfaceFace, Vec3[])>();
             var plates = new HashSet<SurfaceFace>();
@@ -130,18 +292,15 @@ namespace RelativisticTrader.Core
                 if (c.Face.IsFloor) continue;   // the bottom of a groove stays dark, so that the plates still show
                 foreach (Vec3[] visible in Visible(c, connected, place.Z, depth * HiddenShare)) { ground.Add((c.Face, visible)); plates.Add(c.Face); }
             }
-            foreach (SurfaceFace side in _surface.Faces)
-            {
-                if (side.Owner == null || !plates.Contains(side.Owner)) continue;
-                Vec3[] corners = inReach(side.Corners);
-                if (corners != null) ground.Add((side, corners));
-            }
+            foreach (Host host in near)
+                foreach (SurfaceFace side in host.Part.Faces)
+                {
+                    if (side.Owner == null || !plates.Contains(side.Owner)) continue;
+                    Vec3[] corners = inReach(side.Corners);
+                    if (corners != null) ground.Add((side, corners));
+                }
             return new DecalPatch(decal, place, ground);
         }
-
-        /// <summary>A decal does not run from a part that turns on to one that does not, because it would be torn.</summary>
-        private bool MovesWith(string part, string other) { return part == other || TurnsWith(part) == TurnsWith(other); }
-        private string TurnsWith(string part) { return _parts[part].Shape.Turns != null ? part : _parts[part].RidesOn; }
 
         // ---- What hangs together ----
 
@@ -206,6 +365,30 @@ namespace RelativisticTrader.Core
                 shadow.Add(new HalfSpace(inward, a + inward * inset));
             }
             return shadow;
+        }
+    }
+
+    /// <summary>A box along the axes of the design.</summary>
+    internal readonly struct Box3
+    {
+        public readonly Vec3 Low, High;
+        public Box3(Vec3 low, Vec3 high) { Low = low; High = high; }
+
+        public static Box3 Around(IEnumerable<SurfaceFace> faces)
+        {
+            var box = new Box3(new Vec3(double.MaxValue, double.MaxValue, double.MaxValue), new Vec3(double.MinValue, double.MinValue, double.MinValue));
+            foreach (SurfaceFace face in faces) foreach (Vec3 c in face.Corners) box = box.With(c);
+            return box;
+        }
+
+        public Box3 With(Vec3 p)
+        {
+            return new Box3(new Vec3(Math.Min(Low.X, p.X), Math.Min(Low.Y, p.Y), Math.Min(Low.Z, p.Z)), new Vec3(Math.Max(High.X, p.X), Math.Max(High.Y, p.Y), Math.Max(High.Z, p.Z)));
+        }
+
+        public bool Touches(Box3 o)
+        {
+            return Low.X <= o.High.X && o.Low.X <= High.X && Low.Y <= o.High.Y && o.Low.Y <= High.Y && Low.Z <= o.High.Z && o.Low.Z <= High.Z;
         }
     }
 

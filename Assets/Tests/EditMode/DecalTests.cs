@@ -136,7 +136,7 @@ namespace RelativisticTrader.Core.Tests
         {
             double distance;
             SurfaceFace face = s.Surface.Hit(from, direction, out distance);
-            return new Decal(0, face.Part, source, name, s.DecalSpot(face, from + direction * distance), size, 1.0, 0.0, 0xffffff);
+            return s.PutDecal(new Decal(0, null, source, name, null, size, 1.0, 0.0, 0xffffff), face, from + direction * distance, from);
         }
 
         private static double DistanceTo(SurfaceFace face, Vec3 p)
@@ -194,6 +194,56 @@ namespace RelativisticTrader.Core.Tests
             Func<string, double, int> pieces = (mark, wide) => Cut(new Decal(1, "p1", DecalSource.Mark, mark, new DesignSpot(Vec3.Zero, Out, Up), 2.0, wide, 0.0, 0), Wall(-90, 90, -50, 50)).Pieces.Count;
             Assert.That(pieces("Line", 12.0), Is.EqualTo(1));
             Assert.That(pieces("Hazard", 12.0), Is.EqualTo(12));
+        }
+
+        private static double CoverOf(DecalPatch patch) { return AreaOf(patch) / (patch.Decal.Width * patch.Decal.Size); }
+
+        private static DesignerSession ExampleShip()
+        {
+            Design design;
+            string problem;
+            string path = Path.Combine(UnityEngine.Application.dataPath, "StreamingAssets", "Designs", "ship" + FactionFolder.DesignExtension);
+            Assert.That(DesignFile.TryRead(File.ReadAllText(path), out design, out problem), Is.True, problem);
+            return new DesignerSession(design);
+        }
+
+        [Test]
+        public void ADecalPutOnANarrowLedgeGoesOnTheWallBesideIt()
+        {
+            // The step between two pieces of a hull looks to the front and is far too narrow for a name.
+            DesignerSession s = ExampleShip();
+            var eye = new Vec3(186, 149, 385);
+            SurfaceFace ledge = s.Surface.Faces.Where(f => Surface.IsMain(f) && f.Normal.Z > 0.99 && f.InnerRadius < 1.0 && s.Bare.Part(f.Part).Type == "hull").OrderByDescending(f => f.Area).First();
+            Decal name = s.PutDecal(new Decal(0, null, DecalSource.Text, "WANDERER", null, 7.5, 1.0, 0.0, 0xffffff), ledge, ledge.Centre, eye);
+            Assert.That(CoverOf(s.TryOut(name)), Is.GreaterThan(0.3));
+        }
+
+        [Test]
+        public void ADecalOnAWideFaceStaysWhereItWasPut()
+        {
+            DesignerSession s = Ball();
+            double distance;
+            SurfaceFace plate = s.Surface.Hit(-Aside * 500.0, Aside, out distance);
+            Decal decal = On(s, -Aside * 500.0, Aside, 60.0);
+            Assert.That(decal.Spot.Out.Dot(plate.Normal), Is.GreaterThan(0.9999));
+            Assert.That(Geometry.Distance(decal.Spot.At, -Aside * 500.0 + Aside * distance), Is.LessThan(1e-6));
+        }
+
+        [Test]
+        public void OnlyDecalsWithSomethingNewInReachAreCutAgain()
+        {
+            DesignerSession s = BallAndBeam();
+            s.AddDecal(On(s, -Aside * 500.0, Aside, 10.0), false);
+            Vec3 beam = s.Parts[1].Placement.At;
+            s.AddDecal(On(s, beam + new Vec3(0, 0, 500), new Vec3(0, 0, -1), 5.0), false);
+            List<DecalPatch> before = s.DecalPatches();
+            Assert.That(s.DecalPatches(), Is.EqualTo(before), "nothing changed");
+            s.ChangeDecal(s.Decals[0].Id, d => d.WithColour(0xd32a20), false);
+            Assert.That(s.DecalPatches()[1], Is.SameAs(before[1]));
+            before = s.DecalPatches();
+            s.Resize("p2", new Dictionary<string, double> { { "length", 200.0 } });
+            Assert.That(s.DecalPatches()[0], Is.SameAs(before[0]), "the beam is far away from this one");
+            Assert.That(s.DecalPatches()[1], Is.Not.SameAs(before[1]));
         }
 
         // ---- Changing a design ----

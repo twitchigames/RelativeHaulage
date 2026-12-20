@@ -101,6 +101,47 @@ namespace RelativisticTrader.Core.Tests
             Assert.AreEqual(280.0, s.Part("p1").Options["size"]);
         }
 
+        private static bool IsRed(DesignerSession s, SurfaceFace f) { return s.Book.Shown(f).Colour == Red.Colour; }
+
+        [Test]
+        public void PaintStaysWhereItWasWhenAPartGetsMorePlates()
+        {
+            DesignerSession s = BallAndBeam();
+            s.Paint(s.Surface.Faces.Where(f => f.Part == "p1" && Surface.IsMain(f) && f.Centre.Y > 0).ToList(), (f, p) => Red);
+            int before = s.Surface.Faces.Count(f => f.Part == "p1");
+            s.Resize("p1", new Dictionary<string, double> { { "size", 900 }, { "plates", 8 } });
+            List<SurfaceFace> plates = s.Surface.Faces.Where(f => f.Part == "p1" && f.Corners.Length == 6 && Surface.IsMain(f)).ToList();
+            Assert.AreNotEqual(before, s.Surface.Faces.Count(f => f.Part == "p1"), "this test needs a step at which the plates change");
+            Assert.IsTrue(plates.Where(f => f.Normal.Y > 0.3).All(f => IsRed(s, f)), "the upper half");
+            Assert.IsFalse(plates.Where(f => f.Normal.Y < -0.3).Any(f => IsRed(s, f)), "the lower half");
+        }
+
+        [Test]
+        public void UndoBringsBackThePaintOfEveryStep()
+        {
+            DesignerSession s = BallAndBeam();
+            System.Action<double> size = metres => s.Resize("p1", new Dictionary<string, double> { { "size", metres } });
+            s.Paint(new[] { Plate(s, "p1") }, (f, p) => Red);
+            size(220);
+            s.Paint(new[] { s.Surface.Faces.First(f => s.Book.Own(f).HasValue) }, (f, p) => new Paint(PaintStyle.Armor, 0x3f7fd0));
+            size(200);
+            for (int i = 0; i < 3; i++) s.Undo();
+            Assert.AreEqual(200.0, PartsLibrary.Find("ball").Complete(s.Part("p1").Options)["size"]);
+            Assert.AreEqual(1, s.Surface.Faces.Count(f => s.Book.Own(f).HasValue && IsRed(s, f)), "red again, not blue");
+        }
+
+        [Test]
+        public void ADragIsOneStepAndStartsFromTheBeginning()
+        {
+            DesignerSession s = BallAndBeam();
+            Vec3 start = DesignSteps.CentreOf(s.Bare, "p2");
+            var hold = new object();
+            foreach (double far in new[] { 5.0, 12.0, 20.0 }) s.Shift(d => DesignSteps.MoveBy(d, "p2", new Vec3(0, far, 0), AdjustAxes.Design), hold);
+            Assert.AreEqual(20.0, (DesignSteps.CentreOf(s.Bare, "p2") - start).Length, 1e-6);
+            s.Undo();
+            Assert.AreEqual(0.0, (DesignSteps.CentreOf(s.Bare, "p2") - start).Length, 1e-9);
+        }
+
         [Test]
         public void AMirroredPartIsPaintedToo()
         {

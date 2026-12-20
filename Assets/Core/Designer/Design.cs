@@ -54,10 +54,19 @@ namespace RelativisticTrader.Core
         /// <summary>What it hangs on, or null for the first part, which stands in the middle.</summary>
         public readonly DesignJoint At;
 
-        internal DesignPart WithJoint(DesignJoint at) { return new DesignPart(Id, Type, Options, at); }
+        // The shapes at each level, once somebody asked for them. They are kept here, so that a part in use never gets another one.
+        private readonly PartShape[] _shapes;
 
-        public DesignPart(string id, string type, IReadOnlyDictionary<string, double> options, DesignJoint at)
+        /// <summary>The shape at a level of detail. The same object every time, also after the part was moved.</summary>
+        internal PartShape Shape(int level) { return _shapes[level] ?? (_shapes[level] = PartsLibrary.Find(Type).Shape(Options, level)); }
+
+        internal DesignPart WithJoint(DesignJoint at) { return new DesignPart(Id, Type, Options, at, _shapes); }
+
+        public DesignPart(string id, string type, IReadOnlyDictionary<string, double> options, DesignJoint at) : this(id, type, options, at, new PartShape[PartsLibrary.Levels]) { }
+
+        private DesignPart(string id, string type, IReadOnlyDictionary<string, double> options, DesignJoint at, PartShape[] shapes)
         {
+            _shapes = shapes;
             Id = id;
             Type = type;
             Options = options ?? new Dictionary<string, double>();

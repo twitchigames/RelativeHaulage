@@ -3,6 +3,9 @@ using RelativisticTrader.Core;
 
 public enum DesignerPage { Build, Paint, Decals, Save }
 
+/// <summary>What the handles round the chosen part do.</summary>
+public enum HandleTool { Size, Move, Turn }
+
 /// <summary>A brush: a style with the colour it starts with.</summary>
 public sealed class DesignerBrush
 {
@@ -42,8 +45,15 @@ public sealed class DesignerState
     public int ExtraTurn;
     /// <summary>Put the new part on every joint like the one it goes on.</summary>
     public bool FillAlike;
+    /// <summary>Put the new part where the mouse is on a surface, and not on a joint. Details always go there.</summary>
+    public bool OnSurface;
+    /// <summary>Put it in the middle of the plate under the mouse.</summary>
+    public bool ToMiddle;
     /// <summary>The part that is chosen, or null.</summary>
     public string Chosen;
+    public HandleTool Tool = HandleTool.Size;
+    /// <summary>Whether a part is moved and turned along its own axes or along those of the whole design.</summary>
+    public AdjustAxes Axes = AdjustAxes.Part;
 
     // Painting
     public DesignerBrush Brush = DesignerBrush.All[0];

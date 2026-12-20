@@ -14,11 +14,12 @@ namespace RelativisticTrader.Core
     {
         private const int MostSteps = 200;
 
-        /// <summary>One thing the player did. Exactly one of the two kinds is set: a change of parts or decals, or a change of paint.</summary>
+        /// <summary>One thing the player did: a change of parts or decals (Before and After), a change of paint, or parts with the paint that went along.</summary>
         private sealed class Step
         {
             public Design Before, After;
             public PaintStep Paint;
+            public bool HasParts { get { return After != null; } }
             /// <summary>Steps with the same object here belong to one press of a button, and are taken back as one.</summary>
             public object Hold;
         }
@@ -77,15 +78,17 @@ namespace RelativisticTrader.Core
         /// <summary>Gives a part other sizes. Steps in a row with the same hold count as one step for undo.</summary>
         public void Resize(string id, IReadOnlyDictionary<string, double> options, object hold = null)
         {
-            Step last = _done.Count > 0 ? _done[_done.Count - 1] : null;
-            bool goesOn = hold != null && last != null && ReferenceEquals(last.Hold, hold);
-            Change(DesignSteps.Change(_design, id, options), new Dictionary<string, string> { { id, id } });
-            Step made = _done[_done.Count - 1];
-            made.Hold = hold;
-            if (!goesOn || made == last) return;
-            made.Before = last.Before;
-            _done.Remove(last);
+            Change(DesignSteps.Change(_design, id, options), new Dictionary<string, string> { { id, id } }, hold);
         }
+
+        /// <summary>
+        /// Moves or turns parts with a change that always starts from how the design was before the hold began, so that a long drag
+        /// does not gather small errors.
+        /// </summary>
+        public void Shift(Func<Design, Design> change, object hold) { Change(change(IsHeld(hold) ? _done[_done.Count - 1].Before : _design), NoCopies, hold); }
+
+        private bool IsHeld(object hold) { return hold != null && _done.Count > 0 && ReferenceEquals(_done[_done.Count - 1].Hold, hold); }
+
         /// <summary>Copies a part, with all that hangs on it and its paint, to the other side. Returns false if there is no free joint there.</summary>
         public bool Mirror(string id)
         {
@@ -111,14 +114,24 @@ namespace RelativisticTrader.Core
         private void Change(Design after) { Change(after, NoCopies); }
 
         /// <summary>Takes over a design that was made from this one. copies tells which part gets its paint from which: the key gives, the value gets.</summary>
-        private void Change(Design after, IReadOnlyDictionary<string, string> copies)
+        private void Change(Design after, IReadOnlyDictionary<string, string> copies, object hold = null)
         {
             if (ReferenceEquals(after, _design)) return;
             after = DecalSteps.CarryOver(_design, after);
             Surface before = Surface;
-            Remember(new Step { Before = _design, After = after });
+            var step = new Step { Before = _design, After = after, Hold = hold };
+            var paint = new List<(SurfaceFace, Paint?, Paint?)>();
+            if (IsHeld(hold))
+            {
+                Step sofar = _done[_done.Count - 1];
+                step.Before = sofar.Before;
+                if (sofar.Paint != null) paint.AddRange(sofar.Paint.Changes);
+                _done.Remove(sofar);
+            }
+            Remember(step);
             Show(after);
-            foreach (KeyValuePair<string, string> copy in copies) CopyPaint(FacesOf(before, copy.Key), FacesOf(Surface, copy.Value));
+            foreach (KeyValuePair<string, string> copy in copies) paint.AddRange(CopyPaint(FacesOf(before, copy.Key), FacesOf(Surface, copy.Value)));
+            if (paint.Count > 0) step.Paint = new PaintStep(paint);
         }
 
         private static List<SurfaceFace> FacesOf(Surface surface, string part)
@@ -130,13 +143,17 @@ namespace RelativisticTrader.Core
 
         /// <summary>
         /// A part makes its faces in a fixed order, so the same face of the same kind of part has the same number, whatever its
-        /// size. If the number of faces is another one, because of other plates or a joint that was covered, the paint cannot be
-        /// matched that way and the paint of the same places is kept. The old paint stays in the book, so undo needs nothing more.
+        /// size. If the number of faces is another one, because a larger part has more plates or the player chose other tiles, every
+        /// face gets the paint of what was in its place. Returns what changed, for undo.
         /// </summary>
-        private void CopyPaint(List<SurfaceFace> from, List<SurfaceFace> to)
+        private IReadOnlyList<(SurfaceFace, Paint?, Paint?)> CopyPaint(List<SurfaceFace> from, List<SurfaceFace> to)
         {
-            if (from.Count != to.Count) return;
-            for (int i = 0; i < from.Count; i++) Book.Copy(from[i], to[i]);
+            var source = new Dictionary<SurfaceFace, Paint?>();   // looked up first, because an old and a new face can have the same key
+            if (from.Count == to.Count) for (int i = 0; i < to.Count; i++) source[to[i]] = Book.Own(from[i]);
+            else if (Book.HasAny(from)) source = PaintTransfer.Between(from, to, Book);
+            else foreach (SurfaceFace face in to) source[face] = null;
+            PaintStep step = Book.Apply(to, (face, shown) => source[face]);
+            return step != null ? step.Changes : new (SurfaceFace, Paint?, Paint?)[0];
         }
 
         private void Show(Design design)
@@ -147,14 +164,12 @@ namespace RelativisticTrader.Core
             if (!hasOtherParts) return;
             Parts = DesignSteps.Build(design, 0);
             Surface = DesignSurface.Of(Parts, Surface);
-            _ground = new DecalGround(Parts, Surface);
-            _cut.Clear();
+            _ground = new DecalGround(Parts, Surface, _ground);
             Version++;
         }
 
         // ---- Decals ----
 
-        private readonly Dictionary<Decal, DecalPatch> _cut = new Dictionary<Decal, DecalPatch>();
         private DecalGround _ground;
 
         public IReadOnlyList<Decal> Decals { get { return _design.Decals; } }
@@ -163,17 +178,7 @@ namespace RelativisticTrader.Core
         public Decal Decal(int id) { return DecalSteps.Find(_design, id); }
 
         /// <summary>All decals as they lie on the surface, from the lowest to the one on top.</summary>
-        public List<DecalPatch> DecalPatches()
-        {
-            var patches = new List<DecalPatch>();
-            foreach (Decal d in _design.Decals)
-            {
-                DecalPatch patch;
-                if (!_cut.TryGetValue(d, out patch)) _cut[d] = patch = _ground.Cut(d);
-                patches.Add(patch);
-            }
-            return patches;
-        }
+        public List<DecalPatch> DecalPatches() { return _ground.Cut(_design.Decals); }
 
         /// <summary>How a decal would lie on the surface, without adding it.</summary>
         public DecalPatch TryOut(Decal decal) { return _ground.Cut(decal); }
@@ -186,16 +191,11 @@ namespace RelativisticTrader.Core
             return null;
         }
 
-        /// <summary>
-        /// The spot for a decal on a place of a face. Its top points up, or to the front on a face that looks up or down.
-        /// </summary>
-        public DesignSpot DecalSpot(SurfaceFace face, Vec3 place)
-        {
-            const double Level = 0.97;   // even on the slope of a roof a text should run along it, not across
-            Vec3 up = Math.Abs(face.Normal.Y) < Level ? new Vec3(0, 1, 0) : new Vec3(0, 0, 1);
-            foreach (PlacedPart p in Parts) if (p.Part.Id == face.Part) return new DesignSpot(place, face.Normal, up).Seen(p.Placement.Inverse());
-            throw new ArgumentException("The face is not on this design.");
-        }
+        /// <summary>The spot for a decal on exactly this place of a face.</summary>
+        public DesignSpot DecalSpot(SurfaceFace face, Vec3 place) { return _ground.SpotOn(face, place); }
+
+        /// <summary>The decal on a place of a face that somebody at eye points to, or on a better face beside it. See DecalGround.Put.</summary>
+        public Decal PutDecal(Decal decal, SurfaceFace face, Vec3 place, Vec3 eye) { return _ground.Put(decal, face, place, eye); }
 
         /// <summary>The same decal on the other side, left or right, or null if it has no place there.</summary>
         public Decal Opposite(Decal decal) { return DecalSteps.Opposite(decal, Parts, Surface); }
@@ -244,7 +244,6 @@ namespace RelativisticTrader.Core
             Step last = _done.Count > 0 ? _done[_done.Count - 1] : null;
             if (hold != null && last != null && ReferenceEquals(last.Hold, hold)) last.After = after;
             else Remember(new Step { Before = _design, After = after, Hold = hold });
-            foreach (Decal d in _design.Decals) if (DecalSteps.Find(after, d.Id) != d) _cut.Remove(d);
             Show(after);
         }
 
@@ -279,7 +278,7 @@ namespace RelativisticTrader.Core
             _strokeStart = -1;
             if (start < 0 || _done.Count - start < 2) return;
             var changes = new List<(SurfaceFace, Paint?, Paint?)>();
-            for (int i = start; i < _done.Count; i++) if (_done[i].Paint != null) changes.AddRange(_done[i].Paint.Changes);
+            for (int i = start; i < _done.Count; i++) if (!_done[i].HasParts) changes.AddRange(_done[i].Paint.Changes);
             _done.RemoveRange(start, _done.Count - start);
             _done.Add(new Step { Paint = new PaintStep(changes) });
         }
@@ -311,14 +310,11 @@ namespace RelativisticTrader.Core
             Step step = from[from.Count - 1];
             from.RemoveAt(from.Count - 1);
             to.Add(step);
-            if (step.Paint == null)
-            {
-                Show((back ? step.Before : step.After).WithName(_design.Name));
-                return new HashSet<string>();
-            }
+            if (step.HasParts) Show((back ? step.Before : step.After).WithName(_design.Name));
+            if (step.Paint == null) return new HashSet<string>();
             if (back) Book.Undo(step.Paint); else Book.Redo(step.Paint);
             _paintChanged = true;
-            return PartsOf(step.Paint);
+            return step.HasParts ? new HashSet<string>() : PartsOf(step.Paint);   // parts with another shape are made again anyway
         }
     }
 }

@@ -24,6 +24,7 @@ public sealed class DesignerScreen : MonoBehaviour
     public DesignerSession Session { get; private set; }
     public readonly DesignerState State = new DesignerState();
     public DecalTool Decals { get; private set; }
+    public DesignView View { get; private set; }
 
     private StarCatalogue _stars;
     private Camera _camera;
@@ -37,6 +38,7 @@ public sealed class DesignerScreen : MonoBehaviour
     private int _shownVersion = -1;
     private SurfaceFace _under;       // the face under the mouse
     private Snap _snap;               // where the new part would go
+    private SurfaceFace _snapFace;    // the face it would stand on, or null if it goes on a joint
     private Vector2 _pressedAt;
     private bool _painting;
 
@@ -46,6 +48,7 @@ public sealed class DesignerScreen : MonoBehaviour
         _stars = starData != null ? StarCatalogue.Load(starData.bytes) : null;
         _camera = MakeCamera();
         _orbit = new DesignerCamera(_camera);
+        View = new DesignView(_camera);
         _pace = new DesignerPace();
         _materials = new DesignerMaterials();
         _model = new DesignModel(new GameObject("Design").transform, ModelLayer, _materials);
@@ -144,11 +147,19 @@ public sealed class DesignerScreen : MonoBehaviour
         if (keys[Key.R].wasPressedThisFrame) TurnPart(shift ? -1 : 1);
         if (State.Page == DesignerPage.Build && (keys[Key.Equals].wasPressedThisFrame || keys[Key.NumpadPlus].wasPressedThisFrame)) StepSize(1);
         if (State.Page == DesignerPage.Build && (keys[Key.Minus].wasPressedThisFrame || keys[Key.NumpadMinus].wasPressedThisFrame)) StepSize(-1);
+        if (State.Page == DesignerPage.Build) ReadToolKeys(keys);
         if (keys[Key.Delete].wasPressedThisFrame) RemoveChosen();
         if (keys[Key.M].wasPressedThisFrame) MirrorChosen();
         if (keys[Key.D].wasPressedThisFrame && State.Page == DesignerPage.Paint) NextDesign();
         if (keys[Key.Home].wasPressedThisFrame) LookAtAll();
         if (keys[Key.F].wasPressedThisFrame && _under != null) _orbit.LookAt(DesignMesh.ToUnity(_under.Centre), DesignMesh.ToUnity(_under.Normal), (float)_under.Radius * 2f);
+    }
+
+    private void ReadToolKeys(Keyboard keys)
+    {
+        if (keys[Key.Digit1].wasPressedThisFrame) State.Tool = HandleTool.Size;
+        if (keys[Key.Digit2].wasPressedThisFrame) State.Tool = HandleTool.Move;
+        if (keys[Key.Digit3].wasPressedThisFrame) State.Tool = HandleTool.Turn;
     }
 
     private void ReadDecalKeys(Keyboard keys, bool shift)
@@ -185,15 +196,31 @@ public sealed class DesignerScreen : MonoBehaviour
     {
         _under = null;
         _snap = null;
+        _snapFace = null;
         if (!free) { Decals.Aim(null, Vec3.Zero); return; }
         Ray ray = _camera.ScreenPointToRay(State.Page == DesignerPage.Decals ? Decals.AimFrom(at) : at);
         Vec3 from = DesignMesh.ToDesign(ray.origin), direction = DesignMesh.ToDesign(ray.direction);
         double distance = 0.0;
         if (State.Page == DesignerPage.Build && State.NewPart != null)
-            _snap = DesignSnap.Find(Session.Bare, State.NewPart, State.NewOptions, SnapAim.Along(from, direction, null, State.ExtraTurn));
+            FindSnap(from, direction);
         else _under = Session.Surface.Hit(from, direction, out distance);
         if (State.Page == DesignerPage.Decals) Decals.Aim(_under, from + direction * distance);
         if (_under != null && State.Page == DesignerPage.Paint && !Surface.IsMain(_under)) _under = null;
+    }
+
+    /// <summary>Whether a new part of this kind stands on the surface under the mouse, instead of on a joint.</summary>
+    public bool GoesOnSurface(PartType type) { return type.IsDetail || (State.OnSurface && type.FitKind == SocketKind.Port && Session.Bare.Parts.Count > 0); }
+
+    private void FindSnap(Vec3 from, Vec3 direction)
+    {
+        if (!GoesOnSurface(PartsLibrary.Find(State.NewPart)))
+        {
+            _snap = DesignSnap.Find(Session.Bare, State.NewPart, State.NewOptions, SnapAim.Along(from, direction, null, State.ExtraTurn));
+            return;
+        }
+        double distance;
+        _snapFace = Session.Surface.Hit(from, direction, out distance);
+        if (_snapFace != null) _snap = DesignDetail.Find(Session.Bare, State.NewPart, State.NewOptions, _snapFace, from + direction * distance, State.ToMiddle, State.ExtraTurn);
     }
 
     private void Press()
@@ -219,18 +246,26 @@ public sealed class DesignerScreen : MonoBehaviour
 
     public void PlacePart()
     {
-        if (_snap == null) { State.Message = Session.Bare.Parts.Count > 0 ? "There is no free joint for this part." : ""; return; }
+        if (_snap == null) { State.Message = NoPlaceText(); return; }
         bool first = Session.Bare.Parts.Count == 0;
         Session.AddAll(State.NewPart, WhereNewPartGoes());
         if (_snap.Collides) State.Message = "This part runs through another one. Undo takes it back.";
-        _snap = null;   // that joint is taken now
+        _snap = null;   // that place is taken now
         if (first) { ShowDesign(); LookAtAll(); }
+    }
+
+    private string NoPlaceText()
+    {
+        PartType type = PartsLibrary.Find(State.NewPart);
+        if (Session.Bare.Parts.Count == 0) return type.IsDetail ? "Start with a larger part. " + type.Name + " stands on another part." : "";
+        return GoesOnSurface(type) ? "Point at a part of your design. It will stand there." : "There is no free joint for this part.";
     }
 
     private List<Snap> WhereNewPartGoes()
     {
         var places = new List<Snap> { _snap };
-        if (State.FillAlike) places.AddRange(DesignSnap.Alike(Session.Bare, State.NewPart, _snap));
+        if (State.FillAlike && _snapFace != null) places.AddRange(DesignDetail.Fill(Session.Bare, State.NewPart, _snap, _snapFace, Session.Surface.Whole(_snapFace)));
+        else if (State.FillAlike) places.AddRange(DesignSnap.Alike(Session.Bare, State.NewPart, _snap));
         return places;
     }
 
@@ -276,6 +311,23 @@ public sealed class DesignerScreen : MonoBehaviour
         Session.Resize(State.Chosen, options, hold);
         if (still != null) _orbit.Follow(EndOfChosen(still) - before);
     }
+
+    /// <summary>Moves the chosen part away from where it was when the hold began, in the axes of the design.</summary>
+    public void MoveChosen(Vec3 move, object hold)
+    {
+        string id = State.Chosen;
+        Session.Shift(design => DesignSteps.MoveBy(design, id, move, AdjustAxes.Design), hold);
+    }
+
+    /// <summary>Turns the chosen part round its middle, from how it stood when the hold began. The axis is in the axes of the design.</summary>
+    public void TurnChosen(Vec3 axis, double radians, object hold)
+    {
+        string id = State.Chosen;
+        Session.Shift(design => DesignSteps.TurnBy(design, id, axis, radians, AdjustAxes.Design), hold);
+    }
+
+    /// <summary>Puts the chosen part back where its joint puts it.</summary>
+    public void PutBackChosen() { Session.Shift(design => DesignSteps.ClearAdjustment(design, State.Chosen), null); }
 
     /// <summary>The chosen part as it stands in the design, or null.</summary>
     public PlacedPart ChosenPart

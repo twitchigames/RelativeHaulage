@@ -12,7 +12,7 @@ using RelativisticTrader.Core;
 /// </summary>
 public static class StationDesignLoader
 {
-    /// <summary>Keeps the work short in every frame. One step, such as a large piece or the pictures of a style, can still take longer.</summary>
+    /// <summary>Keeps the work short in every frame. One step, such as a piece, can still take longer.</summary>
     private sealed class FrameShare
     {
         private const float MostMilliseconds = 3f;
@@ -61,18 +61,13 @@ public static class StationDesignLoader
         try
         {
             List<List<DesignPiece>> pieces = await Task.Run(() => Read(path));
+            await DesignerMaterials.Prepare(pieces.SelectMany(level => level).SelectMany(piece => piece.Layers).Select(layer => layer.Style), DecalMaterials.Files);
             if (loaded.Root == null) return levels;
 
             var made = new Made(path);
             loaded.Owned.Add(made);
             if (!made.Materials.IsReady) throw new InvalidOperationException("the materials of the designer are missing from the game.");
             var share = new FrameShare();
-            foreach (PaintedLayer layer in pieces.SelectMany(level => level).SelectMany(piece => piece.Layers))
-            {
-                made.Materials.Get(layer.Style, layer.Colour);   // reads the pictures of a style the first time, which is slow
-                await share.Wait();
-                if (loaded.Root == null) return levels;
-            }
             for (int i = 0; i < pieces.Count; i++)
             {
                 var level = new GameObject("LOD" + i).transform;
@@ -82,14 +77,14 @@ public static class StationDesignLoader
                 foreach (DesignPiece piece in pieces[i])
                 {
                     Transform parent = ParentOf(piece, level, pivots, loaded);
-                    renderers.Add(Show(piece, parent, made));
+                    if (piece.Layers.Count > 0) renderers.Add(Show(piece, parent, made));
                     if (piece.Decals.Count > 0) ShowDecals(piece, parent, made, renderers);
                     await share.Wait();
                     if (loaded.Root == null) return new List<Renderer[]>();
                 }
                 levels.Add(renderers.ToArray());
             }
-            loaded.Triangles = pieces[0].Sum(piece => piece.Layers.Sum(layer => layer.Triangles.Count / 3));
+            loaded.Triangles = pieces[0].SelectMany(piece => piece.Layers).Sum(layer => layer.Triangles.Count / 3);
             return levels;
         }
         catch (Exception e)

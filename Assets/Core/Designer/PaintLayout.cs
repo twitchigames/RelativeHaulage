@@ -46,7 +46,7 @@ namespace RelativisticTrader.Core
         /// <summary>How many designs a player can step through on a face.</summary>
         public static int DesignCount(IReadOnlyList<Vec3> corners)
         {
-            return corners.Count == 6 ? HexagonDesigns : corners.Count == 4 ? 4 : 1;
+            return corners.Count == 6 || corners.Count == 3 ? HexagonDesigns : corners.Count == 4 ? 4 : 1;
         }
 
         /// <summary>The place on the sheet for every corner of a face. size is how large designs of this kind are, in metres.</summary>
@@ -54,9 +54,10 @@ namespace RelativisticTrader.Core
         {
             switch (corners.Count)
             {
+                case 3: return LayTriangle(corners, size, design, turn);
                 case 4: return LayPanel(corners, size, design, turn);
                 case 5: return LayPlate(corners, size, PentagonCell, turn);
-                case 6: return LayPlate(corners, size, design >= 0 ? design % HexagonDesigns : CalmOrder[PlaceNumber(corners, size) % CalmOrder.Length], turn);
+                case 6: return LayPlate(corners, size, HexagonCell(corners, size, design), turn);
                 case 8: return LayPlate(corners, size, OctagonCell, turn);
                 default: return LayPlain(corners, size);
             }
@@ -64,17 +65,41 @@ namespace RelativisticTrader.Core
 
         private static PicturePoint OnSheet(double x, double fromTop) { return new PicturePoint(x / Sheet, 1.0 - fromTop / Sheet); }
 
+        private static int HexagonCell(IReadOnlyList<Vec3> corners, double size, int design)
+        {
+            return design >= 0 ? design % HexagonDesigns : CalmOrder[PlaceNumber(corners, size) % CalmOrder.Length];
+        }
+
+        /// <summary>A triangle shows one sixth of a design for hexagons, with its top corner in the middle of the design.</summary>
+        private static PicturePoint[] LayTriangle(IReadOnlyList<Vec3> corners, double size, int design, int turn)
+        {
+            const double Sixth = Math.PI / 3.0;
+            int top = TopCorner(corners, size), cell = HexagonCell(corners, size, design);
+            var places = new PicturePoint[3];
+            places[top] = OnPlate(cell, 0.0, 0.0);
+            places[(top + 1) % 3] = OnPlate(cell, 1.0, turn * Sixth);
+            places[(top + 2) % 3] = OnPlate(cell, 1.0, (turn + 1) * Sixth);
+            return places;
+        }
+
+        private static int TopCorner(IReadOnlyList<Vec3> corners, double size)
+        {
+            int top = 0;
+            for (int i = 1; i < corners.Count; i++) if (Height(corners[i]) > Height(corners[top]) + size * 0.05) top = i;
+            return top;
+        }
+
+        /// <summary>A place on one of the squares at the top of the sheet: how far from its middle (1 is at the corners of the design) and at what angle.</summary>
+        private static PicturePoint OnPlate(int cell, double radius, double angle)
+        {
+            return OnSheet(Cell * (cell % 4 + 0.5) - radius * PlateRadius * Math.Sin(angle), Cell * (cell / 4 + 0.5) - radius * PlateRadius * Math.Cos(angle));
+        }
+
         private static PicturePoint[] LayPlate(IReadOnlyList<Vec3> corners, double size, int cell, int turn)
         {
-            int n = corners.Count, first = 0;
-            for (int i = 1; i < n; i++) if (Height(corners[i]) > Height(corners[first]) + size * 0.05) first = i;
-            double x = Cell * (cell % 4 + 0.5), y = Cell * (cell / 4 + 0.5);
+            int n = corners.Count, first = TopCorner(corners, size);
             var places = new PicturePoint[n];
-            for (int i = 0; i < n; i++)
-            {
-                double angle = 2.0 * Math.PI * (i - first + turn) / n;
-                places[i] = OnSheet(x - PlateRadius * Math.Sin(angle), y - PlateRadius * Math.Cos(angle));
-            }
+            for (int i = 0; i < n; i++) places[i] = OnPlate(cell, 1.0, 2.0 * Math.PI * (i - first + turn) / n);
             return places;
         }
 

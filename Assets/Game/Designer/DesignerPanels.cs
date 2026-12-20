@@ -15,10 +15,12 @@ public sealed partial class DesignerPanels
 
     private readonly DesignerScreen _screen;
     private readonly PartHandles _handles;
+    private readonly PartGizmo _gizmo;
     private readonly Texture2D _panel;
     private GUIStyle _label, _soft, _head, _button, _field, _box, _small, _number;
     private Vector2 _leftScroll, _rightScroll;
     private List<FactionFolder> _factions;
+    private readonly HashSet<string> _folded = new HashSet<string>();   // the groups of parts that are closed
     private string _sliding;              // the option whose slider is being moved, as part and option
     private float _slidingValue;
 
@@ -26,32 +28,26 @@ public sealed partial class DesignerPanels
     {
         _screen = screen;
         _handles = new PartHandles(screen);
+        _gizmo = new PartGizmo(screen);
         _panel = new Texture2D(1, 1);
         _panel.SetPixel(0, 0, new Color(0.05f, 0.07f, 0.11f, 0.95f));
         _panel.Apply();
     }
 
     private DesignerState State { get { return _screen.State; } }
-    private static float Scale { get { return Mathf.Max(0.1f, Screen.height / 900f); } }
+    private static float Scale { get { return DesignView.Scale; } }
     private static float Width { get { return Screen.width / Scale; } }
-    private const float Height = 900f;
+    private const float Height = DesignView.Height;
 
     /// <summary>Whether a place on the screen, counted from the bottom left, is under a panel.</summary>
     public bool Covers(Vector2 at)
     {
         float x = at.x / Scale, y = Height - at.y / Scale;
-        return x < Side || x > Width - Side || y < Top || y > Height - Bottom || x < 0f || y < 0f || _handles.Covers(new Vector2(x, y));
+        return x < Side || x > Width - Side || y < Top || y > Height - Bottom || x < 0f || y < 0f || _handles.Covers(new Vector2(x, y)) || _gizmo.HoldsMouse;
     }
 
     /// <summary>The part of the screen between the panels, as shares of it, counted from the bottom left.</summary>
     public static Rect Free { get { return new Rect(Side / Width, Bottom / Height, 1f - 2f * Side / Width, 1f - (Top + Bottom) / Height); } }
-
-    /// <summary>The place on the panels of a point in the design. Z is how far it is in front of the camera.</summary>
-    private Vector3 ToPanel(Vec3 point)
-    {
-        Vector3 at = _screen.OnScreen(point);
-        return new Vector3(at.x / Scale, Height - at.y / Scale, at.z);
-    }
 
     /// <summary>Reads the list of saved factions again the next time it is shown.</summary>
     public void ForgetFactions() { _factions = null; }
@@ -61,12 +57,22 @@ public sealed partial class DesignerPanels
         EnsureStyles();
         Matrix4x4 before = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(Scale, Scale, 1f));
-        _handles.Draw(new Rect(Side, Top, Width - Side * 2f, Height - Top - Bottom), ToPanel);
+        DrawHandles(new Rect(Side, Top, Width - Side * 2f, Height - Top - Bottom));
         DrawTop();
         DrawBottom();
         DrawSide(new Rect(0f, Top, Side, Height - Top - Bottom), ref _leftScroll, true);
         DrawSide(new Rect(Width - Side, Top, Side, Height - Top - Bottom), ref _rightScroll, false);
         GUI.matrix = before;
+    }
+
+    private void DrawHandles(Rect free)
+    {
+        PlacedPart part = _screen.ChosenPart;
+        if (part == null || State.Tool != HandleTool.Size) _handles.Hide();
+        if (part == null || State.Tool == HandleTool.Size) _gizmo.Hide();
+        if (part == null) return;
+        if (State.Tool == HandleTool.Size) _handles.Draw(part, free, _screen.View);
+        else _gizmo.Draw(part, State.Tool == HandleTool.Turn, free, _screen.View);
     }
 
     private void EnsureStyles()
@@ -120,7 +126,7 @@ public sealed partial class DesignerPanels
     {
         var bar = new Rect(0f, Height - Bottom, Width, Bottom);
         GUI.Box(bar, GUIContent.none, _box);
-        string help = State.Page == DesignerPage.Paint ? "Left click paints.   D next design.   Alt and click picks up paint." : State.Page == DesignerPage.Decals ? DecalHelp : State.Page == DesignerPage.Build ? "Click a part to choose it.   + and - change the size.   R turns.   M mirrors.   Delete removes.   Esc lets go." : "";
+        string help = State.Page == DesignerPage.Paint ? "Left click paints.   D next design.   Alt and click picks up paint." : State.Page == DesignerPage.Decals ? DecalHelp : State.Page == DesignerPage.Build ? "Click a part to choose it.   1 size, 2 move, 3 turn.   + and - change the size.   R turns a step.   M mirrors.   Delete removes.   Esc lets go." : "";
         GUI.Label(new Rect(Pad, bar.y + 5f, Width - Pad * 2f, Bottom), State.Message.Length > 0 ? State.Message : help + "   Right drag turns the view, middle drag moves it, the wheel zooms.", State.Message.Length > 0 ? _label : _soft);
     }
 
@@ -146,7 +152,13 @@ public sealed partial class DesignerPanels
     {
         foreach (IGrouping<string, PartType> group in PartsLibrary.All.GroupBy(part => part.Group))
         {
-            Heading(group.Key);
+            GUILayout.Space(Gap);
+            bool isFolded = _folded.Contains(group.Key);
+            if (GUILayout.Button((isFolded ? "+  " : "\u2212  ") + group.Key, _head))
+            {
+                if (isFolded) _folded.Remove(group.Key); else _folded.Add(group.Key);
+            }
+            if (isFolded) continue;
             foreach (PartType part in group) if (Button(part.Name, State.NewPart == part.Id)) State.PickPart(part.Id);
         }
     }
@@ -167,14 +179,36 @@ public sealed partial class DesignerPanels
         PartType type = PartsLibrary.Find(part.Type);
         Dictionary<string, double> sizes = type.Complete(part.Options);
         Heading(type.Name);
-        foreach (PartOption option in type.Options) DrawSize(option, sizes[option.Key]);
+        DrawTools(part);
+        if (State.Tool == HandleTool.Size) foreach (PartOption option in type.Options) DrawSize(option, sizes[option.Key]);
+        else DrawAxes(part);
         GUILayout.Space(Gap);
-        if (Button("Turn", false, part.At != null)) _screen.TurnPart(1);
+        if (State.Tool != HandleTool.Move && Button("Turn a step", false, part.At != null)) _screen.TurnPart(1);
         if (Button("Mirror to the other side", false, part.At != null)) _screen.MirrorChosen();
         if (Button("Add another like this")) _screen.CopyChosen();
         if (Button("Remove")) _screen.RemoveChosen();
-        GUILayout.Label("The round arrows make it smaller or larger. Hold them to go on.", _soft);
         if (part.At != null) GUILayout.Label("Remove also takes away what hangs on it. Undo brings it back.", _soft);
+    }
+
+    private void DrawTools(DesignPart part)
+    {
+        GUILayout.BeginHorizontal();
+        foreach (HandleTool tool in new[] { HandleTool.Size, HandleTool.Move, HandleTool.Turn })
+            if (Button(tool.ToString(), State.Tool == tool)) State.Tool = tool;
+        GUILayout.EndHorizontal();
+        GUILayout.Space(Gap);
+    }
+
+    private void DrawAxes(DesignPart part)
+    {
+        GUILayout.Label(part.At == null ? "The first part stays in the middle. Build the others round it."
+            : State.Tool == HandleTool.Move ? "Drag an arrow. Hold Shift to move freely." : "Drag a circle. It goes in steps of 15 degrees. Hold Shift to turn freely.", _label);
+        GUILayout.Label("Along the axes of", _soft);
+        GUILayout.BeginHorizontal();
+        if (Button("the part", State.Axes == AdjustAxes.Part)) State.Axes = AdjustAxes.Part;
+        if (Button(_screen.Session.Kind == DesignKind.Ship ? "the ship" : "the station", State.Axes == AdjustAxes.Design)) State.Axes = AdjustAxes.Design;
+        GUILayout.EndHorizontal();
+        if (Button("Put it back", false, part.At != null && part.At.Shift != null)) _screen.PutBackChosen();
     }
 
     private void DrawSize(PartOption option, double now)
@@ -182,7 +216,7 @@ public sealed partial class DesignerPanels
         GUILayout.BeginHorizontal();
         GUILayout.Label(option.Name, _label, GUILayout.Width(74f), GUILayout.Height(Row));
         if (Button("\u2212", false, PartSizing.CanShrink(option, now), GUILayout.Width(Row), GUILayout.Height(Row))) _screen.ResizeChosen(option, PartSizing.Next(option, now, -1));
-        GUILayout.Label(now.ToString("0"), _number, GUILayout.Height(Row));
+        GUILayout.Label(now.ToString("0.#"), _number, GUILayout.Height(Row));
         if (Button("+", false, PartSizing.CanGrow(option, now), GUILayout.Width(Row), GUILayout.Height(Row))) _screen.ResizeChosen(option, PartSizing.Next(option, now, 1));
         GUILayout.EndHorizontal();
     }
@@ -201,7 +235,10 @@ public sealed partial class DesignerPanels
         }
         GUILayout.Space(Gap);
         if (Button("Turn")) _screen.TurnPart(1);
-        if (Button("Fill all matching joints", State.FillAlike)) State.FillAlike = !State.FillAlike;
+        if (!type.IsDetail && Button("Anywhere on a surface", State.OnSurface)) State.OnSurface = !State.OnSurface;
+        bool onSurface = _screen.GoesOnSurface(type);
+        if (onSurface && Button("In the middle of a plate", State.ToMiddle)) State.ToMiddle = !State.ToMiddle;
+        if (Button(onSurface ? "Fill all matching plates" : "Fill all matching joints", State.FillAlike)) State.FillAlike = !State.FillAlike;
         if (Button("Let go")) State.NewPart = null;
         GUILayout.Label("Green fits. Red runs through another part.", _soft);
     }
@@ -339,7 +376,6 @@ public sealed partial class DesignerPanels
 
     public void Dispose()
     {
-        _handles.Dispose();
         Object.Destroy(_panel);
     }
 }

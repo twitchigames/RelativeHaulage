@@ -13,6 +13,8 @@ public sealed class DecalMaterials : IDisposable
 {
     // A finished material from the project, so that a build of the game includes the shader with everything it needs.
     private const string TemplateName = "Designer/Decal", SheetName = "Designer/decals";
+    /// <summary>The files that are loaded with the first decal, so that they can be read in the background before.</summary>
+    public static readonly string[] Files = { TemplateName, SheetName };
     private const int FirstInOrder = (int)RenderQueue.Transparent - DecalMesh.MostStoreys;   // after all solid things, and before marks and lights
 
     private static readonly int BaseMap = Shader.PropertyToID("_BaseMap"), BaseColour = Shader.PropertyToID("_BaseColor");

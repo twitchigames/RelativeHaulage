@@ -26,7 +26,7 @@ namespace RelativisticTrader.Core
             { "warm_light", new Paint(PaintStyle.Residential, Graphite) }, { "core", new Paint(PaintStyle.Smooth, 0x24262b) },
             { "white_light", new Paint(PaintStyle.Light, White) }, { "red_light", new Paint(PaintStyle.Light, 0xff3a26) },
             { "green_light", new Paint(PaintStyle.Light, 0x48ff7a) }, { "yellow_light", new Paint(PaintStyle.Light, 0xffd21f) },
-            { "blue_light", new Paint(PaintStyle.Light, 0x48b4ff) }
+            { "blue_light", new Paint(PaintStyle.Light, 0x48b4ff) }, { "solar", new Paint(PaintStyle.Smooth, 0x0c1c4a) }
         };
         private static readonly Paint UnknownLook = new Paint(PaintStyle.Armor, Graphite);
 
@@ -87,11 +87,11 @@ namespace RelativisticTrader.Core
             else _paint.Remove(face.Key);
         }
 
-        /// <summary>Gives a face the paint of another one, if that has any.</summary>
-        internal void Copy(SurfaceFace from, SurfaceFace to)
+        /// <summary>Whether a player painted any of these faces.</summary>
+        internal bool HasAny(IEnumerable<SurfaceFace> faces)
         {
-            Paint? own = Own(from);
-            if (own.HasValue) Set(to, own);
+            foreach (SurfaceFace face in faces) if (Own(face).HasValue) return true;
+            return false;
         }
 
         /// <summary>The same paint for a simpler model of the same design, which is used from far away.</summary>

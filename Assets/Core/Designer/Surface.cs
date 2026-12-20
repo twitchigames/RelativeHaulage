@@ -55,7 +55,7 @@ namespace RelativisticTrader.Core
             Vec3 area = Geometry.AreaVector(corners);
             Area = area.Length;
             Normal = area.Normalized();
-            Kind = corners.Length == 4 ? FaceKind.Panel : corners.Length == 5 || corners.Length == 6 || corners.Length == 8 ? FaceKind.Plate : FaceKind.Other;
+            Kind = corners.Length == 4 ? FaceKind.Panel : corners.Length == 3 || corners.Length == 5 || corners.Length == 6 || corners.Length == 8 ? FaceKind.Plate : FaceKind.Other;
             Beside = new Neighbour[corners.Length];
         }
 
@@ -108,6 +108,9 @@ namespace RelativisticTrader.Core
 
         /// <summary>A surface of loose faces. It finds out which of them are neighbours.</summary>
         public Surface(IReadOnlyList<SurfaceFace> faces) : this(faces, new SurfacePart[0]) { FindNeighbours(); }
+
+        /// <summary>A surface of loose faces that is only asked what lies where.</summary>
+        internal static Surface WithoutNeighbours(IReadOnlyList<SurfaceFace> faces) { return new Surface(faces, new SurfacePart[0]); }
 
         /// <summary>A surface of parts that know the neighbours of their faces already.</summary>
         internal Surface(IReadOnlyList<SurfacePart> parts) : this(AllFaces(parts), parts) { }

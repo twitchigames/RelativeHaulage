@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using UnityEngine;
 using RelativisticTrader.Core;
 
@@ -12,6 +14,8 @@ public sealed class DesignerMaterials
     // A finished material from the project, so that a build of the game includes the shader with everything these materials use.
     private const string TemplateName = Folder + "Surface";
 
+    private static readonly string[] Kinds = { "base", "normal", "mask", "emit" };
+
     private static readonly int BaseMap = Shader.PropertyToID("_BaseMap"), BaseColour = Shader.PropertyToID("_BaseColor"), NormalMap = Shader.PropertyToID("_BumpMap"),
         MetalMap = Shader.PropertyToID("_MetallicGlossMap"), OcclusionMap = Shader.PropertyToID("_OcclusionMap"), EmissionMap = Shader.PropertyToID("_EmissionMap"), EmissionColour = Shader.PropertyToID("_EmissionColor");
 
@@ -20,6 +24,17 @@ public sealed class DesignerMaterials
 
     /// <summary>Whether the pictures and the template are in the project.</summary>
     public bool IsReady { get { return _template != null; } }
+
+    /// <summary>
+    /// Reads the pictures of some styles in the background, so that making the materials afterwards takes no time. This is for
+    /// the flight, which must not stutter. Without it, everything is read at the moment that it is needed. alsoNeeded can name
+    /// other files in a Resources folder.
+    /// </summary>
+    public static async Task Prepare(IEnumerable<PaintStyle> styles, params string[] alsoNeeded)
+    {
+        IEnumerable<string> pictures = styles.Distinct().SelectMany(style => Kinds.Select(kind => PictureName(style, kind)));
+        foreach (string name in alsoNeeded.Append(TemplateName).Concat(pictures)) await Resources.LoadAsync(name);
+    }
 
     public Material Get(PaintStyle style, int colour)
     {
@@ -42,8 +57,10 @@ public sealed class DesignerMaterials
     /// <summary>A picture of a style, or null if the style has none of this kind.</summary>
     public static Texture2D Picture(PaintStyle style, string kind)
     {
-        return Resources.Load<Texture2D>(Folder + style.ToString().ToLowerInvariant() + "_" + kind);
+        return Resources.Load<Texture2D>(PictureName(style, kind));
     }
+
+    private static string PictureName(PaintStyle style, string kind) { return Folder + style.ToString().ToLowerInvariant() + "_" + kind; }
 
     public static Color ToColour(int rgb) { return new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255); }
 

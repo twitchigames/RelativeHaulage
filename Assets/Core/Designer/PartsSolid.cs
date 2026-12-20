@@ -89,28 +89,41 @@ namespace RelativisticTrader.Core
 
         public int Face(Vec3[] corners, string material, PartFaceRole role = PartFaceRole.Surface, int owner = -1, string socket = null)
         {
+            return AddPlaced(Placed(corners), material, role, owner, socket);
+        }
+
+        private Vec3[] Placed(Vec3[] corners)
+        {
             var placed = new Vec3[corners.Length];
             for (int i = 0; i < corners.Length; i++) placed[i] = _place.Point(corners[i]);
-            _faces.Add(new PartFace(placed, material, role, owner, socket));
+            return placed;
+        }
+
+        private int AddPlaced(Vec3[] corners, string material, PartFaceRole role = PartFaceRole.Surface, int owner = -1, string socket = null)
+        {
+            _faces.Add(new PartFace(corners, material, role, owner, socket));
             return _faces.Count - 1;
         }
 
         /// <summary>One plate on an outline. floor is the layer under it, or null if that is there already.</summary>
         public void Plate(Vec3[] outline, string material, double height, double gap, string floor = PartsMaterials.Groove, bool isLamp = false)
         {
-            if (height <= 0.0 || (Level > 0 && !isLamp)) { Face(outline, material); return; }
-            double inner = PartsOutline.InnerRadius(outline);
+            outline = Placed(outline);   // once for all faces of the plate, because large parts have thousands
+            if (height <= 0.0 || (Level > 0 && !isLamp)) { AddPlaced(outline, material); return; }
+            Vec3[] inward = PartsOutline.Inward(outline);
+            double inner = PartsOutline.InnerRadius(outline, inward);
             double start = Math.Min(gap, inner * (isLamp ? WidestLampGap : WidestGap)), bevel = Math.Min(height * BevelShare, inner * WidestBevel);
-            if (floor != null) Face(outline, floor, isLamp ? PartFaceRole.Surface : PartFaceRole.Floor);
+            if (floor != null) AddPlaced(outline, floor, isLamp ? PartFaceRole.Surface : PartFaceRole.Floor);
             Vec3 lift = PartsOutline.Normal(outline) * height;
-            Vec3[] low = PartsOutline.InsetSafely(outline, start), high = PartsOutline.InsetSafely(low, bevel);
+            Vec3[] low = PartsOutline.InsetSafely(outline, inward, start), high = PartsOutline.InsetSafely(low, inward, bevel);
+            if (high == low) high = (Vec3[])low.Clone();
             for (int i = 0; i < high.Length; i++) high[i] += lift;
-            int top = Face(high, material);
+            int top = AddPlaced(high, material);
             if (Level > 0) return;
             for (int i = 0; i < low.Length; i++)
             {
-                int j = (i + 1) % low.Length;
-                Face(new[] { low[i], low[j], high[j], high[i] }, material, PartFaceRole.Side, top);
+                int j = i + 1 == low.Length ? 0 : i + 1;
+                AddPlaced(new[] { low[i], low[j], high[j], high[i] }, material, PartFaceRole.Side, top);
             }
         }
 
