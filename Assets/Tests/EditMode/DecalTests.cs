@@ -257,6 +257,38 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(s.DecalPatches()[1], Is.Not.SameAs(before[1]));
         }
 
+        private static byte[] Pixels(params int[] values) { return Array.ConvertAll(values, v => (byte)v); }
+
+        [Test]
+        public void ALargePictureIsHalvedWithoutColourFromWhatCannotBeSeen()
+        {
+            int wide = 4, high = 2;
+            // Left: two solid red pixels above two unseen green ones. Right: four half-seen blue ones.
+            byte[] made = DecalPixels.Prepare(Pixels(200, 0, 0, 255, 200, 0, 0, 255, 0, 0, 100, 128, 0, 0, 100, 128,
+                                                     0, 255, 0, 0, 0, 255, 0, 0, 0, 0, 100, 128, 0, 0, 100, 128), ref wide, ref high, 2);
+            Assert.That(new[] { wide, high }, Is.EqualTo(new[] { 2, 1 }));
+            Assert.That(made, Is.EqualTo(Pixels(200, 0, 0, 128, 0, 0, 100, 128)));
+        }
+
+        [Test]
+        public void UnseenPixelsGetTheMeanColour()
+        {
+            int wide = 3, high = 1;
+            byte[] made = DecalPixels.Prepare(Pixels(100, 0, 0, 255, 0, 50, 0, 255, 255, 255, 255, 0), ref wide, ref high, 8);
+            Assert.That(made, Is.EqualTo(Pixels(100, 0, 0, 255, 0, 50, 0, 255, 50, 25, 0, 0)));
+            byte[] nothing = DecalPixels.Prepare(new byte[4], ref wide, ref high, 8);
+            Assert.That(nothing, Is.EqualTo(new byte[4]));
+        }
+
+        [TestCase(2048, 1, 1024, 1)]
+        [TestCase(1025, 7, 512, 3)]
+        [TestCase(1024, 1024, 1024, 1024)]
+        public void EveryShapeOfPictureCanBeMadeSmaller(int wide, int high, int newWide, int newHigh)
+        {
+            byte[] made = DecalPixels.Prepare(new byte[wide * high * 4], ref wide, ref high, 1024);
+            Assert.That(new[] { wide, high, made.Length }, Is.EqualTo(new[] { newWide, newHigh, newWide * newHigh * 4 }));
+        }
+
         // ---- Changing a design ----
 
         [Test]

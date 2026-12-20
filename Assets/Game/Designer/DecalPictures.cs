@@ -1,27 +1,35 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.Networking;
 using RelativisticTrader.Core;
 
 /// <summary>
-/// The pictures that a player has put in the Decals folder of a faction. They are read the first time they are used, after
-/// DecalPictureFile has checked them. A damaged one is left out and never stops the game.
+/// The pictures that a player has put in the Decals folder of a faction. They are read in the background from the first
+/// time they are asked for, after DecalPictureFile has checked them. A damaged one is left out and never stops the game.
 /// </summary>
 public sealed class DecalPictures : IDisposable
 {
     private const int SharpAtAnAngle = 8;
-    private const int CompressedBlock = 4;   // only pictures with sides of whole blocks can be compressed
+    private const int LargestShown = 1024;   // larger pictures are halved, because pressing them together instead takes a tenth of a second
 
     private sealed class Entry
     {
         public string Path;
+        public (long, DateTime)? Stamp;
         public Texture2D Picture;
+        public double Shape;
         public string Problem;
+        public Task Reading;
     }
 
     private readonly Dictionary<string, Entry> _entries = new Dictionary<string, Entry>();
     private readonly List<string> _names = new List<string>();
+    private readonly SemaphoreSlim _oneAtATime = new SemaphoreSlim(1);
 
     /// <summary>The folder that new pictures are read from, or null if there is none yet.</summary>
     public string Folder { get; private set; }
@@ -34,7 +42,7 @@ public sealed class DecalPictures : IDisposable
 
     /// <summary>
     /// Looks in a folder, or in the same one again. Pictures that are still needed but are not there, because the player is
-    /// giving the design to another faction, stay. Copy puts them in the new folder.
+    /// giving the design to another faction, stay. Copy puts them in the new folder. Files that did not change are not read again.
     /// </summary>
     public void Look(string folder, ICollection<string> needed)
     {
@@ -57,17 +65,36 @@ public sealed class DecalPictures : IDisposable
         foreach (string name in new List<string>(_entries.Keys))
         {
             bool mustStay = needed.Contains(name) && _entries[name].Picture != null && !IsInFolder(name);
-            if (!mustStay) Forget(name);
+            if (mustStay || IsUnchanged(name, _entries[name])) continue;
+            Forget(name);
         }
+    }
+
+    private bool IsUnchanged(string name, Entry entry)
+    {
+        if (Folder == null || entry.Stamp == null) return false;
+        string path = Path.Combine(Folder, name);
+        if (!entry.Stamp.Equals(StampOf(path))) return false;
+        entry.Path = path;   // it may be a copy in the folder of another faction
+        return true;
     }
 
     private bool IsInFolder(string name) { return Folder != null && File.Exists(Path.Combine(Folder, name)); }
 
-    /// <summary>The picture with this name, or null if it is missing or damaged.</summary>
+    /// <summary>The picture with this name, or null if it is missing, damaged or not read yet.</summary>
     public Texture2D Get(string name) { return Find(name).Picture; }
 
-    /// <summary>Why a picture cannot be shown, or null.</summary>
+    /// <summary>Why a picture cannot be shown, or null. It is null too while it is being read.</summary>
     public string ProblemWith(string name) { return Find(name).Problem; }
+
+    /// <summary>How many times as wide as high a picture is, or 0 as long as it is not there.</summary>
+    public double ShapeOf(string name) { return Find(name).Shape; }
+
+    /// <summary>Goes up whenever a picture is ready, or turns out to have a problem.</summary>
+    public int Version { get; private set; }
+
+    /// <summary>Waits until all of these can be shown or have a problem.</summary>
+    public Task Ready(IEnumerable<string> names) { return Task.WhenAll(names.Distinct().Select(name => Find(name).Reading).ToArray()); }
 
     private Entry Find(string name)
     {
@@ -75,49 +102,86 @@ public sealed class DecalPictures : IDisposable
         if (_entries.TryGetValue(name, out entry)) return entry;
         entry = new Entry();
         _entries[name] = entry;
-        if (Folder == null || !DecalPictureFile.IsName(name)) { entry.Problem = "is missing."; return entry; }
-        entry.Path = Path.Combine(Folder, name);
-        try { entry.Problem = Read(entry); }
-        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { entry.Problem = "could not be read."; }
-        if (entry.Problem != null) Debug.LogWarning("Decal picture " + entry.Path + " " + entry.Problem);
+        if (Folder != null && DecalPictureFile.IsName(name)) entry.Path = Path.Combine(Folder, name);
+        entry.Stamp = StampOf(entry.Path);
+        entry.Reading = Read(name, entry);
         return entry;
     }
 
-    private static string Read(Entry entry)
+    /// <summary>Tells one content of a file from another: its size and when it was written. Null if there is no file.</summary>
+    private static (long, DateTime)? StampOf(string path)
     {
-        var file = new FileInfo(entry.Path);
-        if (!file.Exists) return "is missing.";
-        string problem = file.Length > DecalPictureFile.MostBytes ? DecalPictureFile.TooManyBytes : null;
-        if (problem != null) return problem;
-        byte[] content = File.ReadAllBytes(entry.Path);
-        problem = DecalPictureFile.ProblemWith(content);
-        if (problem != null) return problem;
-        var picture = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = file.Name, wrapMode = TextureWrapMode.Clamp, anisoLevel = SharpAtAnAngle };
-        if (!picture.LoadImage(content)) { UnityEngine.Object.Destroy(picture); return "is damaged."; }
-        FillUnseen(picture);
-        bool canCompress = picture.width % CompressedBlock == 0 && picture.height % CompressedBlock == 0;
-        if (canCompress) picture.Compress(true);
-        picture.Apply(!canCompress, true);   // the copy in main memory is not needed any more
+        if (path == null) return null;
+        var file = new FileInfo(path);
+        return file.Exists ? (file.Length, file.LastWriteTimeUtc) : ((long, DateTime)?)null;
+    }
+
+    /// <summary>Reads a picture in the background, one after the other, so that the game does not stutter.</summary>
+    private async Task Read(string name, Entry entry)
+    {
+        if (entry.Stamp == null) entry.Problem = "is missing.";
+        else
+        {
+            await _oneAtATime.WaitAsync();
+            try
+            {
+                if (IsStillWanted(name, entry)) entry.Problem = await Task.Run(() => DecalPictureFile.ProblemIn(entry.Path));
+                if (entry.Problem == null && IsStillWanted(name, entry)) entry.Problem = await Decode(name, entry);
+            }
+            catch (Exception e) { entry.Problem = "could not be read: " + e.Message; }
+            finally { _oneAtATime.Release(); }
+        }
+        if (!IsStillWanted(name, entry))
+        {
+            if (entry.Picture != null) UnityEngine.Object.Destroy(entry.Picture);
+            return;
+        }
+        if (entry.Problem != null) Debug.LogWarning("Decal picture " + (entry.Path ?? name) + " " + entry.Problem);
+        Version++;
+    }
+
+    private bool IsStillWanted(string name, Entry entry)
+    {
+        Entry now;
+        return _entries.TryGetValue(name, out now) && now == entry;
+    }
+
+    private static async Task<string> Decode(string name, Entry entry)
+    {
+        Color32[] seen;
+        int wide, high;
+        // Unity takes the file apart on another thread, which it does not do in any other way.
+        using (UnityWebRequest request = UnityWebRequestTexture.GetTexture(new Uri(entry.Path).AbsoluteUri, false))
+        {
+            await request.SendWebRequest();
+            Texture2D read = request.result == UnityWebRequest.Result.Success ? DownloadHandlerTexture.GetContent(request) : null;
+            if (read == null) return "is damaged.";
+            wide = read.width;
+            high = read.height;
+            seen = read.GetPixels32();
+            UnityEngine.Object.Destroy(read);
+        }
+        entry.Shape = (double)wide / high;
+        byte[] pixels = await Task.Run(() => DecalPixels.Prepare(Bytes(seen), ref wide, ref high, LargestShown));
+        var picture = new Texture2D(wide, high, TextureFormat.RGBA32, true) { name = name, wrapMode = TextureWrapMode.Clamp, anisoLevel = SharpAtAnAngle };
+        picture.SetPixelData(pixels, 0);
+        picture.Apply(true, true);   // the copy in main memory is not needed any more
         entry.Picture = picture;
         return null;
     }
 
-    /// <summary>
-    /// Gives the pixels that cannot be seen the mean colour of the others. Programs leave them black or white, and that would
-    /// shine through at the edges when the picture is drawn smaller.
-    /// </summary>
-    private static void FillUnseen(Texture2D picture)
+    private static byte[] Bytes(Color32[] pixels)
     {
-        Color32[] pixels = picture.GetPixels32();
-        double r = 0.0, g = 0.0, b = 0.0, weight = 0.0;
-        foreach (Color32 p in pixels) { r += p.r * p.a; g += p.g * p.a; b += p.b * p.a; weight += p.a; }
-        if (weight > 0.0)
+        var bytes = new byte[pixels.Length * 4];
+        for (int i = 0, to = 0; i < pixels.Length; i++)
         {
-            var mean = new Color32((byte)(r / weight), (byte)(g / weight), (byte)(b / weight), 0);
-            for (int i = 0; i < pixels.Length; i++) if (pixels[i].a == 0) pixels[i] = mean;
-            picture.SetPixels32(pixels);
+            Color32 p = pixels[i];
+            bytes[to++] = p.r;
+            bytes[to++] = p.g;
+            bytes[to++] = p.b;
+            bytes[to++] = p.a;
         }
-        picture.Apply(true);
+        return bytes;
     }
 
     /// <summary>Copies the pictures that a design needs to the folder of its faction, unless they are there already.</summary>

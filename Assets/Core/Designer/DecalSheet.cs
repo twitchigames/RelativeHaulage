@@ -78,7 +78,14 @@ namespace RelativisticTrader.Core
         private static int SignIndex(char sign) { return Array.FindIndex(DecalTable.Signs, s => s.sign == sign); }
 
         /// <summary>The piece of the sheet with a mark, to show it on a button.</summary>
-        public static DecalStamp PictureOf(string mark) { return Stamp(DecalTable.Signs.Length + Array.IndexOf(MarkNames, mark), -0.5, 0.5, 1.0, 1.0, Border, false); }
+        public static DecalStamp PictureOf(string mark)
+        {
+            int index = Array.IndexOf(MarkNames, mark);
+            return Stamp(DecalTable.Signs.Length + index, -0.5, 0.5, 1.0, 1.0, SideBorder(index), false);
+        }
+
+        /// <summary>A mark that repeats has none at its left and right, because the next copy begins there.</summary>
+        private static double SideBorder(int mark) { return DecalTable.Marks[mark].repeats ? 0.0 : Border; }
 
         /// <summary>The rectangles that a decal is made of.</summary>
         internal static List<DecalStamp> StampsOf(Decal decal)
@@ -112,7 +119,7 @@ namespace RelativisticTrader.Core
             for (int i = 0; i < copies; i++)
             {
                 double left = decal.Width * ((double)i / copies - 0.5);
-                stamps.Add(Stamp(DecalTable.Signs.Length + index, left, left + decal.Width / copies, decal.Size, 1.0, copies > 1 ? 0.0 : Border, decal.Flipped));
+                stamps.Add(Stamp(DecalTable.Signs.Length + index, left, left + decal.Width / copies, decal.Size, 1.0, SideBorder(index), decal.Flipped));
             }
             return stamps;
         }

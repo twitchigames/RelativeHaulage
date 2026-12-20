@@ -16,7 +16,7 @@ public sealed class PartPictures : IDisposable
     private const int Pixels = 160, Smoothing = 4;
     private const float ViewAngle = 20f, Margin = 1.06f;
     private static readonly Color Background = new Color(0.13f, 0.18f, 0.25f);
-    private static readonly Quaternion Look = Quaternion.Euler(24f, 145f, 0f);
+    private static readonly Quaternion FromFront = Quaternion.Euler(24f, 145f, 0f), FromBehind = Quaternion.Euler(24f, 35f, 0f);
 
     // Details are made to stand on a wall, with their foot to the back. Here they stand on the ground.
     private static readonly DesignPlacement Standing = DesignPlacement.Facing(Vec3.Zero, new Vec3(0, 1, 0), new Vec3(0, 0, -1));
@@ -74,7 +74,7 @@ public sealed class PartPictures : IDisposable
         var model = new GameObject("Part picture") { layer = Layer };
         model.AddComponent<MeshFilter>().sharedMesh = mesh;
         model.AddComponent<MeshRenderer>().sharedMaterials = layers.Select(layer => _materials.Get(layer.Style, layer.Colour)).ToArray();
-        Frame(mesh);
+        Frame(mesh, BlowsBackward(type, shape) ? FromBehind : FromFront);
         RenderTexture sharp = RenderTexture.GetTemporary(Pixels, Pixels, 24, RenderTextureFormat.Default, RenderTextureReadWrite.Default, Smoothing);
         _camera.targetTexture = sharp;
         _camera.Render();
@@ -87,10 +87,13 @@ public sealed class PartPictures : IDisposable
         return picture;
     }
 
+    /// <summary>Whether this is an engine with its jet at the back, which is what there is to see of it. A sail and a scoop work at the front.</summary>
+    private static bool BlowsBackward(PartType type, PartShape shape) { return type.Group == PartGroups.Engines && (shape.Socket("front") != null || type.Keeps == PartKeeps.Forward); }
+
     /// <summary>Moves the camera so that the part just fills the picture.</summary>
-    private void Frame(Mesh mesh)
+    private void Frame(Mesh mesh, Quaternion look)
     {
-        Quaternion back = Quaternion.Inverse(Look);
+        Quaternion back = Quaternion.Inverse(look);
         Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
         foreach (Vector3 corner in mesh.vertices)
         {
@@ -99,7 +102,7 @@ public sealed class PartPictures : IDisposable
             high = Vector3.Max(high, seen);
         }
         float half = Mathf.Max(high.x - low.x, high.y - low.y) * 0.5f * Margin, distance = half / Mathf.Tan(ViewAngle * 0.5f * Mathf.Deg2Rad) + (high.z - low.z) * 0.5f;
-        _camera.transform.SetPositionAndRotation(Look * ((low + high) * 0.5f + Vector3.back * distance), Look);
+        _camera.transform.SetPositionAndRotation(look * ((low + high) * 0.5f + Vector3.back * distance), look);
         _camera.nearClipPlane = distance * 0.01f;
         _camera.farClipPlane = distance * 3f;
     }

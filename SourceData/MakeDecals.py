@@ -18,9 +18,9 @@ import math, os
 import numpy as np
 from PIL import Image, ImageDraw
 
-GRID = 8
-CELL = 256
-INSIDE = 192
+GRID = 9
+CELL = 224                 # nine of them are just under 2048, the largest picture that the game keeps as it is
+INSIDE = 168
 SMOOTH = 4                 # drawn this much larger and then made smaller, for smooth edges
 
 THICK = 0.17               # of the lines of a letter, as a share of its height
@@ -238,6 +238,97 @@ def square_frame(pen):
     pen.box(0.12, 0.12, 0.88, 0.88, 0)
 
 
+def curve(*pieces):
+    """The points along curves that go on into each other: a start, and then two handles and an end for each piece."""
+    points, start = [], pieces[0]
+    for i in range(1, len(pieces), 3):
+        a, b, end = pieces[i:i + 3]
+        for t in np.linspace(0, 1, 24, endpoint=False):
+            points.append(tuple((1 - t) ** 3 * start[k] + 3 * (1 - t) ** 2 * t * a[k] + 3 * (1 - t) * t ** 2 * b[k] + t ** 3 * end[k] for k in (0, 1)))
+        start = end
+    return points + [start]
+
+
+def arc(x, y, wide, high, start, end, tilt=0.0):
+    """The points on a piece of an ellipse, with angles in degrees."""
+    c, s = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+    places = [(wide * math.cos(math.radians(a)), high * math.sin(math.radians(a))) for a in np.linspace(start, end, 48)]
+    return [(x + px * c - py * s, y + px * s + py * c) for px, py in places]
+
+
+def band(pen, x, y, outer, inner, start, end, tilt=0.0, ink=255):
+    """The area between two ellipses, given by half their width and height."""
+    pen.shape(arc(x, y, *outer, start, end, tilt) + arc(x, y, *inner, start, end, tilt)[::-1], ink)
+
+
+def checkers(pen):
+    for i in (-1, 0, 1):
+        pen.box(i, 0.5, i + 0.5, 1)
+        pen.box(i + 0.5, 0, i + 1, 0.5)
+
+
+def arrow_line(pen):
+    for i in range(-2, 4):
+        x = i * 0.5 + 0.02
+        pen.shape([(x, 0), (x + 0.2, 0), (x + 0.46, 0.5), (x + 0.2, 1), (x, 1), (x + 0.26, 0.5)])
+
+
+def radiation(pen):
+    pen.disc(0.5, 0.5, 0.095)
+    for middle in (30, 150, 270): band(pen, 0.5, 0.5, (0.5, 0.5), (0.155, 0.155), middle - 30, middle + 30)
+
+
+def fire(pen):
+    pen.shape(curve((0.50, 0), (0.22, 0), (0.08, 0.18), (0.14, 0.42), (0.16, 0.52), (0.22, 0.58), (0.24, 0.68), (0.30, 0.62), (0.33, 0.58), (0.34, 0.53), (0.42, 0.66), (0.42, 0.84), (0.36, 1.0),
+                    (0.62, 0.92), (0.72, 0.74), (0.72, 0.58), (0.76, 0.62), (0.77, 0.66), (0.77, 0.70), (0.98, 0.40), (0.88, 0), (0.50, 0)))
+    pen.shape(curve((0.51, 0.07), (0.36, 0.07), (0.30, 0.18), (0.35, 0.29), (0.39, 0.37), (0.48, 0.40), (0.49, 0.53), (0.62, 0.45), (0.70, 0.32), (0.67, 0.20), (0.65, 0.11), (0.59, 0.07), (0.51, 0.07)), 0)
+
+
+def gear(pen):
+    teeth = 8
+    for i in range(teeth):
+        a = math.radians(360 * i / teeth)
+        out, side = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)])
+        pen.shape([tuple(0.5 + out * far + side * wide) for far, wide in ((0.3, -0.12), (0.5, -0.075), (0.5, 0.075), (0.3, 0.12))])
+    pen.disc(0.5, 0.5, 0.37)
+    pen.disc(0.5, 0.5, 0.17, 0)
+
+
+def anchor(pen):
+    pen.box(0.455, 0.06, 0.545, 0.80)
+    pen.ring(0.5, 0.88, 0.12, 0.055)
+    pen.box(0.27, 0.61, 0.73, 0.695)
+    band(pen, 0.5, 0.43, (0.43, 0.43), (0.335, 0.335), 198, 342)
+    for x in (-1, 1): pen.shape([(0.5 + x * 0.50, 0.22), (0.5 + x * 0.455, 0.47), (0.5 + x * 0.25, 0.32)])
+
+
+def shield(pen):
+    def outline(k): return [(0.5 + (x - 0.5) * k, 0.52 + (y - 0.52) * k) for x, y in curve((0.5, 0), (0.22, 0.14), (0.07, 0.36), (0.07, 0.86), (0.24, 0.86), (0.38, 0.90), (0.5, 1.0), (0.62, 0.90), (0.76, 0.86), (0.93, 0.86), (0.93, 0.36), (0.78, 0.14), (0.5, 0))]
+    pen.shape(outline(1))
+    pen.shape(outline(0.84), 0)
+    pen.shape(outline(0.70))
+    pen.shape([(0.28, 0.40), (0.5, 0.58), (0.72, 0.40), (0.72, 0.52), (0.5, 0.70), (0.28, 0.52)], 0)
+
+
+def planet(pen):
+    tilt, outer, inner = 22, (0.52, 0.165), (0.40, 0.095)
+    band(pen, 0.5, 0.5, outer, inner, 0, 180, tilt)
+    pen.disc(0.5, 0.5, 0.335, 0)
+    pen.disc(0.5, 0.5, 0.295)
+    band(pen, 0.5, 0.5, (0.56, 0.205), (0.36, 0.055), 180, 360, tilt, 0)
+    band(pen, 0.5, 0.5, outer, inner, 180, 360, tilt)
+
+
+def wings(pen):
+    for side in (-1, 1):
+        for i in range(3):   # the feathers, each shorter than the one above it
+            y, tip = 0.60 - 0.155 * i, 0.5 - 0.095 * i
+            pen.shape([(0.5 + side * x, at) for x, at in ((0.10, y - 0.06), (0.10, y + 0.06), (tip, y + 0.20), (tip - 0.05, y + 0.06))])
+    pen.shape(around(0.5, 0.46, 0.30, 4), 0)
+    pen.shape(around(0.5, 0.46, 0.245, 4))
+    pen.shape(around(0.5, 0.46, 0.12, 4), 0)
+
+
 # name, drawing, how many times as wide as high it starts, and whether it is repeated instead of stretched when it gets longer
 def marks():
     yield "Line", mark(lambda p: p.box(0, 0, 1, 1)), 8, False
@@ -245,6 +336,8 @@ def marks():
     yield "Thin line", mark(line_and_thin_line), 8, False
     yield "Hazard", mark(hazard, False), 6, True
     yield "Dashes", mark(dashes, False), 6, True
+    yield "Arrow line", mark(arrow_line, False), 6, True
+    yield "Checkers", mark(checkers, False), 6, True
     yield "Arrow", mark(lambda p: p.shape([(0.36, 0), (0.64, 0), (0.64, 0.5), (0.95, 0.5), (0.5, 1), (0.05, 0.5), (0.36, 0.5)])), 1, False
     yield "Chevron", mark(lambda p: chevron(p, 0.14, 0.27)), 1, False
     yield "Two chevrons", mark(lambda p: (chevron(p, 0, 0.2), chevron(p, 0.35, 0.2))), 1, False
@@ -262,6 +355,14 @@ def marks():
     yield "Dock ring", mark(docking_ring), 1, False
     yield "Dock corners", mark(docking_corners), 1, False
     yield "Landing", mark(landing), 1, False
+    yield "Radiation", mark(radiation), 1, False
+    yield "Power", mark(lambda p: p.shape([(0.64, 1), (0.14, 0.43), (0.45, 0.43), (0.34, 0), (0.86, 0.59), (0.54, 0.59)])), 1, False
+    yield "Fire", mark(fire), 1, False
+    yield "Workshop", mark(gear), 1, False
+    yield "Harbour", mark(anchor), 1, False
+    yield "Shield", mark(shield), 1, False
+    yield "Planet", mark(planet), 1, False
+    yield "Wings", mark(wings), 1, False
 
 
 def number(value):

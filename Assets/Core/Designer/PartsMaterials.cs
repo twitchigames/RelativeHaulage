@@ -30,6 +30,8 @@ namespace RelativisticTrader.Core
     {
         public const string Black = "black", Graphite = "graphite", Grey = "grey", Gold = "gold", Groove = "core";
         public const string WarmLight = "warm_light", WhiteLight = "white_light", RedLight = "red_light", BlueLight = "blue_light", GreenLight = "green_light", YellowLight = "yellow_light";
+        /// <summary>The orange glow of a hot engine. WarmLight is for rooms: it gets windows.</summary>
+        public const string FireLight = "fire_light";
         /// <summary>The dark blue cells of a solar panel.</summary>
         public const string Solar = "solar";
         /// <summary>White enamel, dark blue glass, and plants that grow in the open or under glass.</summary>
@@ -48,6 +50,7 @@ namespace RelativisticTrader.Core
             new PartMaterial(BlueLight, .05, .22, 1, 0, .5, true),
             new PartMaterial(GreenLight, .08, 1, .22, 0, .5, true),
             new PartMaterial(YellowLight, 1, .72, .05, 0, .5, true),
+            new PartMaterial(FireLight, 1, .24, .03, 0, .5, true),
             new PartMaterial(Solar, .012, .03, .11, .7, .25, false),
             new PartMaterial(White, .70, .71, .72, .1, .45, false),
             new PartMaterial(Glass, .06, .17, .24, .5, .12, false),

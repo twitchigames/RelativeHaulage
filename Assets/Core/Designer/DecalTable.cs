@@ -4,7 +4,7 @@ namespace RelativisticTrader.Core
 {
     internal static class DecalTable
     {
-        public const int Grid = 8;
+        public const int Grid = 9;
         public const double InsideShare = 0.75;   // how much of a cell the shape takes up
 
         /// <summary>Every sign for a text, in the order of the cells, with its width as a share of its height.</summary>
@@ -62,6 +62,8 @@ namespace RelativisticTrader.Core
             ("Thin line", 8.0, false),
             ("Hazard", 6.0, true),
             ("Dashes", 6.0, true),
+            ("Arrow line", 6.0, true),
+            ("Checkers", 6.0, true),
             ("Arrow", 1.0, false),
             ("Chevron", 1.0, false),
             ("Two chevrons", 1.0, false),
@@ -79,6 +81,14 @@ namespace RelativisticTrader.Core
             ("Dock ring", 1.0, false),
             ("Dock corners", 1.0, false),
             ("Landing", 1.0, false),
+            ("Radiation", 1.0, false),
+            ("Power", 1.0, false),
+            ("Fire", 1.0, false),
+            ("Workshop", 1.0, false),
+            ("Harbour", 1.0, false),
+            ("Shield", 1.0, false),
+            ("Planet", 1.0, false),
+            ("Wings", 1.0, false),
         };
     }
 }

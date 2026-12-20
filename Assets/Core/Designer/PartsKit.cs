@@ -107,11 +107,56 @@ namespace RelativisticTrader.Core
         {
             s.Round(sides, new[] { radius, low, radius, high }, walls);
             s.Disc(sides, radius, high, roof);
-            s.Disc(sides, radius, low, PartBand.Flat(underside), true);
+            if (underside != null) s.Disc(sides, radius, low, PartBand.Flat(underside), true);
+        }
+
+        /// <summary>
+        /// A ball with a belt, flat at both poles. It costs few triangles, because many of them stand together.
+        /// </summary>
+        public static void Globe(this PartsSolid s, double radius, PartBand wall, string cap, string belt)
+        {
+            int sides = s.Sides(12);
+            const double Pole = 68.0;
+            s.Dome(sides, radius, -Pole, Pole, 5, s.Level == 2 ? wall : PartBand.Flat(cap), wall, wall, wall, PartBand.Flat(cap));
+            foreach (int z in new[] { -1, 1 }) s.Disc(sides, radius * Math.Cos(Pole * Math.PI / 180.0), z * radius * Math.Sin(Pole * Math.PI / 180.0), PartBand.Flat(cap), z < 0);
+            if (s.Level < 2) s.Torus(sides, radius, radius * .06, radius * .08, 6, i => PartBand.Flat(belt));
+            s.BallBlock(radius);
+        }
+
+        /// <summary>An open beam of four bars with struts between them. half is half its width, and thick half the width of a bar.</summary>
+        public static void Truss(this PartsSolid s, Vec3 from, Vec3 to, Vec3 up, double half, double thick, int bays, string material, string struts)
+        {
+            PartsSolid t = s.In(from, to - from, up);
+            double length = (to - from).Length;
+            if (s.Level == 1) bays = (bays + 1) / 2;
+            for (int side = 0; side < 4; side++)
+            {
+                PartsSolid wall = t.Turned(side / 4.0);
+                wall.Bar(P(half, half, 0), P(half, half, length), P(1, 0, 0), thick, thick, material);
+                for (int i = 0; i <= bays && s.Level < 2; i++)
+                {
+                    double at = thick + (length - 2.0 * thick) * i / bays, next = thick + (length - 2.0 * thick) * (i + 1) / bays;
+                    wall.Bar(P(half, -half, at), P(half, half, at), P(1, 0, 0), thick * .7, thick * .7, struts);
+                    for (int y = -1; y <= 1 && i < bays; y += 2) wall.Bar(P(half, 0, at - thick * .6), P(half, y * half, next), P(1, 0, 0), thick * .5, thick * .5, struts);   // a V looks the same from both sides
+                }
+            }
+            t.BoxBlock(P(-half, -half, 0), P(half, half, length));
+        }
+
+        /// <summary>A platform with its top at Z = 0 and a port under it.</summary>
+        public static void Platform(this PartsSolid u, double halfX, double halfY, double depth, double port, double plate)
+        {
+            PartBand side = PartBand.Skin(Graphite, plate, 1, Count(halfY, depth * 2.0)), front = PartBand.Skin(Graphite, plate, 1, Count(halfX, depth * 2.0));
+            u.Block(0, 0, halfX, halfY, -depth, 0, PartBand.Alternate(side, front), PartBand.Plates(Black, plate, Count(halfY, halfX * .3), 6), Black);
+            u.PortBelow(port, -depth - port * .5, port * .6);
+            u.BoxBlock(P(-halfX, -halfY, -depth), P(halfX, halfY, 0));
         }
 
         /// <summary>How many pieces of about this size fit, and at least one.</summary>
         public static int Count(double length, double piece) { return (int)Math.Max(1.0, Math.Round(length / piece)); }
+
+        /// <summary>The sides of a round body that a part has several of. At the lowest level it has only eight.</summary>
+        public static int Sides(this PartsSolid s, int sides) { return s.Level == 2 ? Math.Min(sides, 8) : sides; }
 
         /// <summary>The same builder turned round the local Z axis by a share of a full turn.</summary>
         public static PartsSolid Turned(this PartsSolid s, double share) { return s.In(DesignPlacement.TurnedRoundZ(2.0 * Math.PI * share)); }

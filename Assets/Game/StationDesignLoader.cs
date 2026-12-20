@@ -73,6 +73,12 @@ public static class StationDesignLoader
             DecalMaterials = new DecalMaterials(_pictures);
         }
 
+        /// <summary>Reads the players' own pictures on the decals, so that nothing has to wait for them while the model is made.</summary>
+        public Task ReadPictures(List<List<DesignPiece>> levels)
+        {
+            return _pictures.Ready(levels.SelectMany(level => level).SelectMany(piece => piece.Decals).Where(layer => layer.Picture != null).Select(layer => layer.Picture));
+        }
+
         public void Dispose()
         {
             foreach (Mesh mesh in Meshes) UnityEngine.Object.Destroy(mesh);
@@ -98,6 +104,8 @@ public static class StationDesignLoader
 
             var made = new Made(path);
             loaded.Owned.Add(made);
+            await made.ReadPictures(pieces);
+            if (loaded.Root == null) return levels;
             if (!made.Materials.IsReady) throw new InvalidOperationException("the materials of the designer are missing from the game.");
             var share = new FrameShare();
             for (int i = 0; i < pieces.Count; i++)

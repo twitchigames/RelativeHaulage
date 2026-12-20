@@ -30,6 +30,7 @@ public sealed class DecalTool : IDisposable
     private string _holdFor;
     private object _shownFor;                // what the decals in the scene were made from
     private DecalPatch _chosenPatch;
+    private int _shownPictures;
 
     public readonly DecalPictures Pictures = new DecalPictures();
 
@@ -65,8 +66,8 @@ public sealed class DecalTool : IDisposable
 
     public void PickPicture(string name)
     {
-        Texture2D picture = Pictures.Get(name);
-        if (picture != null) Pick(DecalSource.Picture, name, (double)picture.width / picture.height);
+        double shape = Pictures.ShapeOf(name);
+        if (shape > 0.0 && Pictures.Get(name) != null) Pick(DecalSource.Picture, name, shape);
     }
 
     private void Pick(DecalSource source, string name, double wide)
@@ -207,7 +208,18 @@ public sealed class DecalTool : IDisposable
         LetGo();
         Pictures.Dispose();
         LookForPictures(faction);
-        string missing = PicturesInUse.FirstOrDefault(name => Pictures.Get(name) == null);
+    }
+
+    /// <summary>Pictures are read in the background. Shows the decals with those that are ready now, and tells about one that cannot be shown.</summary>
+    private void ShowNewPictures()
+    {
+        if (_shownPictures == Pictures.Version) return;
+        _shownPictures = Pictures.Version;
+        HashSet<string> used = PicturesInUse;
+        if (used.Count == 0) return;
+        _model.Clear();
+        _shownFor = null;
+        string missing = used.FirstOrDefault(name => Pictures.ProblemWith(name) != null);
         if (missing != null) _screen.State.Message = "The picture " + missing + " " + Pictures.ProblemWith(missing);
     }
 
@@ -226,6 +238,7 @@ public sealed class DecalTool : IDisposable
     {
         if (GUIUtility.hotControl == 0 && GUIUtility.keyboardControl == 0 && !_dragging && !_screen.IsWheelResizing) _hold = null;
         if (!isOpen) { InHand = null; Release(); }
+        ShowNewPictures();
         bool holds = InHand != null && _under != null;
         object now = (Session.DecalVersion, holds ? InHand : null, holds ? _under : null, holds ? _place : Vec3.Zero, holds && BothSides, isOpen ? ChosenId : 0);
         if (!now.Equals(_shownFor))

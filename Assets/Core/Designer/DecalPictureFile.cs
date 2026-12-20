@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 
 namespace RelativisticTrader.Core
 {
@@ -14,7 +15,7 @@ namespace RelativisticTrader.Core
         public const int MostBytes = 4 * 1024 * 1024;
         public const int LargestSide = 2048;
 
-        public static readonly string TooManyBytes = "is larger than " + MostBytes / (1024 * 1024) + " MB.";
+        private static readonly string TooManyBytes = "is larger than " + MostBytes / (1024 * 1024) + " MB.";
 
         private static readonly byte[] Signature = { 0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10 };
         private const int HeaderLength = 13, AroundChunk = 12;   // a chunk is its length, its name, its content and a checksum
@@ -25,6 +26,9 @@ namespace RelativisticTrader.Core
         {
             return FactionFolder.IsSafeName(name) && name.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
         }
+
+        /// <summary>What is wrong with a file on the disk, or null. It is not opened if it is too large.</summary>
+        public static string ProblemIn(string path) { return new FileInfo(path).Length > MostBytes ? TooManyBytes : ProblemWith(File.ReadAllBytes(path)); }
 
         /// <summary>What is wrong with the content of a file, to show to the player, or null.</summary>
         public static string ProblemWith(byte[] file)

@@ -25,7 +25,7 @@ namespace RelativisticTrader.Core
             { "grey", new Paint(PaintStyle.Armor, Grey) }, { "gold", new Paint(PaintStyle.Armor, Gold) },
             { "warm_light", new Paint(PaintStyle.Residential, Graphite) }, { "core", new Paint(PaintStyle.Smooth, 0x24262b) },
             { "white_light", new Paint(PaintStyle.Light, White) }, { "red_light", new Paint(PaintStyle.Light, 0xff3a26) },
-            { "green_light", new Paint(PaintStyle.Light, 0x48ff7a) }, { "yellow_light", new Paint(PaintStyle.Light, 0xffd21f) },
+            { "green_light", new Paint(PaintStyle.Light, 0x48ff7a) }, { "yellow_light", new Paint(PaintStyle.Light, 0xffd21f) }, { "fire_light", new Paint(PaintStyle.Light, 0xff8420) },
             { "blue_light", new Paint(PaintStyle.Light, 0x48b4ff) }, { "solar", new Paint(PaintStyle.Smooth, 0x0c1c4a) },
             { PartsMaterials.White, new Paint(PaintStyle.Armor, 0xe4e6ea) }, { PartsMaterials.Glass, new Paint(PaintStyle.Windows, 0x2a6275) },
             { PartsMaterials.Garden, new Paint(PaintStyle.Greenhouse, 0x3f8f45) }

@@ -217,7 +217,7 @@ namespace RelativisticTrader.Core
                 foreach (int z in new[] { -1, 1 })
                 {
                     home.Disc(12, c * .7, z * body, PartBand.Plates(Gold, plate), z < 0);
-                    home.Torus(12, c, c * .06, c * .08, 6, k => PartBand.Flat(k == 0 ? Gold : Grey), z * (body - c * .5));
+                    if (s.Level < 2) home.Torus(12, c, c * .06, c * .08, 6, k => PartBand.Flat(k == 0 ? Gold : Grey), z * (body - c * .5));
                 }
                 home.RoundBlock(c, -body, body);
             }
@@ -415,7 +415,8 @@ namespace RelativisticTrader.Core
             for (int i = 0; i < 8; i++)
             {
                 PartsSolid rib = u.Turned((i + .5) / 8.0);
-                rib.Beam(P(r * 1.2, 0, -half * 1.02), P(r * 1.2, 0, half * 1.02), P(1, 0, 0), r * .05, r * .1, r * .05, r * .1, PartBand.Alternate(PartBand.Skin(Graphite, plate, 5), PartBand.Flat(Gold)), true);
+                if (s.Level == 2) rib.Bar(P(r * 1.2, 0, -half * 1.02), P(r * 1.2, 0, half * 1.02), P(1, 0, 0), r * .05, r * .1, Graphite);
+                else rib.Beam(P(r * 1.2, 0, -half * 1.02), P(r * 1.2, 0, half * 1.02), P(1, 0, 0), r * .05, r * .1, r * .05, r * .1, PartBand.Alternate(PartBand.Skin(Graphite, plate, 5), PartBand.Flat(Gold)), true);
             }
             foreach (int z in new[] { -1, 1 })
             {
