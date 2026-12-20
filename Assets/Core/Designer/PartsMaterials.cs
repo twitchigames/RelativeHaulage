@@ -23,7 +23,7 @@ namespace RelativisticTrader.Core
     }
 
     /// <summary>
-    /// The materials that parts are made of. The names and the looks are those of the finished ZTI stations. The lamps are
+    /// The materials that parts are made of. The lamps are
     /// bright in the colour itself, because the game's model loader passes over the strength of a light.
     /// </summary>
     public static class PartsMaterials

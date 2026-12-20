@@ -3,7 +3,7 @@ using static RelativisticTrader.Core.PartsMaterials;
 
 namespace RelativisticTrader.Core
 {
-    /// <summary>The shapes of the parts for stations, in the style of the ZTI stations. All sizes are full widths in metres.</summary>
+    /// <summary>The shapes of the parts for stations. All sizes are full widths in metres.</summary>
     internal static class PartsStation
     {
         private static readonly Vec3 Right = new Vec3(1, 0, 0), Up = new Vec3(0, 1, 0), Front = new Vec3(0, 0, 1);
@@ -100,7 +100,7 @@ namespace RelativisticTrader.Core
             return moved;
         }
 
-        /// <summary>The belt with the light line that every ZTI ball has.</summary>
+        /// <summary>The belt with the light line that every ball has.</summary>
         private static void Belt(PartsSolid s, double r, int sides)
         {
             double h = r * 0.095;

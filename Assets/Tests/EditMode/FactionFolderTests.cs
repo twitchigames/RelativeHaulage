@@ -19,7 +19,7 @@ namespace RelativisticTrader.Core.Tests
         [TearDown]
         public void RemoveRoot() { Directory.Delete(_root, true); }
 
-        private static FactionDetails Details(string name = "Z Tech", string colour = "#E9B13C", string home = "proxima centauri")
+        private static FactionDetails Details(string name = "Deep Field", string colour = "#E9B13C", string home = "proxima centauri")
         {
             return new FactionDetails(name, colour, home);
         }
@@ -59,7 +59,7 @@ namespace RelativisticTrader.Core.Tests
         [TestCase("Barnard's Star")]
         [TestCase("82 G. Eri")]
         [TestCase("Bélénos")]
-        [TestCase("Z-Tech_2")]
+        [TestCase("Deep-Field_2")]
         public void AnOrdinaryNameIsSafe(string name) { Assert.That(FactionFolder.IsSafeName(name), Is.True); }
 
         [TestCase(null)]
@@ -84,8 +84,8 @@ namespace RelativisticTrader.Core.Tests
         public void TheFilesGoWhereTheStationModelCatalogueLooks()
         {
             FactionFolder folder = Create(Details());
-            string own = Path.Combine(_root, "Mods", "Z Tech");
-            Assert.That(folder.DetailsPath, Is.EqualTo(Path.Combine(own, "Factions", "Z Tech.txt")));
+            string own = Path.Combine(_root, "Mods", "Deep Field");
+            Assert.That(folder.DetailsPath, Is.EqualTo(Path.Combine(own, "Factions", "Deep Field.txt")));
             Assert.That(folder.DesignPath("trade"), Is.EqualTo(Path.Combine(own, "Stations", "Proxima Centauri", "trade.design")));
             Assert.That(folder.DesignPath("shipyard"), Is.EqualTo(Path.Combine(own, "Stations", "Proxima Centauri", "shipyard.design")));
             Assert.That(folder.DesignPath("ship"), Is.EqualTo(Path.Combine(own, "Ships", "Proxima Centauri", "ship.design")));
@@ -127,7 +127,7 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(problems, Is.Empty);
             Assert.That(found.Count, Is.EqualTo(1));
             Assert.That(found[0].Path, Is.EqualTo(folder.Path));
-            Assert.That(found[0].Details.Name, Is.EqualTo("Z Tech"));
+            Assert.That(found[0].Details.Name, Is.EqualTo("Deep Field"));
             Assert.That(found[0].Details.Colour, Is.EqualTo("#e9b13c"));
             Assert.That(found[0].Details.HomeStar, Is.EqualTo("Proxima Centauri"));
             Assert.That(found[0].SavedUses(), Is.EqualTo(new[] { "trade", "ship" }));
