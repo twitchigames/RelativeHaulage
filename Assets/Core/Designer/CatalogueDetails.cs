@@ -23,6 +23,18 @@ namespace RelativisticTrader.Core
             Detail("clamp", "Docking clamp", PartGroups.Details, PartKeeps.Up, (o, l) => PartsDetails.Clamp(o["size"], l), 18),
             Detail("lamp", "Navigation light", PartGroups.Details, PartKeeps.Up, (o, l) => PartsDetails.Lamp(o["size"], (int)o["colour"], l), 4, new PartOption("colour", "Colour", 1, 5, 1, 1)),
             Detail("boxes", "Equipment", PartGroups.Details, PartKeeps.Lengthwise, (o, l) => PartsDetails.Boxes(o["size"], (int)o["pattern"], l), 14, new PartOption("pattern", "Pattern", 1, 4, 1, 1)),
+            Detail("whips", "Whip antennas", PartGroups.Details, PartKeeps.Up, (o, l) => PartsFittings.Whips(o["size"], l), 24),
+            Detail("flatantenna", "Flat antenna", PartGroups.Details, PartKeeps.Up, (o, l) => PartsFittings.FlatAntenna(o["size"], l), 16),
+            Detail("telescope", "Telescope", PartGroups.Details, PartKeeps.Up, (o, l) => PartsFittings.Telescope(o["size"], l), 20),
+            Detail("surveyor", "Survey head", PartGroups.Details, PartKeeps.Up, (o, l) => PartsFittings.Surveyor(o["size"], l), 10),
+            Detail("floodlights", "Floodlights", PartGroups.Details, PartKeeps.Up, (o, l) => PartsFittings.Floodlights(o["size"], l), 12),
+            Detail("windows", "Window row", PartGroups.Details, PartKeeps.Lengthwise, (o, l) => PartsFittings.Windows(o["size"], l), 24),
+            Detail("baywindow", "Bay window", PartGroups.Details, PartKeeps.Lengthwise, (o, l) => PartsFittings.BayWindow(o["size"], l), 16),
+            Detail("railing", "Railing", PartGroups.Details, PartKeeps.Lengthwise, (o, l) => PartsFittings.Railing(o["size"], l), 16),
+            Detail("sign", "Blank sign", PartGroups.Details, PartKeeps.Up, (o, l) => PartsFittings.Sign(o["size"], l), 24),
+            Detail("panel", "Bolted panel", PartGroups.Details, PartKeeps.Lengthwise, (o, l) => PartsFittings.Panel(o["size"], l), 12),
+            Detail("valve", "Pipe with valve", PartGroups.Details, PartKeeps.Lengthwise, (o, l) => PartsFittings.Valve(o["size"], l), 14),
+            Detail("fan", "Fan", PartGroups.Details, PartKeeps.Up, (o, l) => PartsFittings.Fan(o["size"], l), 12),
         };
     }
 }

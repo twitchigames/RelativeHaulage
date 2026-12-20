@@ -351,12 +351,13 @@ namespace RelativisticTrader.Core
             return new[] { new Vec3(x + halfX, y - halfY, z), new Vec3(x + halfX, y + halfY, z), new Vec3(x - halfX, y + halfY, z), new Vec3(x - halfX, y - halfY, z) };
         }
 
-        /// <summary>A plain box that stands on a surface, open at the bottom. taper is the size of the roof as a share of the foot.</summary>
-        public void Box(double x, double y, double halfX, double halfY, double low, double high, string walls, PartBand roof, double taper = 1.0)
+        /// <summary>A plain box that stands on a surface, open at the bottom unless it gets an underside. taper is the size of the roof as a share of the foot.</summary>
+        public void Box(double x, double y, double halfX, double halfY, double low, double high, string walls, PartBand roof, double taper = 1.0, string underside = null)
         {
-            Vec3[] top = Rectangle(x, y, halfX * taper, halfY * taper, high);
-            Loft(new[] { Rectangle(x, y, halfX, halfY, low), top }, new[] { PartBand.Flat(walls) });
+            Vec3[] foot = Rectangle(x, y, halfX, halfY, low), top = Rectangle(x, y, halfX * taper, halfY * taper, high);
+            Loft(new[] { foot, top }, new[] { PartBand.Flat(walls) });
             Cover(top, roof);
+            if (underside != null) Face(Backwards(foot), underside);
         }
 
         /// <summary>A plain closed bar with four sides. width and height are half of its size; end is the share of that at the far end.</summary>
@@ -369,8 +370,8 @@ namespace RelativisticTrader.Core
             s.Face(b, material);
         }
 
-        /// <summary>A pipe along a path that lies in one plane. side stands on that plane. The corners are mitred, so all faces are flat. The ends are open.</summary>
-        public void Tube(Vec3[] path, Vec3 side, double radius, int sides, string material)
+        /// <summary>A pipe along a path that lies in one plane. side stands on that plane. The corners are mitred, so all faces are flat. The ends are open unless they are closed with a material.</summary>
+        public void Tube(Vec3[] path, Vec3 side, double radius, int sides, string material, string ends = null)
         {
             var rings = new Vec3[path.Length][];
             for (int i = 0; i < path.Length; i++)
@@ -385,6 +386,9 @@ namespace RelativisticTrader.Core
                 }
             }
             Loft(rings, new[] { PartBand.Flat(material) });
+            if (ends == null) return;
+            Face(Backwards(rings[0]), ends);
+            Face(rings[rings.Length - 1], ends);
         }
 
         public static Vec3[] Backwards(Vec3[] ring)

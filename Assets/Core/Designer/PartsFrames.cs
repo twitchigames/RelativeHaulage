@@ -29,26 +29,33 @@ namespace RelativisticTrader.Core
             EndPlates(s, half, port, wide * 1.45);
         }
 
-        /// <summary>An open beam with three bars, one at the top and two below.</summary>
+        /// <summary>A tall roof of three thick bars with a closed triangle at every joint of it.</summary>
         public static void Triangle(PartsSolid s, double length, double joint)
         {
-            double port = Math.Min(joint / 2.0, length / 8.0), half = length / 2.0, body = half - port * .6, reach = port * 1.5, thick = port * .13;
-            int bays = Math.Min(20, Count(length, reach * 1.8));
-            if (s.Level == 1) bays = (bays + 1) / 2;
+            double port = Math.Min(joint / 2.0, length / 12.0), half = length / 2.0, body = half - port * .5, reach = port * 2.7, thick = port * .2, deep = port * .12;
+            int bays = Math.Max(2, Math.Min(14, Count(length, reach * 1.7)));
+            PartsSolid upright = s.Turned(.75);   // a side below and a corner at the top
             for (int side = 0; side < 3; side++)
             {
                 PartsSolid bar = s.Turned(.25 + side / 3.0), wall = s.Turned(.25 + (side + .5) / 3.0);
-                bar.Bar(P(reach, 0, -body), P(reach, 0, body), Along, thick * 1.3, thick * 1.3, Gold);
+                bar.Bar(P(reach, 0, deep - body), P(reach, 0, body - deep), Along, thick, thick, Gold);
                 double at = reach * .5, wide = reach * Math.Sqrt(.75);   // the wall between two bars
-                for (int i = 0; i <= bays && s.Level < 2; i++)
+                for (int i = 0; i < bays && s.Level < 2; i++)
                 {
-                    double z = -body + thick + 2.0 * (body - thick) * i / bays, next = -body + thick + 2.0 * (body - thick) * (i + 1) / bays;
-                    wall.Bar(P(at, -wide, z), P(at, wide, z), Along, thick * .7, thick * .7, Graphite);
-                    foreach (int y in Both) if (i < bays) wall.Bar(P(at, 0, z - thick * .6), P(at, y * wide, next), Along, thick * .5, thick * .5, Grey);
+                    double z = -body + 2.0 * body * i / bays, next = z + 2.0 * body / bays;
+                    foreach (int y in Both) wall.Bar(P(at, 0, z), P(at, y * wide, next), Along, thick * .45, thick * .45, Grey);
                 }
             }
-            s.BoxBlock(P(-reach * .85, -reach * .5, -body), P(reach * .85, reach * .3, body));
-            EndPlates(s, half, port, reach * 1.05);
+            for (int i = 0; i <= bays; i++)
+            {
+                bool isEnd = i == 0 || i == bays;
+                if (s.Level == 2 && !isEnd) continue;
+                double z = (body - deep) * (2.0 * i / bays - 1.0);
+                upright.Moved(0, 0, z - deep).Slab(PartsOutline.Regular(3, reach * (isEnd ? 1.12 : .98), 0), 2.0 * deep, PartBand.Plates(isEnd ? Graphite : Black, port * .04), isEnd ? White : Grey);
+            }
+            s.BoxBlock(P(-reach * .85, -reach * .5, -body), P(reach * .85, -reach * .1, body));
+            s.BoxBlock(P(-reach * .4, -reach * .5, -body), P(reach * .4, reach * .4, body));
+            s.PortsAtEnds("start", "end", half, port, port * .6);
         }
 
         /// <summary>An open tower on four legs that gets slimmer toward its top.</summary>

@@ -455,8 +455,7 @@ namespace RelativisticTrader.Core
             var s = new PartsSolid(level);
             double h = size, plate = h * .01;
             Vec3[] top = Cut(h * .3, h * .3, h * .1, h * .12);
-            s.Loft(new[] { Cut(h * .36, h * .36, h * .12, 0), top }, new[] { PartBand.Plates(Graphite, plate) });
-            s.Face(top, Black);
+            Body(s, new[] { Cut(h * .36, h * .36, h * .12, 0), top }, new[] { PartBand.Plates(Graphite, plate) }, Graphite, Black);
             RoundBody(s, 12, new[] { h * .2, h * .1, h * .22, h * .16, h * .22, h * .22, h * .16, h * .24 }, new[] { GreyBand, GoldBand, GreyBand });
             foreach (int x in BothWays)
             {

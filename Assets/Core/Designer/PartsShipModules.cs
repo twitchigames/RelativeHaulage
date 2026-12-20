@@ -537,8 +537,7 @@ namespace RelativisticTrader.Core
             var s = new PartsSolid(level);
             double h = size, w = size * .12, plate = h * .006;
             Vec3[] top = Cut(w * 1.5, w * 2, w * .6, h * .12);
-            s.Loft(new[] { Cut(w * 1.7, w * 2.3, w * .7, 0), top }, new[] { PartBand.Plates(Graphite, plate) });
-            s.Face(top, Black);
+            Body(s, new[] { Cut(w * 1.7, w * 2.3, w * .7, 0), top }, new[] { PartBand.Plates(Graphite, plate) }, Graphite, Black);
             Vec3 hip = P(0, w * .8, h * .08), knee = P(0, w * .1, h * .62), ankle = P(0, 0, h * .9);
             s.Beam(hip, knee, Right, w * .55, w * .5, w * .42, w * .4, PartBand.Plates(Grey, plate, 2), true);
             RoundBody(s.In(DesignPlacement.MovedTo(P(0, w * .1, h * .52))), 8, new[] { w * .5, 0, w * .62, h * .03, w * .62, h * .12, w * .5, h * .14 }, new[] { GreyBand, GoldBand, GreyBand });

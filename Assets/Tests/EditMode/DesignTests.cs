@@ -143,13 +143,12 @@ namespace RelativisticTrader.Core.Tests
                     do v = new Vec3(random.NextDouble() * 2 - 1, random.NextDouble() * 2 - 1, random.NextDouble() * 2 - 1); while (v.SqrLength > 1 || v.SqrLength < 0.01);
                     return v;
                 };
-                int rays = options.ContainsKey("tiling") && options["tiling"] != TilingOf(type).Start ? 30 : 150;   // the other tilings lie on the same body
+                int rays = type.IsDetail ? 1500 : options.ContainsKey("tiling") && options["tiling"] != TilingOf(type).Start ? 30 : 150;   // details are cheap, and the other tilings lie on the same body
                 for (int i = 0; i < rays; i++)
                 {
                     Vec3 target = shape.Faces[random.Next(shape.Faces.Count)].Centre + anyWay() * (size * 0.03), eye = anyWay().Normalized() * (size * 3);
-                    if (type.IsDetail) eye = new Vec3(eye.X, eye.Y, Math.Abs(eye.Z));   // nobody sees it from inside the surface that it stands on
                     Vec3 way = (target - eye).Normalized();
-                    double front = type.IsDetail && way.Z < 0 ? -eye.Z / way.Z : double.PositiveInfinity, back = double.PositiveInfinity;
+                    double front = double.PositiveInfinity, back = double.PositiveInfinity;
                     PartFace wrong = null;
                     foreach ((PartFace f, Vec3 centre, double reach) in faces)
                     {
