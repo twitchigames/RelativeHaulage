@@ -26,7 +26,6 @@ public sealed class StationModelView
         public Vector3 LocalCentre;     // the middle of the model's bounds, in the model's own units, so it can be put on the station
         public float RadiusMetres;      // half the model's bounding diagonal once fitted, in real metres
         public float LastWanted;
-        public float SpinDegrees;
         public Vector3 LightLocal = new Vector3(0.3f, -0.5f, -0.8f);   // which way the star's light runs, in the model's own axes
     }
 
@@ -35,7 +34,6 @@ public sealed class StationModelView
     public float MaxSpeedMetresPerSecond = 10000f;
     public float StationSizeKm = 100f;
     public float RenderScale = 0.001f;
-    public float SpinDegreesPerSecond = 2f;
     public float[] SwitchHeights = { 0.35f, 0.12f };
     public float KeepSeconds = 20f;
 
@@ -216,15 +214,14 @@ public sealed class StationModelView
 
         // The model's middle goes on the station, and it turns about its middle.
         float scale = e.FitScale * RenderScale;
-        e.SpinDegrees += SpinDegreesPerSecond * Time.deltaTime;
-        Quaternion turn = _camera.transform.rotation * _attitude * Quaternion.AngleAxis(e.SpinDegrees, Vector3.up);
+        Quaternion turn = _camera.transform.rotation * _attitude;
         Transform t = e.Loaded.Root.transform;
         t.localScale = Vector3.one * scale;
         t.rotation = turn;
         t.position = _camera.transform.TransformPoint(view * placed) - turn * (e.LocalCentre * scale);
 
         // The light runs from the star the station orbits, so the shadows fall away from it and stay where they are on the
-        // station however the ship turns. It follows the station's orientation, not its spin.
+        // station however the ship turns. It follows the station's orientation.
         _light.transform.rotation = _camera.transform.rotation * _attitude * Quaternion.LookRotation(e.LightLocal);
 
         // Clip planes to fit what is on show: out in space the model is far away and all of it is far, but inside it the

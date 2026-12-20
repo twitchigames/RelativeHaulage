@@ -109,8 +109,6 @@ public class SkyView : MonoBehaviour
     public float stationModelMaxSpeed = 10000f;
     [Tooltip("Station Model Render Scale: Models and their distances are multiplied by this before they go to the camera, which looks the same but keeps the camera's depth range small. 0.001 turns a kilometre into a metre.")]
     public float stationModelRenderScale = 0.001f;
-    [Tooltip("Station Model Spin: How fast the model turns, in degrees a second.")]
-    public float stationModelSpin = 2f;
     [Tooltip("Station Model Switch Heights: The screen height, as a fraction of the screen, below which each level of detail gives way to the next, most detailed first.")]
     public float[] stationModelSwitchHeights = { 0.35f, 0.12f };
     private StationModelView _models;
@@ -528,7 +526,6 @@ public class SkyView : MonoBehaviour
             _models.MaxSpeedMetresPerSecond = stationModelMaxSpeed;
             _models.StationSizeKm = stationSizeKm;
             _models.RenderScale = stationModelRenderScale;
-            _models.SpinDegreesPerSecond = stationModelSpin;
             _models.SwitchHeights = stationModelSwitchHeights;
         }
 
