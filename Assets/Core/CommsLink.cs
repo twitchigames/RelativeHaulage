@@ -213,7 +213,7 @@ namespace RelativisticTrader.Core
             request = null;
             reason = null;
             Observe(ship);
-            double distance = (stationBody.PositionAt(ship.Time) - ship.Position).Length;
+            double distance = Targeting.Distance(ship, stationBody);
             if (distance > maxRangeLy)
             {
                 reason = "Too far from the station to trade. Come within " + (maxRangeLy * Units.MetersPerLightYear / 1000.0).ToString("N0")

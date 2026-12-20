@@ -105,15 +105,12 @@ namespace RelativisticTrader.Core
         /// <summary>Distance in light-years from the ship to where a station is now, in the galaxy frame.</summary>
         public double Distance(int index, ShipState ship)
         {
-            return Math.Sqrt(SqrDistance(index, ship.Position, ship.Time));
+            return Math.Sqrt(SqrDistance(index, ship, ship.Time));
         }
 
-        private double SqrDistance(int i, Vec3 shipPosition, double t)
+        private double SqrDistance(int i, ShipState ship, double t)
         {
-            double dx = _px[i] + _vx[i] * t - shipPosition.X;
-            double dy = _py[i] + _vy[i] * t - shipPosition.Y;
-            double dz = _pz[i] + _vz[i] * t - shipPosition.Z;
-            return dx * dx + dy * dy + dz * dz;
+            return ship.VectorTo(new Vec3(_px[i], _py[i], _pz[i]), new Vec3(_vx[i], _vy[i], _vz[i]), t).SqrLength;
         }
 
         /// <summary>The nearest station to the ship, whatever the range. False if there are no stations.</summary>
@@ -121,12 +118,11 @@ namespace RelativisticTrader.Core
         {
             index = -1;
             double best = double.MaxValue;
-            Vec3 pos = ship.Position;
             double t = ship.Time;
             for (int i = 0; i < _stations.Length; i++)
             {
                 if (t < _stations[i].FoundedYears) continue;
-                double d2 = SqrDistance(i, pos, t);
+                double d2 = SqrDistance(i, ship, t);
                 if (d2 < best) { best = d2; index = i; }
             }
             distance = index >= 0 ? Math.Sqrt(best) : double.MaxValue;
@@ -138,10 +134,9 @@ namespace RelativisticTrader.Core
         {
             result.Clear();
             double r2 = range * range;
-            Vec3 pos = ship.Position;
             double t = ship.Time;
             for (int i = 0; i < _stations.Length; i++)
-                if (t >= _stations[i].FoundedYears && SqrDistance(i, pos, t) <= r2) result.Add(i);
+                if (t >= _stations[i].FoundedYears && SqrDistance(i, ship, t) <= r2) result.Add(i);
         }
 
         /// <summary>The first two stations: Earth Station near Sol and an outpost at Proxima c.</summary>

@@ -201,7 +201,7 @@ public class FlightHud : MonoBehaviour
         double bestDist = double.MaxValue;
         for (int i = 0; i < limit; i++)
         {
-            double d = (cat[i].PositionAt(s.Time) - s.Position).Length;
+            double d = Targeting.Distance(s, cat[i]);
             if (d < bestDist) { bestDist = d; best = i; }
         }
         name = cat[best].Name != null ? cat[best].Name : "HYG " + cat[best].HygId;
@@ -218,7 +218,7 @@ public class FlightHud : MonoBehaviour
         double bestDist = double.MaxValue;
         for (int i = 0; i < limit; i++)
         {
-            double d = (cat[i].PositionAt(s.Time) - s.Position).Length;
+            double d = Targeting.Distance(s, cat[i]);
             if (d < bestDist) { bestDist = d; best = i; }
         }
         if (best < 0) return "-";

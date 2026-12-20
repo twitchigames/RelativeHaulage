@@ -12,7 +12,7 @@ namespace RelativisticTrader.Core
         /// </summary>
         public static double Distance(ShipState ship, Star star)
         {
-            return (star.PositionAt(ship.Time) - ship.Position).Length;
+            return ship.VectorTo(star.Position, star.Velocity, ship.Time).Length;
         }
 
         /// <summary>The four-velocity (gamma, gamma v) of something moving at a given velocity in the galaxy frame.</summary>
@@ -69,7 +69,7 @@ namespace RelativisticTrader.Core
         /// </summary>
         public static bool DirectionInShip(ShipState ship, Star star, out Vec3 direction)
         {
-            Vec3 d = star.PositionAt(ship.Time) - ship.Position;
+            Vec3 d = ship.VectorTo(star.Position, star.Velocity, ship.Time);
             Vec3 s = ship.ToShipFrame(new Vec4(0.0, d)).Space;
             double len = s.Length;
             if (len <= 0.0) { direction = Vec3.Zero; return false; }
