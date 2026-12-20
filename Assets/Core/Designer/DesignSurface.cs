@@ -9,7 +9,7 @@ namespace RelativisticTrader.Core
     /// <summary>Collects the faces of all placed parts of a design into one surface that can be painted.</summary>
     public static class DesignSurface
     {
-        private const double KeyStep = 0.1;      // metres. Finer than any two faces of one part lie apart
+        private const double KeyStep = 0.1;      // metres. Faces of a part made very small can lie closer together
         private const double NormalStep = 0.2;
 
         // The designs on the sheets are fitted to about this size, so that panels keep their scale while a design grows.
@@ -55,6 +55,7 @@ namespace RelativisticTrader.Core
         /// <summary>The faces of a part in its own axes, with keys that do not name the part yet.</summary>
         private static List<SurfaceFace> FacesOf(IReadOnlyList<PartFace> faces)
         {
+            string[] keys = KeysOf(faces);
             var made = new SurfaceFace[faces.Count];
             var order = new List<SurfaceFace>(faces.Count);
             for (int pass = 0; pass < 2; pass++)   // plates first, because their sides point to them
@@ -63,13 +64,34 @@ namespace RelativisticTrader.Core
                     PartFace face = faces[i];
                     bool isSide = face.Role == PartFaceRole.Side;
                     if (isSide != (pass == 1)) continue;
-                    made[i] = new SurfaceFace(order.Count, "", face.Material, face.Corners, KeyOf(face), isSide && face.Owner >= 0 ? made[face.Owner] : null, face.Role == PartFaceRole.Floor);
+                    made[i] = new SurfaceFace(order.Count, "", face.Material, face.Corners, keys[i], isSide && face.Owner >= 0 ? made[face.Owner] : null, face.Role == PartFaceRole.Floor);
                     order.Add(made[i]);
                 }
             return order;
         }
 
-        private static string KeyOf(PartFace face)
+        /// <summary>
+        /// A key for every face, and no key twice. Most faces are named by their place alone. Where faces lie so close together
+        /// that they share that name, the first one a player can paint keeps it, and the others also get a number.
+        /// </summary>
+        private static string[] KeysOf(IReadOnlyList<PartFace> faces)
+        {
+            var keys = new string[faces.Count];
+            var uses = new Dictionary<string, int>(faces.Count);
+            for (int pass = 0; pass < 2; pass++)   // the faces to paint first, then the sides and floors
+                for (int i = 0; i < keys.Length; i++)
+                {
+                    if ((faces[i].Role == PartFaceRole.Surface) != (pass == 0)) continue;
+                    string place = PlaceOf(faces[i]);
+                    int before;
+                    uses.TryGetValue(place, out before);
+                    uses[place] = before + 1;
+                    keys[i] = before == 0 ? place : place + "|" + Whole(before + 1);
+                }
+            return keys;
+        }
+
+        private static string PlaceOf(PartFace face)
         {
             Vec3 c = face.Centre / KeyStep, n = face.Normal / NormalStep;
             return string.Join("|", "", Whole(face.Corners.Length), Whole(c.X), Whole(c.Y), Whole(c.Z), Whole(n.X), Whole(n.Y), Whole(n.Z));
