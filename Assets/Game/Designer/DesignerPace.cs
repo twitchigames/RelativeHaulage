@@ -16,9 +16,10 @@ public sealed class DesignerPace : IDisposable
     private readonly int _syncBefore = QualitySettings.vSyncCount, _rateBefore = Application.targetFrameRate;
     private float _lastInput;
 
-    public void Update()
+    /// <summary>Call once a frame. isMoving tells that something moves by itself.</summary>
+    public void Update(bool isMoving)
     {
-        if (HasInput()) _lastInput = Time.unscaledTime;
+        if (isMoving || HasInput()) _lastInput = Time.unscaledTime;
         bool isQuiet = Time.unscaledTime - _lastInput > QuietAfter;
         // Waiting for the screen only slows down pictures that are drawn. Between them, a fixed rate has to do it.
         QualitySettings.vSyncCount = isQuiet ? 0 : 1;

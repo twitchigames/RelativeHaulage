@@ -34,6 +34,9 @@ public sealed class DesignView
         return new Vector3(at.x / Scale, Height - at.y / Scale, at.z);
     }
 
+    /// <summary>What the player sees as up, in the axes of the design.</summary>
+    public Vec3 Up { get { return DesignMesh.ToDesign(_camera.transform.up); } }
+
     /// <summary>The look from the eye through a place on the panels, in the axes of the design.</summary>
     public void LookThrough(Vector2 panel, out Vec3 eye, out Vec3 look)
     {

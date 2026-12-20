@@ -118,7 +118,7 @@ namespace RelativisticTrader.Core.Tests
                 Assert.AreEqual(layer.Places.Count, layer.PicturePoints.Count);
                 Assert.Less(layer.Triangles.Max(), layer.Places.Count);
             }
-            Assert.Less(pieces.Max(p => p.Layers.Sum(l => l.Places.Count)), 12100);
+            Assert.Less(pieces.Max(p => p.Layers.Sum(l => l.Places.Count)), 8100);
         }
 
         private static double Area(IEnumerable<PaintedLayer> layers)

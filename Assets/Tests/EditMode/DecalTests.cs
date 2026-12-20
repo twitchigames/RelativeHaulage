@@ -136,7 +136,7 @@ namespace RelativisticTrader.Core.Tests
         {
             double distance;
             SurfaceFace face = s.Surface.Hit(from, direction, out distance);
-            return s.PutDecal(new Decal(0, null, source, name, null, size, 1.0, 0.0, 0xffffff), face, from + direction * distance, from);
+            return s.PutDecal(new Decal(0, null, source, name, null, size, 1.0, 0.0, 0xffffff), face, from + direction * distance, from, new Vec3(0, 0, 1));
         }
 
         private static double DistanceTo(SurfaceFace face, Vec3 p)
@@ -214,8 +214,19 @@ namespace RelativisticTrader.Core.Tests
             DesignerSession s = ExampleShip();
             var eye = new Vec3(186, 149, 385);
             SurfaceFace ledge = s.Surface.Faces.Where(f => Surface.IsMain(f) && f.Normal.Z > 0.99 && f.InnerRadius < 1.0 && s.Bare.Part(f.Part).Type == "hull").OrderByDescending(f => f.Area).First();
-            Decal name = s.PutDecal(new Decal(0, null, DecalSource.Text, "WANDERER", null, 7.5, 1.0, 0.0, 0xffffff), ledge, ledge.Centre, eye);
+            Decal name = s.PutDecal(new Decal(0, null, DecalSource.Text, "WANDERER", null, 7.5, 1.0, 0.0, 0xffffff), ledge, ledge.Centre, eye, new Vec3(0, 1, 0));
             Assert.That(CoverOf(s.TryOut(name)), Is.GreaterThan(0.3));
+        }
+
+        [TestCase(0.2, -0.9, 0, -1)]
+        [TestCase(0.9, 0.3, 1, 0)]
+        [TestCase(-0.1, 0.5, 0, 1)]
+        public void OnALevelFaceADecalIsUprightForThePlayer(double upX, double upZ, double expectedX, double expectedZ)
+        {
+            DesignerSession s = Ball();
+            SurfaceFace top = s.Surface.Faces.Where(f => Surface.IsMain(f) && f.Normal.Y > 0.99).OrderByDescending(f => f.Area).First();
+            Decal name = s.PutDecal(new Decal(0, null, DecalSource.Text, "RAN", null, 5.0, 1.0, 0.0, 0xffffff), top, top.Centre, new Vec3(0, 900, 0), new Vec3(upX, 0.4, upZ));
+            Assert.That(name.Spot.Up.Dot(new Vec3(expectedX, 0, expectedZ)), Is.GreaterThan(0.99));
         }
 
         [Test]

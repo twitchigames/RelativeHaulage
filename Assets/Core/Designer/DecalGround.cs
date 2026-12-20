@@ -199,14 +199,14 @@ namespace RelativisticTrader.Core
         /// Puts a decal on a place of a face that somebody at eye points to. If that is only a narrow ledge or the edge of a step,
         /// almost nothing of the decal would lie on it. Then it goes on the face beside it that holds the most of it.
         /// </summary>
-        public Decal Put(Decal decal, SurfaceFace face, Vec3 place, Vec3 eye)
+        public Decal Put(Decal decal, SurfaceFace face, Vec3 place, Vec3 eye, Vec3 eyeUp)
         {
-            Decal best = On(decal, face, place);
+            Decal best = On(decal, face, place, eyeUp);
             double most = Cut(best).Cover;
             if (most >= EnoughCover) return best;
             foreach ((SurfaceFace other, Vec3 at) in Beside(face, place, eye, decal.Size * SearchShare))
             {
-                Decal tried = On(decal, other, at);
+                Decal tried = On(decal, other, at, eyeUp);
                 double cover = Cut(tried).Cover;
                 if (cover > most * ClearlyMore) { most = cover; best = tried; }
             }
@@ -236,14 +236,22 @@ namespace RelativisticTrader.Core
             return kept;
         }
 
-        private Decal On(Decal decal, SurfaceFace face, Vec3 place) { return decal.WithSpot(face.Part, SpotOn(face, place)); }
+        private Decal On(Decal decal, SurfaceFace face, Vec3 place, Vec3 eyeUp) { return decal.WithSpot(face.Part, SpotOn(face, place, eyeUp)); }
 
-        /// <summary>The spot for a decal on a place of a face. Its top points up, or to the front on a face that looks up or down.</summary>
-        public DesignSpot SpotOn(SurfaceFace face, Vec3 place)
+        /// <summary>
+        /// The spot for a decal on a place of a face. Its top points up. On a face that looks up or down it points along the design
+        /// or across it, whichever is upright for somebody whose own up is eyeUp.
+        /// </summary>
+        public DesignSpot SpotOn(SurfaceFace face, Vec3 place, Vec3 eyeUp)
         {
             const double Level = 0.97;   // even on the slope of a roof a text should run along it, not across
-            Vec3 up = Math.Abs(face.Normal.Y) < Level ? new Vec3(0, 1, 0) : new Vec3(0, 0, 1);
+            Vec3 up = Math.Abs(face.Normal.Y) < Level ? new Vec3(0, 1, 0) : UprightOnLevel(eyeUp);
             return new DesignSpot(place, face.Normal, up).Seen(_hosts[face.Part].Part.Placement.Inverse());
+        }
+
+        private static Vec3 UprightOnLevel(Vec3 eyeUp)
+        {
+            return Math.Abs(eyeUp.X) > Math.Abs(eyeUp.Z) ? new Vec3(Math.Sign(eyeUp.X), 0, 0) : new Vec3(0, 0, eyeUp.Z < 0.0 ? -1 : 1);
         }
 
         // ---- Cutting ----

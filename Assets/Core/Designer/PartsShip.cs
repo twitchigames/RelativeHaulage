@@ -32,14 +32,13 @@ namespace RelativisticTrader.Core
         {
             double plate = w * .012;
             int along = (int)Math.Max(1.0, Math.Round(length / (w * .42)));
-            PartBand roof = PartBand.Plates(Graphite, plate, along), armour = PartBand.Plates(slanted, plate, along, 2), side = PartBand.Lamps(WhiteLight, Graphite, w * .062, w * .004);
+            PartBand roof = PartBand.Skin(Graphite, plate, along), armour = PartBand.Skin(slanted, plate, along, 2), side = PartBand.Lamps(WhiteLight, Graphite, w * .062, w * .004);
             return new PartBand { BySide = i => i % 2 == 1 ? armour : i % 4 == 0 ? side : roof };
         }
 
-        public static PartShape Hull(double w, double length, int level)
+        public static void Hull(PartsSolid s, double w, double length)
         {
             double half = length / 2.0, lip = w * EndLength, rib = w * .07;
-            var s = new PartsSolid(level);
             End(s, "front", w, half, 1);
             End(s, "back", w, -half, -1);
             PartBand slope = PartBand.Flat(Graphite), skin = Skin(w, half - lip - rib), gold = PartBand.Flat(Gold);
@@ -50,7 +49,6 @@ namespace RelativisticTrader.Core
                 s.In(outward * (w * reach * 1.05 + deep), outward, Front).Port(name, port, deep * 1.8);
             Galleries(s, w, rib + w * .06, half - lip - w * .06);
             Blocks(s, w, -half, half);
-            return s.Finish();
         }
 
         /// <summary>Rows of windows on every slanted side, in front of the rib and behind it.</summary>
@@ -76,10 +74,9 @@ namespace RelativisticTrader.Core
             s.BoxBlock(new Vec3(-w * .2, -w * .27, back), new Vec3(w * .2, w * .27, front));
         }
 
-        public static PartShape Nose(double w, double length, int level)
+        public static void Nose(PartsSolid s, double w, double length)
         {
             double lip = w * EndLength, l = length;
-            var s = new PartsSolid(level);
             End(s, "back", w, 0, -1);
             PartBand gold = PartBand.Flat(Gold);
             Vec3[] tip = Section(w, .13, .05, .077, l);
@@ -93,13 +90,11 @@ namespace RelativisticTrader.Core
                 s.Beam(new Vec3(x * w * .33, 0, l * .58), new Vec3(x * w * .17, 0, l * 1.12), Up, w * .035, w * .05, w * .012, w * .012, blade, true);
             s.BoxBlock(new Vec3(-w * .46, -w * .1, 0), new Vec3(w * .46, w * .1, l * .4));
             s.BoxBlock(new Vec3(-w * .26, -w * .12, 0), new Vec3(w * .26, w * .12, l * .8));
-            return s.Finish();
         }
 
-        public static PartShape Engine(double w, double length, int level)
+        public static void Engine(PartsSolid s, double w, double length)
         {
             double lip = w * EndLength, l = length, body = -l * .58, rib = w * .05;
-            var s = new PartsSolid(level);
             End(s, "front", w, 0, 1);
             PartBand slope = PartBand.Flat(Grey);
             Vec3[] back = Section(w, .9, body - rib * 2.6);
@@ -108,10 +103,9 @@ namespace RelativisticTrader.Core
             s.Face(PartsSolid.Backwards(back), Black);
             double z = body - rib * 2.4, reach = l + z;
             foreach (int x in new[] { -1, 1 }) Nozzle(s.In(new Vec3(x * w * .225, 0, z), -Front, Up), w * .17, reach);
-            foreach (int y in level == 2 ? new int[0] : new[] { -1, 1 }) Nozzle(s.In(new Vec3(0, y * w * .15, z), -Front, Up), w * .065, reach * .55);
+            foreach (int y in s.Level == 2 ? new int[0] : new[] { -1, 1 }) Nozzle(s.In(new Vec3(0, y * w * .15, z), -Front, Up), w * .065, reach * .55);
             Blocks(s, w, body - rib * 2, 0);
             s.BoxBlock(new Vec3(-w * .36, -w * .14, -l), new Vec3(w * .36, w * .14, body));
-            return s.Finish();
         }
 
         /// <summary>A bell that opens along +Z, with the glow of the drive inside.</summary>
@@ -151,12 +145,11 @@ namespace RelativisticTrader.Core
             return s.Finish();
         }
 
-        public static PartShape Wing(double span, double chord, double joint, int level)
+        public static void Wing(PartsSolid part, double span, double chord, double joint)
         {
             const double TipShare = .45, SweepShare = .45;   // of the depth at the root
             double port = Math.Min(joint / 2.0, Math.Min(chord * .3, span * .3)), c = chord, thick = Math.Min(chord * .12, port * 2.2), plate = c * .008;
             double root = port * .5, sweep = c * SweepShare, tip = span - port * .5;
-            var part = new PartsSolid(level);
             part.In(Vec3.Zero, -Right, Up).Port("root", port, root + c * .03);
             PartsSolid s = part.In(Vec3.Zero, Right, Up);   // in here X goes backward, and Z runs along the wing
             Func<double, Vec3[]> cut = share =>
@@ -169,7 +162,7 @@ namespace RelativisticTrader.Core
                     new Vec3(x - d * .5, h * .25, z), new Vec3(x - d * .5, -h * .25, z), new Vec3(x - d * .2, -h, z), new Vec3(x + d * .3, -h, z)
                 };
             };
-            PartBand slope = PartBand.Plates(Black, plate, 4), top = PartBand.Plates(Graphite, plate, 4, 2), front = PartBand.Lamps(WhiteLight, Graphite, thick * .03, plate * .3), back = PartBand.Flat(Grey);
+            PartBand slope = PartBand.Skin(Black, plate, 4), top = PartBand.Skin(Graphite, plate, 4, 2), front = PartBand.Lamps(WhiteLight, Graphite, thick * .03, plate * .3), back = PartBand.Flat(Grey);
             var skin = new PartBand { BySide = i => i % 4 == 2 ? top : i == 4 ? front : i == 0 ? back : slope };
             s.Loft(new[] { cut(0), cut(.62), cut(.68), cut(1) }, new[] { skin, PartBand.Plates(Gold, plate * .5), skin });
             s.Face(PartsSolid.Backwards(cut(0)), Graphite);
@@ -178,7 +171,6 @@ namespace RelativisticTrader.Core
             s.In(DesignPlacement.MovedTo(new Vec3(sweep, 0, span))).Port("tip", port * .8, span - tip + plate, true);
             s.BoxBlock(new Vec3(-c * .4, -thick * .5, root), new Vec3(c * .5, thick * .5, (root + tip) / 2));
             s.BoxBlock(new Vec3(sweep - c * .3, -thick * .4, (root + tip) / 2), new Vec3(sweep + c * .25, thick * .4, tip));
-            return part.Finish();
         }
 
         /// <summary>The upright blade at the tip of a wing, the same above and below.</summary>

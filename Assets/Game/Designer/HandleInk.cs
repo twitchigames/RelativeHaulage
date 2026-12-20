@@ -5,6 +5,8 @@ using UnityEngine;
 public static class HandleInk
 {
     public static readonly Color Calm = new Color(0.42f, 0.78f, 1f), Off = new Color(0.5f, 0.55f, 0.6f, 0.6f), Shade = new Color(0f, 0f, 0f, 0.55f);
+    /// <summary>Red for X, green for Y and blue for Z.</summary>
+    public static readonly Color[] Axes = { new Color(1f, 0.33f, 0.28f), new Color(0.45f, 0.9f, 0.3f), new Color(0.35f, 0.6f, 1f) };
     private const float Soft = 1f;   // how wide the edge of a line fades out
 
     private static Material _ink;

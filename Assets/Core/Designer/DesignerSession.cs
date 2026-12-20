@@ -191,11 +191,11 @@ namespace RelativisticTrader.Core
             return null;
         }
 
-        /// <summary>The spot for a decal on exactly this place of a face.</summary>
-        public DesignSpot DecalSpot(SurfaceFace face, Vec3 place) { return _ground.SpotOn(face, place); }
+        /// <summary>The spot for a decal on exactly this place of a face. Its top points up, or to the front on a face that looks up or down.</summary>
+        public DesignSpot DecalSpot(SurfaceFace face, Vec3 place) { return _ground.SpotOn(face, place, new Vec3(0, 0, 1)); }
 
-        /// <summary>The decal on a place of a face that somebody at eye points to, or on a better face beside it. See DecalGround.Put.</summary>
-        public Decal PutDecal(Decal decal, SurfaceFace face, Vec3 place, Vec3 eye) { return _ground.Put(decal, face, place, eye); }
+        /// <summary>The decal on a place of a face that somebody at eye points to, or on a better face beside it. eyeUp is what they see as up. See DecalGround.Put.</summary>
+        public Decal PutDecal(Decal decal, SurfaceFace face, Vec3 place, Vec3 eye, Vec3 eyeUp) { return _ground.Put(decal, face, place, eye, eyeUp); }
 
         /// <summary>The same decal on the other side, left or right, or null if it has no place there.</summary>
         public Decal Opposite(Decal decal) { return DecalSteps.Opposite(decal, Parts, Surface); }

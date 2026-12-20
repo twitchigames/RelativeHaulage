@@ -150,9 +150,40 @@ public sealed partial class DesignerPanels
         GUILayout.EndHorizontal();
     }
 
-    private static void DrawDecalSlider(float value, float low, float high, Action<float> change)
+    private void DrawDecalSlider(float value, float low, float high, Action<float> change)
     {
-        float moved = GUILayout.HorizontalSlider(value, low, high, GUILayout.Height(20f));
+        float moved = SteadySlider(value, low, high);
         if (!Mathf.Approximately(moved, value)) change(moved);
+    }
+
+    private int _heldSlider;              // the control number of the slider that the mouse holds, or 0
+    private float _heldAt, _heldValue;    // where the mouse took it, and which value it had there
+
+    /// <summary>
+    /// A slider that also follows a slow hand. Unity sends no drag events while the mouse moves only one or two pixels at a time,
+    /// so its own slider stands still then. This one looks where the mouse is for as long as it is held.
+    /// </summary>
+    private float SteadySlider(float value, float low, float high)
+    {
+        int id = GUIUtility.GetControlID(FocusType.Passive);
+        Rect place = GUILayoutUtility.GetRect(GUIContent.none, GUI.skin.horizontalSlider, GUILayout.Height(20f));
+        bool wasFree = GUIUtility.hotControl == 0;
+        Event now = Event.current;
+        float mouse = now.mousePosition.x;
+        bool isPress = now.type == EventType.MouseDown, showsMouse = now.type == EventType.Repaint || now.rawType == EventType.MouseUp;
+        float moved = GUI.HorizontalSlider(place, value, low, high);
+        if (isPress && wasFree && GUIUtility.hotControl != 0)
+        {
+            _heldSlider = id;
+            _heldAt = mouse;
+            _heldValue = moved;
+            return moved;
+        }
+        if (_heldSlider != id) return moved;
+        if (GUIUtility.hotControl == 0) _heldSlider = 0;
+        if (!showsMouse) return value;
+        GUIStyle knob = GUI.skin.horizontalSliderThumb;
+        float length = place.width - GUI.skin.horizontalSlider.padding.horizontal - (knob.fixedWidth > 0f ? knob.fixedWidth : knob.padding.horizontal);
+        return Mathf.Clamp(_heldValue + (mouse - _heldAt) * (high - low) / length, low, high);
     }
 }

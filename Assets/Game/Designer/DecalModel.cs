@@ -37,7 +37,8 @@ public sealed class DecalMaterials : IDisposable
         if (picture == null || _template == null) return null;
         var key = (layer.Picture ?? "", layer.Colour, layer.Storey);
         Material material;
-        if (_made.TryGetValue(key, out material)) return material;
+        if (_made.TryGetValue(key, out material) && material.GetTexture(BaseMap) == picture) return material;
+        if (material != null) UnityEngine.Object.Destroy(material);   // the player has put another picture in the place of this one
         material = new Material(_template) { name = "Decal " + layer.Picture + " #" + layer.Colour.ToString("x6"), renderQueue = FirstInOrder + layer.Storey };
         material.SetColor(BaseColour, DesignerMaterials.ToColour(layer.Colour) * _template.GetColor(BaseColour));   // the template is a little grey, because no real paint is fully white
         material.SetTexture(BaseMap, picture);
@@ -64,8 +65,16 @@ public sealed class DecalModel : IDisposable
     private readonly Transform _root;
     private readonly int _layer;
     private readonly DecalMaterials _materials;
-    private readonly List<Mesh> _meshes = new List<Mesh>();
-    private readonly List<GameObject> _objects = new List<GameObject>();
+
+    /// <summary>The decals of one part as they are in the scene, and what they were made from.</summary>
+    private sealed class Shown
+    {
+        public List<(DecalPatch patch, int storey)> Stacked;
+        public MeshRenderer Renderer;   // null if none of the pictures can be shown
+        public Mesh Mesh;
+    }
+
+    private readonly Dictionary<string, Shown> _shown = new Dictionary<string, Shown>();
 
     public DecalModel(Transform root, int layer, DecalMaterials materials)
     {
@@ -94,31 +103,48 @@ public sealed class DecalModel : IDisposable
         return renderer;
     }
 
-    /// <summary>Shows these decals instead of the ones before.</summary>
-    public void Show(Dictionary<string, List<DecalLayer>> byPart)
+    /// <summary>Shows these decals instead of the ones before. Parts on which nothing changed are left alone.</summary>
+    public void Show(IReadOnlyList<DecalPatch> patches, double size)
     {
-        Clear();
-        var used = new HashSet<Material>();
-        foreach (KeyValuePair<string, List<DecalLayer>> part in byPart)
+        Dictionary<string, List<(DecalPatch patch, int storey)>> byPart = DecalMesh.Stacked(patches);
+        foreach (string part in _shown.Keys.Where(part => !byPart.ContainsKey(part)).ToArray()) Remove(part);
+        foreach (KeyValuePair<string, List<(DecalPatch patch, int storey)>> part in byPart)
         {
-            Mesh mesh;
-            MeshRenderer renderer = Make(part.Key + " decals", part.Value, _root, _materials, out mesh);
-            if (renderer == null) continue;
-            renderer.gameObject.layer = _layer;
-            _meshes.Add(mesh);
-            _objects.Add(renderer.gameObject);
-            used.UnionWith(renderer.sharedMaterials);
+            Shown before;
+            if (_shown.TryGetValue(part.Key, out before))
+            {
+                if (before.Stacked.SequenceEqual(part.Value)) continue;
+                Remove(part.Key);
+            }
+            var made = new Shown { Stacked = part.Value };
+            made.Renderer = Make(part.Key + " decals", DecalMesh.LayersOf(part.Key, part.Value, size), _root, _materials, out made.Mesh);
+            if (made.Renderer != null) made.Renderer.gameObject.layer = _layer;
+            _shown[part.Key] = made;
         }
-        _materials.KeepOnly(used);
+        _materials.KeepOnly(new HashSet<Material>(_shown.Values.Where(part => part.Renderer != null).SelectMany(part => part.Renderer.sharedMaterials)));
     }
 
-    private void Clear()
+    private void Remove(string part)
     {
-        foreach (Mesh mesh in _meshes) UnityEngine.Object.Destroy(mesh);
-        foreach (GameObject item in _objects) UnityEngine.Object.Destroy(item);
-        _meshes.Clear();
-        _objects.Clear();
+        Shown shown = _shown[part];
+        _shown.Remove(part);
+        if (shown.Renderer == null) return;
+        UnityEngine.Object.Destroy(shown.Mesh);
+        UnityEngine.Object.Destroy(shown.Renderer.gameObject);
     }
+
+    /// <summary>Shows how the decals stand some seconds after the parts under them began to turn. 0 puts them back.</summary>
+    public void Turn(IReadOnlyDictionary<string, DesignSpin> spins, float seconds)
+    {
+        foreach (KeyValuePair<string, Shown> part in _shown)
+        {
+            DesignSpin spin;
+            if (part.Value.Renderer != null && spins.TryGetValue(part.Key, out spin)) DesignMesh.Turn(part.Value.Renderer.transform, Vector3.zero, Quaternion.identity, spin, seconds);
+        }
+    }
+
+    /// <summary>Takes everything away, so that it is made again, for example with new pictures.</summary>
+    public void Clear() { foreach (string part in _shown.Keys.ToArray()) Remove(part); }
 
     public void Dispose() { Clear(); }
 }

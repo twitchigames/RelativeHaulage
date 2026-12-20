@@ -13,6 +13,8 @@ public sealed class DesignModel
         public Mesh Mesh;
         public SurfacePart Shown;    // as it is in the design now
         public SurfacePart Drawn;    // as it was when the mesh was made
+        public Vector3 RestAt;       // where the object stands when nothing turns
+        public Quaternion RestTurn;
     }
 
     private readonly Transform _root;
@@ -75,7 +77,24 @@ public sealed class DesignModel
     private static void Move(PartObject part)
     {
         DesignPlacement way = part.Shown.Placement.Of(part.Drawn.Placement.Inverse());
-        part.Object.transform.SetLocalPositionAndRotation(DesignMesh.ToUnity(way.At), Quaternion.LookRotation(DesignMesh.ToUnity(way.Z), DesignMesh.ToUnity(way.Y)));
+        Rest(part, DesignMesh.ToUnity(way.At), Quaternion.LookRotation(DesignMesh.ToUnity(way.Z), DesignMesh.ToUnity(way.Y)));
+    }
+
+    private static void Rest(PartObject part, Vector3 at, Quaternion turn)
+    {
+        part.RestAt = at;
+        part.RestTurn = turn;
+        part.Object.transform.SetLocalPositionAndRotation(at, turn);
+    }
+
+    /// <summary>Shows how the parts stand some seconds after they began to turn. 0 puts them back.</summary>
+    public void Turn(IReadOnlyDictionary<string, DesignSpin> spins, float seconds)
+    {
+        foreach (KeyValuePair<string, PartObject> part in _parts)
+        {
+            DesignSpin spin;
+            if (spins.TryGetValue(part.Key, out spin)) DesignMesh.Turn(part.Value.Object.transform, part.Value.RestAt, part.Value.RestTurn, spin, seconds);
+        }
     }
 
     /// <summary>Makes some parts again, after they were painted.</summary>
@@ -93,7 +112,7 @@ public sealed class DesignModel
         List<PaintedLayer> layers = PaintedMesh.Build(part.Shown.Faces, book, size, withTrims);
         DesignMesh.Fill(part.Mesh, layers);
         part.Drawn = part.Shown;
-        part.Object.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        Rest(part, Vector3.zero, Quaternion.identity);
         part.Renderer.sharedMaterials = layers.Select(layer => _materials.Get(layer.Style, layer.Colour)).ToArray();
     }
 

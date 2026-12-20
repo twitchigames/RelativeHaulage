@@ -28,8 +28,8 @@ public sealed class DecalTool : IDisposable
     private Vector2 _pressedAt, _grab;       // where the button went down, and how far from there to the middle of the decal
     private object _hold;                    // the same object while one thing is being changed, so that undo takes it all back at once
     private string _holdFor;
-    private int _shownVersion = -1;
-    private List<Decal> _shownPreview = new List<Decal>();
+    private object _shownFor;                // what the decals in the scene were made from
+    private DecalPatch _chosenPatch;
 
     public readonly DecalPictures Pictures = new DecalPictures();
 
@@ -148,9 +148,10 @@ public sealed class DecalTool : IDisposable
     /// <summary>Tells what the mouse points at: a face and a place on it, or null.</summary>
     public void Aim(SurfaceFace under, Vec3 place)
     {
+        bool isNew = under != _under || !place.Equals(_place);
         _under = under;
         _place = place;
-        if (_dragging && under != null) Change("place", d => d.WithSpot(under.Part, Session.DecalSpot(under, place)));
+        if (_dragging && under != null && isNew) Change("place", d => Session.PutDecal(d, under, place, Eye, _screen.View.Up));
     }
 
     public void Press(Vector2 mouse)
@@ -167,7 +168,17 @@ public sealed class DecalTool : IDisposable
     private Vec3 MiddleOf(Decal decal) { return Session.Parts.First(p => p.Part.Id == decal.Part).Placement.Point(decal.Spot.At); }
 
     /// <summary>The decal in hand where the mouse points, or null.</summary>
-    private Decal AtMouse() { return InHand != null && _under != null ? InHand.WithSpot(_under.Part, Session.DecalSpot(_under, _place)) : null; }
+    private Decal AtMouse() { return InHand != null && _under != null ? Session.PutDecal(InHand, _under, _place, Eye, _screen.View.Up) : null; }
+
+    private Vec3 Eye
+    {
+        get
+        {
+            Vec3 eye, look;
+            _screen.View.LookThrough(Vector2.zero, out eye, out look);
+            return eye;
+        }
+    }
 
     private void Place()
     {
@@ -186,7 +197,8 @@ public sealed class DecalTool : IDisposable
     public void LookForPictures(string faction)
     {
         Pictures.Look(FactionFolder.DecalsPathFor(FactionFiles.Root, faction), PicturesInUse);
-        _shownVersion = -1;
+        _model.Clear();
+        _shownFor = null;
     }
 
     /// <summary>Starts over for another design. Pictures of the one before are forgotten, even those with the same names.</summary>
@@ -209,27 +221,33 @@ public sealed class DecalTool : IDisposable
 
     // ---- Showing ----
 
-    /// <summary>Call once a frame.</summary>
+    /// <summary>Call once a frame. It does nothing unless something was changed or the decal in hand has moved.</summary>
     public void Show(bool isOpen)
     {
         if (GUIUtility.hotControl == 0 && GUIUtility.keyboardControl == 0 && !_dragging) _hold = null;
         if (!isOpen) { InHand = null; Release(); }
-        Decal atMouse = isOpen ? AtMouse() : null, opposite = atMouse != null && BothSides ? Session.Opposite(atMouse) : null;
-        var preview = new List<Decal>();
-        if (atMouse != null) preview.Add(atMouse);
-        if (opposite != null) preview.Add(opposite);
-        bool hasPreview = preview.Count > 0 || _shownPreview.Count > 0;
-        if (_shownVersion != Session.DecalVersion || hasPreview)
+        bool holds = InHand != null && _under != null;
+        object now = (Session.DecalVersion, holds ? InHand : null, holds ? _under : null, holds ? _place : Vec3.Zero, holds && BothSides, isOpen ? ChosenId : 0);
+        if (!now.Equals(_shownFor))
         {
+            _shownFor = now;
             List<DecalPatch> patches = Session.DecalPatches();
-            patches.AddRange(preview.Select(Session.TryOut));
-            _model.Show(DecalMesh.Build(patches, Session.UsualSize));
-            _shownVersion = Session.DecalVersion;
-            _shownPreview = preview;
+            _chosenPatch = isOpen && ChosenId != 0 ? patches.Find(p => p.Decal.Id == ChosenId) : null;
+            if (holds) AddPreview(patches);
+            _model.Show(patches, Session.UsualSize);
         }
-        DecalPatch chosen = isOpen && Chosen != null ? Session.DecalPatches().Find(p => p.Decal.Id == ChosenId) : null;
-        if (chosen != null) _marks.ShowPieces(chosen.Frame().Select(piece => piece.Corners), FrameColour);
+        if (_chosenPatch != null) _marks.ShowPieces(_chosenPatch, () => _chosenPatch.Frame().Select(piece => piece.Corners), FrameColour);
         else _marks.HidePieces();
+    }
+
+    /// <summary>Turns the decals with the parts they lie on.</summary>
+    public void Turn(IReadOnlyDictionary<string, DesignSpin> spins, float seconds) { _model.Turn(spins, seconds); }
+
+    private void AddPreview(List<DecalPatch> patches)
+    {
+        Decal atMouse = AtMouse(), opposite = BothSides ? Session.Opposite(atMouse) : null;
+        patches.Add(Session.TryOut(atMouse));
+        if (opposite != null) patches.Add(Session.TryOut(opposite));
     }
 
     public void Dispose()

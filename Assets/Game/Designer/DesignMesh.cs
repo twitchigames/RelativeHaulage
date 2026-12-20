@@ -12,6 +12,15 @@ public static class DesignMesh
     public static Vector3 ToUnity(Vec3 v) { return new Vector3((float)-v.X, (float)v.Y, (float)v.Z); }
     public static Vec3 ToDesign(Vector3 v) { return new Vec3(-v.x, v.y, v.z); }
 
+    /// <summary>Places something that turns with a part, some seconds after it stood at rest.</summary>
+    public static void Turn(Transform item, Vector3 restAt, Quaternion restTurn, DesignSpin spin, float seconds)
+    {
+        // The way to Unity is a mirror image, which turns the other way round.
+        Quaternion turn = Quaternion.AngleAxis(Mathf.Repeat(-(float)spin.RadiansPerSecond * Mathf.Rad2Deg * seconds, 360f), ToUnity(spin.Axis));
+        Vector3 centre = ToUnity(spin.Centre);
+        item.SetLocalPositionAndRotation(centre + turn * (restAt - centre), turn * restTurn);
+    }
+
     /// <summary>Puts layers in a mesh, with one set of triangles for each material.</summary>
     public static void Fill(Mesh mesh, IReadOnlyList<PaintedLayer> layers)
     {

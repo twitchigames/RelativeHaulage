@@ -25,6 +25,7 @@ public sealed class DesignerScreen : MonoBehaviour
     public readonly DesignerState State = new DesignerState();
     public DecalTool Decals { get; private set; }
     public DesignView View { get; private set; }
+    public PartPictures Pictures { get; private set; }
 
     private StarCatalogue _stars;
     private Camera _camera;
@@ -35,7 +36,9 @@ public sealed class DesignerScreen : MonoBehaviour
     private DesignerMarks _marks;
     private DesignerPanels _panels;
     private DesignerPace _pace;
-    private int _shownVersion = -1;
+    private int _shownVersion = -1, _spinsVersion = -1;
+    private Dictionary<string, DesignSpin> _spins;   // what turns, by part
+    private float _spinTime;                         // seconds since everything stood at rest
     private SurfaceFace _under;       // the face under the mouse
     private Snap _snap;               // where the new part would go
     private SurfaceFace _snapFace;    // the face it would stand on, or null if it goes on a joint
@@ -55,6 +58,8 @@ public sealed class DesignerScreen : MonoBehaviour
         _marks = new DesignerMarks(ModelLayer);
         Decals = new DecalTool(this, new GameObject("Decals").transform, ModelLayer, _marks);
         _panels = new DesignerPanels(this);
+        _camera.rect = _panels.Free;
+        Pictures = new PartPictures(_materials);
         if (!_materials.IsReady) State.Message = "The material pictures of the designer are missing from the project.";
         Session = new DesignerSession(new Design("New station", DesignKind.Station));
         OpenSample("station");
@@ -67,7 +72,7 @@ public sealed class DesignerScreen : MonoBehaviour
         made.clearFlags = CameraClearFlags.SolidColor;
         made.backgroundColor = background;
         made.fieldOfView = 45f;
-        made.rect = DesignerPanels.Free;
+        made.cullingMask &= ~(1 << PartPictures.Layer);
         made.allowHDR = false;   // the same as in flight, so that a design looks the same there
         AddLight("Sun", new Vector3(38f, -130f, 0f), new Color(1f, 0.96f, 0.9f), 1.6f, LightShadows.Soft);
         AddLight("Fill", new Vector3(-20f, 60f, 0f), new Color(0.6f, 0.75f, 1f), 0.45f, LightShadows.None);
@@ -112,6 +117,7 @@ public sealed class DesignerScreen : MonoBehaviour
     {
         _pace.Dispose();
         _panels.Dispose();
+        Pictures.Dispose();
         Destroy(_surroundings);
         _model.Clear();
         Decals.Dispose();
@@ -123,14 +129,28 @@ public sealed class DesignerScreen : MonoBehaviour
 
     private void Update()
     {
-        _camera.rect = DesignerPanels.Free;   // follows the size of the window
-        _pace.Update();
+        _camera.rect = _panels.Free;   // follows the size of the window
+        _pace.Update(State.IsSpinning || !Pictures.IsReady);
+        Pictures.MakeNext();
         ReadKeys();
         ReadMouse();
         ShowDesign();
         ShowMarks();
         Decals.Show(State.Page == DesignerPage.Decals);
+        Spin();
         _marks.Draw(_camera);
+    }
+
+    private void Spin()
+    {
+        if (!State.IsSpinning && _spinTime == 0f) return;
+        _spinTime = State.IsSpinning ? _spinTime + Time.deltaTime : 0f;
+        if (_spinsVersion != Session.Version) { _spins = DesignSpin.AllOf(Session.Parts); _spinsVersion = Session.Version; }
+        _model.Turn(_spins, _spinTime);
+        Decals.Turn(_spins, _spinTime);
+        if (_spins.Count > 0 || !State.IsSpinning) return;
+        State.IsSpinning = false;
+        State.Message = "Only living rings and O'Neill cylinders turn. Add one to see it spin.";
     }
 
     // ---- What the player does ----
@@ -160,6 +180,9 @@ public sealed class DesignerScreen : MonoBehaviour
         if (keys[Key.Digit1].wasPressedThisFrame) State.Tool = HandleTool.Size;
         if (keys[Key.Digit2].wasPressedThisFrame) State.Tool = HandleTool.Move;
         if (keys[Key.Digit3].wasPressedThisFrame) State.Tool = HandleTool.Turn;
+        if (keys[Key.X].wasPressedThisFrame) State.Axes = State.Axes == AdjustAxes.Part ? AdjustAxes.Design : AdjustAxes.Part;
+        if (keys[Key.C].wasPressedThisFrame) CopyChosen();
+        if (keys[Key.Backspace].wasPressedThisFrame) PutBackChosen();
     }
 
     private void ReadDecalKeys(Keyboard keys, bool shift)
@@ -197,7 +220,7 @@ public sealed class DesignerScreen : MonoBehaviour
         _under = null;
         _snap = null;
         _snapFace = null;
-        if (!free) { Decals.Aim(null, Vec3.Zero); return; }
+        if (!free || State.IsSpinning) { Decals.Aim(null, Vec3.Zero); return; }
         Ray ray = _camera.ScreenPointToRay(State.Page == DesignerPage.Decals ? Decals.AimFrom(at) : at);
         Vec3 from = DesignMesh.ToDesign(ray.origin), direction = DesignMesh.ToDesign(ray.direction);
         double distance = 0.0;
@@ -227,6 +250,7 @@ public sealed class DesignerScreen : MonoBehaviour
     {
         GUIUtility.keyboardControl = 0;
         State.Message = "";
+        if (State.IsSpinning) { State.IsSpinning = false; return; }   // it has to stand still to be changed
         if (State.Page == DesignerPage.Paint)
         {
             if (Keyboard.current != null && Keyboard.current[Key.LeftAlt].isPressed) { PickUpPaint(); return; }
@@ -327,7 +351,11 @@ public sealed class DesignerScreen : MonoBehaviour
     }
 
     /// <summary>Puts the chosen part back where its joint puts it.</summary>
-    public void PutBackChosen() { Session.Shift(design => DesignSteps.ClearAdjustment(design, State.Chosen), null); }
+    public void PutBackChosen()
+    {
+        DesignPart part = Session.Part(State.Chosen);
+        if (part != null && part.At != null && part.At.Shift != null) Session.Shift(design => DesignSteps.ClearAdjustment(design, State.Chosen), null);
+    }
 
     /// <summary>The chosen part as it stands in the design, or null.</summary>
     public PlacedPart ChosenPart

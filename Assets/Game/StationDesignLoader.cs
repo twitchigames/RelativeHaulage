@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.Scripting;
 using RelativisticTrader.Core;
 
 /// <summary>
@@ -25,6 +26,31 @@ public static class StationDesignLoader
             await Awaitable.NextFrameAsync();
             _started = Time.realtimeSinceStartup;
         }
+    }
+
+    // A usual station leaves less than this behind while it is built. For a giant one, a stutter is better than running out of memory.
+    private const long MostUncollectedBytes = 600L * 1024 * 1024;
+    private static int _building;
+
+    /// <summary>
+    /// Waits for a design that is built on another thread. Memory is not cleaned up meanwhile: the building uses it up so fast
+    /// that Unity cannot clean up bit by bit, and stops the whole game for 40 milliseconds or more instead.
+    /// </summary>
+    private static async Task<T> WithoutCleaningUp<T>(Task<T> building)
+    {
+        long before = GC.GetTotalMemory(false);
+        _building++;
+        GarbageCollector.GCMode = GarbageCollector.Mode.Disabled;
+        try
+        {
+            while (!building.IsCompleted && GC.GetTotalMemory(false) - before < MostUncollectedBytes) await Awaitable.NextFrameAsync();
+        }
+        finally
+        {
+            _building--;
+            if (_building == 0) GarbageCollector.GCMode = GarbageCollector.Mode.Enabled;
+        }
+        return await building;
     }
 
     /// <summary>Everything that was made for one design and that Unity does not free by itself.</summary>
@@ -60,7 +86,7 @@ public static class StationDesignLoader
         var levels = new List<Renderer[]>();
         try
         {
-            List<List<DesignPiece>> pieces = await Task.Run(() => Read(path));
+            List<List<DesignPiece>> pieces = await WithoutCleaningUp(Task.Run(() => Read(path)));
             await DesignerMaterials.Prepare(pieces.SelectMany(level => level).SelectMany(piece => piece.Layers).Select(layer => layer.Style), DecalMaterials.Files);
             if (loaded.Root == null) return levels;
 

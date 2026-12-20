@@ -33,7 +33,7 @@ public sealed class DesignerMarks
     /// <summary>The same part in one or more places.</summary>
     public void ShowGhosts(object key, PartShape shape, Func<IEnumerable<DesignPlacement>> places, Color colour) { Show(_ghost, key, () => Corners(shape, places()), colour); }
     /// <summary>Flat pieces of any shape, such as the frame round a decal.</summary>
-    public void ShowPieces(IEnumerable<Vec3[]> corners, Color colour) { Show(_pieces, null, () => corners, colour); }
+    public void ShowPieces(object key, Func<IEnumerable<Vec3[]>> corners, Color colour) { Show(_pieces, key, corners, colour); }
     public void HidePieces() { _pieces.Shown = false; }
     public void HideFaces() { _faces.Shown = false; }
     public void HidePart() { _part.Shown = false; }

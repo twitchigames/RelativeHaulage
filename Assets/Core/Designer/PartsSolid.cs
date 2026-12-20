@@ -16,6 +16,8 @@ namespace RelativisticTrader.Core
         public int Along = 1, Across = 1;
         /// <summary>A lamp is a small raised plate in a wide frame. It stays at every level of detail.</summary>
         public bool IsLamp;
+        /// <summary>Whether these plates are the skin of the part, which the player can divide in another way.</summary>
+        public bool IsSkin;
         /// <summary>The socket that these faces close off.</summary>
         public string Socket;
         /// <summary>Another material for some plates, from the side and the share of the way along (0 to 1). Null keeps Material.</summary>
@@ -28,6 +30,14 @@ namespace RelativisticTrader.Core
         public static PartBand Plates(string material, double height, int along = 1, int across = 1)
         {
             return new PartBand { Material = material, Height = height, Gap = height * 0.7, Along = along, Across = across };
+        }
+
+        /// <summary>Plates that the player can divide in another way.</summary>
+        public static PartBand Skin(string material, double height, int along = 1, int across = 1)
+        {
+            PartBand band = Plates(material, height, along, across);
+            band.IsSkin = true;
+            return band;
         }
 
         public static PartBand Lamps(string material, string frame, double border, double height, int along = 1)
@@ -52,19 +62,30 @@ namespace RelativisticTrader.Core
         private const double BevelShare = 0.6, WidestGap = 0.3, WidestLampGap = 0.8, WidestBevel = 0.15;
         private const double CollarRadius = 1.22, CollarEdge = 0.34, CollarNeck = 0.12, CollarBack = 0.2, CollarBackRadius = 0.7, ShallowestCollar = 0.5;   // in port sizes
 
+        /// <summary>The skin gets coarser if a part would have more triangles than this.</summary>
+        private const int MostTriangles = 14000;
+
         public readonly int Level;
+        public readonly PartSkin Skin;
         private readonly DesignPlacement _place;
         private readonly List<PartFace> _faces;
         private readonly List<PartSocket> _sockets;
         private readonly List<PartPad> _pads;
         private readonly List<PartBlock> _blocks;
+        private readonly Tally _tally;   // if there is one, the faces are only counted and not made
 
-        public PartsSolid(int level)
-            : this(level, DesignPlacement.Identity, new List<PartFace>(), new List<PartSocket>(), new List<PartPad>(), new List<PartBlock>()) { }
+        private sealed class Tally { public int Triangles, OfSkin; }
 
-        private PartsSolid(int level, DesignPlacement place, List<PartFace> faces, List<PartSocket> sockets, List<PartPad> pads, List<PartBlock> blocks)
+        public PartsSolid(int level, PartSkin skin = null) : this(level, skin, null) { }
+
+        private PartsSolid(int level, PartSkin skin, Tally tally)
+            : this(level, skin, tally, DesignPlacement.Identity, new List<PartFace>(), new List<PartSocket>(), new List<PartPad>(), new List<PartBlock>()) { }
+
+        private PartsSolid(int level, PartSkin skin, Tally tally, DesignPlacement place, List<PartFace> faces, List<PartSocket> sockets, List<PartPad> pads, List<PartBlock> blocks)
         {
             Level = level;
+            Skin = skin;
+            _tally = tally;
             _place = place;
             _faces = faces;
             _sockets = sockets;
@@ -72,8 +93,26 @@ namespace RelativisticTrader.Core
             _blocks = blocks;
         }
 
+        /// <summary>
+        /// Makes a part with a skin. If there would be too many faces, the plates get larger until there are not. A part that
+        /// keeps its own number of plates within bounds does not need that (isBounded).
+        /// </summary>
+        public static PartShape Make(int level, PartSkin skin, Action<PartsSolid> build, char? turns, bool isBounded)
+        {
+            for (int tries = 0; level == 0 && !isBounded && tries < 6; tries++)   // the simpler levels do not show the plates
+            {
+                var tally = new Tally();
+                build(new PartsSolid(level, skin, tally));
+                if (tally.Triangles <= MostTriangles) break;
+                skin = new PartSkin(skin.Tiling, skin.Fineness * Math.Max(0.3, Math.Min(0.95, Math.Sqrt((double)(MostTriangles - tally.Triangles + tally.OfSkin) / tally.OfSkin))));
+            }
+            var solid = new PartsSolid(level, skin);
+            build(solid);
+            return solid.Finish(turns);
+        }
+
         /// <summary>The same part, but everything added through this one is moved and turned.</summary>
-        public PartsSolid In(DesignPlacement place) { return new PartsSolid(Level, _place.Of(place), _faces, _sockets, _pads, _blocks); }
+        public PartsSolid In(DesignPlacement place) { return new PartsSolid(Level, Skin, _tally, _place.Of(place), _faces, _sockets, _pads, _blocks); }
 
         public PartsSolid In(Vec3 at, Vec3 facing, Vec3 up) { return In(DesignPlacement.Facing(at, facing, up)); }
 
@@ -101,23 +140,34 @@ namespace RelativisticTrader.Core
 
         private int AddPlaced(Vec3[] corners, string material, PartFaceRole role = PartFaceRole.Surface, int owner = -1, string socket = null)
         {
+            if (_tally != null) { _tally.Triangles += corners.Length - 2; return 0; }
             _faces.Add(new PartFace(corners, material, role, owner, socket));
             return _faces.Count - 1;
         }
 
         /// <summary>One plate on an outline. floor is the layer under it, or null if that is there already.</summary>
-        public void Plate(Vec3[] outline, string material, double height, double gap, string floor = PartsMaterials.Groove, bool isLamp = false)
+        public void Plate(Vec3[] outline, string material, double height, double gap, string floor = PartsMaterials.Groove, bool isLamp = false) { PlacedPlate(Placed(outline), material, height, gap, floor, isLamp, Vec3.Zero); }
+
+        /// <summary>One plate on an outline that is in the axes of the part already. If rise is not zero, the plate is tilted like a roof tile, with its highest edge on the side that rise points to.</summary>
+        private void PlacedPlate(Vec3[] outline, string material, double height, double gap, string floor, bool isLamp, Vec3 rise)
         {
-            outline = Placed(outline);   // once for all faces of the plate, because large parts have thousands
+            if (_tally != null)
+            {
+                bool isFlat = height <= 0.0 || (Level > 0 && !isLamp);
+                _tally.Triangles += isFlat ? outline.Length - 2 : TrianglesOf(1, outline.Length) + (floor != null ? outline.Length - 2 : 0);
+                return;
+            }
             if (height <= 0.0 || (Level > 0 && !isLamp)) { AddPlaced(outline, material); return; }
             Vec3[] inward = PartsOutline.Inward(outline);
             double inner = PartsOutline.InnerRadius(outline, inward);
+            bool isTilted = rise.SqrLength > 0.0;
             double start = Math.Min(gap, inner * (isLamp ? WidestLampGap : WidestGap)), bevel = Math.Min(height * BevelShare, inner * WidestBevel);
             if (floor != null) AddPlaced(outline, floor, isLamp ? PartFaceRole.Surface : PartFaceRole.Floor);
             Vec3 lift = PartsOutline.Normal(outline) * height;
-            Vec3[] low = PartsOutline.InsetSafely(outline, inward, start), high = PartsOutline.InsetSafely(low, inward, bevel);
+            Vec3[] low = PartsOutline.InsetSafely(outline, inward, start), high = isTilted ? low : PartsOutline.InsetSafely(low, inward, bevel);
             if (high == low) high = (Vec3[])low.Clone();
-            for (int i = 0; i < high.Length; i++) high[i] += lift;
+            if (isTilted) Tilt(high, lift, rise);
+            else for (int i = 0; i < high.Length; i++) high[i] += lift;
             int top = AddPlaced(high, material);
             if (Level > 0) return;
             for (int i = 0; i < low.Length; i++)
@@ -125,6 +175,24 @@ namespace RelativisticTrader.Core
                 int j = i + 1 == low.Length ? 0 : i + 1;
                 AddPlaced(new[] { low[i], low[j], high[j], high[i] }, material, PartFaceRole.Side, top);
             }
+        }
+
+        /// <summary>The triangles of raised plates without their floor, from how many there are and how many corners they have together.</summary>
+        private static int TrianglesOf(int plates, int corners) { return 3 * corners - 2 * plates; }
+
+        private static void Tilt(Vec3[] corners, Vec3 lift, Vec3 rise)
+        {
+            const double LowEdge = 0.2;   // in heights of the plate
+            double least = double.MaxValue, most = double.MinValue;
+            foreach (Vec3 c in corners) { least = Math.Min(least, c.Dot(rise)); most = Math.Max(most, c.Dot(rise)); }
+            for (int i = 0; i < corners.Length; i++) corners[i] += lift * (LowEdge + (1.0 - LowEdge) * (corners[i].Dot(rise) - least) / (most - least));
+        }
+
+        /// <summary>The skin of a ball. Corners are where the plates end at the top, so the ball is the same size with every tiling.</summary>
+        public void BallPlate(Vec3[] corners, string material, double height, double gap)
+        {
+            Vec3 down = PartsOutline.Normal(corners) * height;
+            PlacedPlate(Placed(Array.ConvertAll(corners, c => c - down)), material, height, gap, null, false, Skin.Tiling == PartTiling.Scales ? _place.Direction(new Vec3(0, -1, 0)) : Vec3.Zero);
         }
 
         // ---- Bodies ----
@@ -138,26 +206,72 @@ namespace RelativisticTrader.Core
                     int j = (i + 1) % rings[b].Length, side = i * sideStep;
                     PartBand band = bands[b % bands.Length];
                     if (band.BySide != null) band = band.BySide(side);
-                    Wall(new[] { rings[b][i], rings[b][j], rings[b + 1][j], rings[b + 1][i] }, band, side);
+                    Wall(new[] { rings[b][i], rings[b][j], rings[b + 1][j], rings[b + 1][i] }, band, side, rings[b].Length >= FewestRoundSides ? i : -1);
                 }
         }
 
-        private void Wall(Vec3[] q, PartBand band, int side)
+        /// <summary>One flat wall. strip is its number if it is one narrow side of a round body, or else -1.</summary>
+        private void Wall(Vec3[] q, PartBand band, int side, int strip = -1)
+        {
+            if (band.IsSkin && Skin != null && Level == 0)
+            {
+                int before = _tally != null ? _tally.Triangles : 0;
+                if (Skin.Tiling == PartTiling.Squares) Cells(q, Finer(band), side);
+                else Tiled(q, band, side, strip);
+                if (_tally != null) _tally.OfSkin += _tally.Triangles - before;
+                return;
+            }
+            Cells(q, band, side);
+        }
+
+        /// <summary>A wall divided into rows and columns.</summary>
+        private void Cells(Vec3[] q, PartBand band, int side)
         {
             if (band.Height <= 0.0) { Face(q, band.Material, PartFaceRole.Surface, -1, band.Socket); return; }
+            q = Placed(q);   // once for the whole wall, because large parts have thousands of plates
             bool keepsCells = band.IsLamp || band.Pick != null;
             int along = Level == 0 ? band.Along : Level == 1 && keepsCells ? (band.Along + 1) / 2 : 1;
             int across = Level == 0 ? band.Across : 1;
             bool sharedFloor = Level == 0 && !band.IsLamp;
-            if (sharedFloor) Face(q, band.Floor, PartFaceRole.Floor);
+            if (sharedFloor) AddPlaced(q, band.Floor, PartFaceRole.Floor);
+            if (_tally != null && Level == 0) { _tally.Triangles += along * across * (TrianglesOf(1, 4) + (sharedFloor ? 0 : 2)); return; }
             for (int v = 0; v < along; v++)
                 for (int u = 0; u < across; u++)
                 {
                     double u0 = (double)u / across, u1 = (u + 1.0) / across, v0 = (double)v / along, v1 = (v + 1.0) / along;
                     string material = band.Pick == null ? null : band.Pick(side, (v + 0.5) / along);
-                    Plate(new[] { On(q, u0, v0), On(q, u1, v0), On(q, u1, v1), On(q, u0, v1) }, material ?? band.Material,
-                          band.Height, band.Gap, sharedFloor ? null : band.Floor, band.IsLamp);
+                    PlacedPlate(new[] { On(q, u0, v0), On(q, u1, v0), On(q, u1, v1), On(q, u0, v1) }, material ?? band.Material,
+                                band.Height, band.Gap, sharedFloor ? null : band.Floor, band.IsLamp, Vec3.Zero);
                 }
+        }
+
+        private PartBand Finer(PartBand band)
+        {
+            PartBand finer = PartBand.Plates(band.Material, band.Height, Scaled(band.Along), Scaled(band.Across));
+            finer.Floor = band.Floor;
+            finer.Pick = band.Pick;
+            return finer;
+        }
+
+        private int Scaled(int count) { return (int)Math.Max(1.0, Math.Round(count * Skin.Fineness)); }
+
+        private void Tiled(Vec3[] q, PartBand band, int side, int strip)
+        {
+            Func<double, string> material = along => (band.Pick == null ? null : band.Pick(side, along)) ?? band.Material;
+            q = Placed(q);
+            if (Skin.Tiling == PartTiling.Smooth) { AddPlaced(q, material(0.5)); return; }
+            double width = (Geometry.Distance(q[0], q[1]) + Geometry.Distance(q[3], q[2])) / 2.0, length = Geometry.Distance((q[0] + q[1]) * 0.5, (q[2] + q[3]) * 0.5);
+            double square = Math.Sqrt(width / band.Across * length / band.Along) / Skin.Fineness;
+            Vec3 rise = Skin.Tiling == PartTiling.Scales ? q[0] + q[1] - q[2] - q[3] : Vec3.Zero;
+            AddPlaced(q, band.Floor, PartFaceRole.Floor);
+            PartsTiling.Wall wall = PartsTiling.OfWall(Skin.Tiling, width, length, square, strip);
+            if (_tally != null) { _tally.Triangles += TrianglesOf(wall.Plates.Length, wall.Corners); return; }
+            for (int i = 0; i < wall.Plates.Length; i++)
+            {
+                Vec3[] plate = wall.Plates[i], corners = new Vec3[plate.Length];
+                for (int c = 0; c < corners.Length; c++) corners[c] = On(q, plate[c].X, plate[c].Y);
+                PlacedPlate(corners, material(wall.Along[i]), band.Height, band.Gap, null, false, rise);
+            }
         }
 
         private static Vec3 On(Vec3[] q, double u, double v)

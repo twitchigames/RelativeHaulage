@@ -15,7 +15,6 @@ public sealed class PartGizmo
     private const double MoveShare = 0.05;          // a step is at most this share of the size of the part
     private const float ShortestArrow = 0.2f;       // an arrow that points at the eye cannot be dragged
 
-    private static readonly Color[] AxisColours = { new Color(1f, 0.33f, 0.28f), new Color(0.45f, 0.9f, 0.3f), new Color(0.35f, 0.6f, 1f) };
     private static readonly Color Picked = new Color(1f, 0.85f, 0.2f);
 
     private readonly DesignerScreen _screen;
@@ -71,7 +70,7 @@ public sealed class PartGizmo
         return axes;
     }
 
-    private Color ColourOf(int axis) { return (_drag != null ? _drag.Axis : _under) == axis ? Picked : AxisColours[axis]; }
+    private Color ColourOf(int axis) { return (_drag != null ? _drag.Axis : _under) == axis ? Picked : HandleInk.Axes[axis]; }
 
     // ---- The shapes ----
 

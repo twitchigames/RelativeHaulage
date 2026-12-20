@@ -31,32 +31,40 @@ namespace RelativisticTrader.Core
 
         // ---- Ball ----
 
-        public static PartShape Ball(double size, double joint, int plates, int level)
+        public static void Ball(PartsSolid s, double size, double joint, int plates)
         {
             double r = size / 2.0, port = Math.Min(joint / 2.0, r * 0.42), face = r * 1.07;
-            var s = new PartsSolid(level);
-            Tiles(s, r, level == 2 ? ForSize(size, 2, 2, 2, 2, 4, 4) : Math.Max(4, Math.Min(MostTiles, plates + ForSize(size, -2, 0, 0, 2, 2, 2))), port * 1.1);
+            PartTiling tiling = s.Skin != null ? s.Skin.Tiling : PartTiling.Hexagons;
+            Tiles(s, r, s.Level == 2 ? PartTiling.Hexagons : tiling, s.Level == 2 ? ForSize(size, 2, 2, 2, 2, 4, 4) : Math.Max(4, Math.Min(MostTiles, plates + ForSize(size, -2, 0, 0, 2, 2, 2))), port * 1.1);
             Belt(s.Upright(), r, ForSize(size, 24, 48, 48, 72, 96, 96));
             double sink = face - Math.Sqrt(r * r - port * port * 1.5) + r * 0.07;
             foreach ((string name, Vec3 outward, Vec3 up) in new[]
                      { ("right", Right, Up), ("left", -Right, Up), ("front", Front, Up), ("back", -Front, Up), ("top", Up, Front), ("bottom", -Up, Front) })
                 s.In(outward * face, outward, up).Port(name, port, sink);
             s.BallBlock(r);
-            return s.Finish();
         }
 
-        private static void Tiles(PartsSolid s, double r, int n, double port)
+        private static void Tiles(PartsSolid s, double r, PartTiling tiling, int n, double port)
         {
-            const double Floor = 0.955, Gap = 0.055, Bevel = 0.05, FarSize = 0.95;   // shares of the radius, or of a tile
+            const double Floor = 0.955, Gap = 0.055, Bevel = 0.05, FarSize = 0.95, OtherFloor = 0.93, OtherHeight = 0.08, OtherGap = 0.007;   // shares of the radius, or of a tile
             if (s.Level == 1)   // one plain ball shows in all the grooves
                 foreach (PartsOutline.Tile t in PartsOutline.Ball(2)) s.Face(Scaled(t.Corners, r * 0.91), Groove, PartFaceRole.Floor);
-            foreach (PartsOutline.Tile t in PartsOutline.Ball(n))
+            bool isOther = tiling != PartTiling.Hexagons;
+            if (isOther && tiling != PartTiling.Smooth && s.Level == 0)   // the plates of one row do not meet those of the next exactly, so all share one floor
+                foreach (PartsOutline.Tile t in PartsOutline.Ball(6)) s.Face(Scaled(t.Corners, r * OtherFloor), Groove, PartFaceRole.Floor);
+            foreach (PartsOutline.Tile t in PartsTiling.OfBall(tiling, n))
             {
                 double x = Math.Abs(t.Middle.X), y = Math.Abs(t.Middle.Y), z = Math.Abs(t.Middle.Z);
                 string material = Math.Max(x, Math.Max(y, z)) > 0.87 ? Grey : x + y + z > 1.69 ? Graphite : Black;
                 if (s.Level == 2) { s.Face(Scaled(t.Corners, r * FarSize), material); continue; }
-                if (s.Level == 0) s.Face(Scaled(t.Corners, r * Floor), Groove, PartFaceRole.Floor);
+                if (s.Level == 0 && !isOther) s.Face(Scaled(t.Corners, r * Floor), Groove, PartFaceRole.Floor);
                 if (IsUnderPort(t.Corners, r, port)) continue;
+                if (isOther)
+                {
+                    if (tiling == PartTiling.Smooth || s.Level == 1) s.Face(Scaled(t.Corners, r), material);
+                    else s.BallPlate(Scaled(t.Corners, r), material, r * OtherHeight, r * OtherGap);
+                    continue;
+                }
                 Vec3[] low = Shrunk(t, r * Floor, 1.0 - Gap), high = Shrunk(t, r, 1.0 - Gap - Bevel);
                 int plate = s.Face(high, material);
                 for (int i = 0; i < low.Length && s.Level == 0; i++)
@@ -114,15 +122,14 @@ namespace RelativisticTrader.Core
         private static PartBand BeamSides(double s, double length)
         {
             double cell = s * 1.7;
-            PartBand armour = PartBand.Plates(Graphite, s * 0.1, Cells(length, cell));
+            PartBand armour = PartBand.Skin(Graphite, s * 0.1, Cells(length, cell));
             armour.Pick = (i, t) => (int)(Folded(t) * length / 2.0 / cell) % 3 == 1 ? Black : null;
             return PartBand.Alternate(armour, LightLine(s));
         }
 
-        public static PartShape Pole(double length, double joint, int level)
+        public static void Pole(PartsSolid solid, double length, double joint)
         {
             double s = Math.Min(joint / 2.0, length / 7.0), half = length / 2.0, mid = s * 0.75;
-            var solid = new PartsSolid(level);
             solid.PortsAtEnds("start", "end", half, s, s * 0.7);
             Func<double, double, Vec3[]> box = (w, z) => PartsOutline.CutBox(w, w, w * 0.45, z);
             double body = s * 0.82, wide = s * 1.15, a = half - s * 0.6;
@@ -140,7 +147,6 @@ namespace RelativisticTrader.Core
                 solid.Loft(new[] { box(s * .76, z - s * .3), box(s * 1.04, z - s * .18), box(s * 1.04, z + s * .18), box(s * .76, z + s * .3) }, new[] { chamfer, PartBand.Flat(Gold), chamfer });
             }
             solid.BoxBlock(new Vec3(-s, -s, -half), new Vec3(s, s, half));
-            return solid.Finish();
         }
 
         public static PartShape Collar(double joint, double end, int level)
@@ -164,7 +170,7 @@ namespace RelativisticTrader.Core
         {
             double plate = corner * 0.035;
             int across = ForSize(corner * 2.0, 1, 1, 1, 2, 3, 4);
-            PartBand slope = PartBand.Plates(Black, plate, 1, across), wall = PartBand.Plates(Graphite, plate, 1, across), light = PartBand.Lamps(WhiteLight, Graphite, half * .05, plate * .3), collar = PartBand.Plates(Graphite, plate);
+            PartBand slope = PartBand.Skin(Black, plate, 1, across), wall = PartBand.Skin(Graphite, plate, 1, across), light = PartBand.Lamps(WhiteLight, Graphite, half * .05, plate * .3), collar = PartBand.Plates(Graphite, plate);
             if (s.Level == 2)
                 s.Round(6, new[] { corner * .62, -half, corner, -half * .42, corner, half * .42, corner * .62, half }, slope, wall, slope);
             else
@@ -177,10 +183,9 @@ namespace RelativisticTrader.Core
             }
         }
 
-        public static PartShape Hub(double size, double joint, int level)
+        public static void Hub(PartsSolid s, double size, double joint)
         {
             double r = size / 2.0, flat = r * 0.88, corner = flat / Cos6, half = r * 0.62, port = Math.Min(joint / 2.0, r * 0.36);
-            var s = new PartsSolid(level);
             PartsSolid upright = s.Upright();
             HexagonBlock(upright, upright, corner, half, port, r * 0.78);
             for (int i = 0; i < 6; i++)
@@ -192,21 +197,19 @@ namespace RelativisticTrader.Core
                 edge.Beam(new Vec3(corner, 0, -half * .45), new Vec3(corner, 0, half * .45), Right, r * .07, r * .04, r * .07, r * .04, PartBand.Flat(Gold), true);
             }
             upright.RoundBlock(r * 0.95, -half, half);
-            return s.Finish();
         }
 
-        public static PartShape Frame(double size, double joint, int level)
+        public static void Frame(PartsSolid s, double size, double joint)
         {
             double r = size / 2.0, port = Math.Min(joint / 2.0, r * 0.15), corner = r * 0.93, deep = r * 0.13, h = r * 0.085, plate = r * 0.008;
             double hub = Math.Max(r * 0.2, port * 1.6), top = Math.Max(h * 1.25, port * .8) + port * .5;
-            var s = new PartsSolid(level);
             // Turned, so that the corners and not the sides of the hexagon lie on the X axis.
             PartsSolid u = s.Upright().In(DesignPlacement.TurnedRoundZ(Math.PI / 6.0));
-            PartBand slope = PartBand.Flat(Grey), roof = PartBand.Plates(Graphite, plate, ForSize(size, 1, 1, 1, 2, 2, 3), ForSize(size, 2, 3, 4, 8, 12, 14)), inside = PartBand.Lamps(WhiteLight, Graphite, h * .33, plate * .5);
+            PartBand slope = PartBand.Flat(Grey), roof = PartBand.Skin(Graphite, plate, ForSize(size, 1, 1, 1, 2, 2, 3), ForSize(size, 2, 3, 4, 8, 12, 14)), inside = PartBand.Lamps(WhiteLight, Graphite, h * .33, plate * .5);
             inside.Across = ForSize(size, 1, 1, 1, 2, 3, 4);
             u.Round(6, new[] { corner, -h * .5, corner, h * .5, corner - deep * .3, h, corner - deep * .75, h, corner - deep, h * .6, corner - deep, -h * .6,
                                corner - deep * .75, -h, corner - deep * .3, -h, corner, -h * .5 },
-                    PartBand.Plates(Black, plate, ForSize(size, 1, 1, 1, 2, 2, 3), ForSize(size, 2, 3, 5, 9, 13, 16)), slope, roof, slope, inside, slope, roof, slope);
+                    PartBand.Skin(Black, plate, ForSize(size, 1, 1, 1, 2, 2, 3), ForSize(size, 2, 3, 5, 9, 13, 16)), slope, roof, slope, inside, slope, roof, slope);
             HexagonBlock(u, s.Upright(), hub, top - port * .45, port, top);
             for (int i = 0; i < 6; i++)
             {
@@ -219,23 +222,21 @@ namespace RelativisticTrader.Core
             u.RingBlock(6, corner * Cos6 - deep, corner, -h, h);
             s.Upright().SpokeBlocks(6, hub * .8, corner - deep, h * .55, h * .55);
             s.Upright().RoundBlock(hub, -top, top);
-            return s.Finish();
         }
 
         // ---- Places to live ----
 
-        public static PartShape Ring(double size, double joint, int level)
+        public static void Ring(PartsSolid s, double size, double joint)
         {
             double r = size / 2.0, w = r * .15, d = r * .11, plate = r * .008, port = Math.Min(joint / 2.0, r * .16);
             double hub = Math.Max(r * .17, port * 1.35), face = Math.Max(d * 1.1, port * .9) + port * .5, hubHalf = face - port * .45;
-            var s = new PartsSolid(level);
             PartsSolid u = s.Upright();
             PartBand rim = PartBand.Flat(Gold), slope = PartBand.Flat(Grey);
-            int sides = ForSize(size, 24, 36, 60, 72, 72, 96), spokes = ForSize(size, 6, 6, 6, 6, 12, 12), bay = sides / spokes, rows = ForSize(size, 1, 1, 1, 1, 2, 2);
-            PartBand floor = PartBand.Plates(Graphite, plate, 2), inner = PartBand.Plates(Black, plate);
+            int sides = ForSize(size, 24, 36, 60, 72, 72, 96), spokes = ForSize(size, 6, 6, 6, 6, 12, 12), bay = sides / spokes;
+            PartBand floor = PartBand.Skin(Graphite, plate, 2), inner = PartBand.Skin(Black, plate);
             floor.Pick = (i, t) => i % bay == 0 ? Grey : null;
             // The frames round the windows differ by turns, so that each stays a face of its own.
-            var windows = new PartBand { BySide = i => i % bay == 0 ? PartBand.Plates(Graphite, plate) : PartBand.Lamps(WarmLight, i % 2 == 0 ? Black : Graphite, w * .11 / rows, plate, rows) };
+            var windows = new PartBand { BySide = i => i % bay == 0 ? PartBand.Plates(Graphite, plate) : PartBand.Lamps(WarmLight, i % 2 == 0 ? Black : Graphite, w * .11, plate) };
             u.Round(sides, new[] { r, -d * .75, r, d * .75, r - w * .16, d, r - w * .84, d * .92, r - w, d * .7, r - w, -d * .7, r - w * .84, -d * .92, r - w * .16, -d, r, -d * .75 },
                     floor, rim, windows, slope, inner, slope, windows, rim);
             PartBand shoulder = PartBand.Plates(Black, plate);
@@ -256,19 +257,17 @@ namespace RelativisticTrader.Core
             u.RingBlock(12, r * Math.Cos(Math.PI / 12.0) - w, r, -d, d);
             u.SpokeBlocks(spokes, hub * .8, r - w, d * .42, d * .42);
             u.RoundBlock(hub, -hubHalf, hubHalf);
-            return s.Finish('Y');
         }
 
-        public static PartShape Drum(double size, double length, double joint, int level)
+        public static void Drum(PartsSolid s, double size, double length, double joint)
         {
             double r = Math.Min(size / 2.0, length * .48), half = length / 2.0, port = Math.Min(joint / 2.0, r * .4), plate = r * .025;
             double cone = r * .42, neck = port * .7, shoulder = half - neck - cone, foot = Math.Max(port * 1.15, r * .34);
-            var s = new PartsSolid(level);
             s.PortsAtEnds("start", "end", half, port, neck * 1.2);
             // Eight strips, each with an odd number of sides so that its middle is a side. The cells get smaller with the sides.
             int strip = ForSize(2.0 * r, 3, 3, 3, 3, 7, 9), sides = strip * 8;
             int rows = Cells(2.0 * shoulder, r * .34 * 3.0 / strip, MostFaces / (sides * FacesInCell));
-            PartBand land = PartBand.Plates(Graphite, plate, rows), glass = PartBand.Lamps(WarmLight, Black, r * .035, plate * .5, rows), slope = PartBand.Plates(Black, plate);
+            PartBand land = PartBand.Skin(Graphite, plate, rows), glass = PartBand.Lamps(WarmLight, Black, r * .035, plate * .5, rows), slope = PartBand.Plates(Black, plate);
             // Four strips of windows and four of land, with a strip of windows in the middle of every side.
             Func<int, bool> isGlass = i => (i + strip / 2) / strip % 2 == 0;
             land.Pick = (i, t) => i % strip == 0 ? null : Black;
@@ -285,21 +284,19 @@ namespace RelativisticTrader.Core
             }
             s.RoundBlock(r * 1.05, -shoulder, shoulder);
             s.RoundBlock(r * .7, -half, half);
-            return s.Finish('Z');
         }
 
         // ---- Work ----
 
-        public static PartShape Deck(double size, double reach, double joint, int level)
+        public static void Deck(PartsSolid s, double size, double reach, double joint)
         {
             double r = size / 2.0, port = Math.Min(joint / 2.0, r * .4), thick = r * .16, plate = r * .015, keel = -thick - r * .3, back = -(r + reach);
             double floor = thick * .3, cross = plate * 1.5;
-            var s = new PartsSolid(level);
             PartsSolid u = s.Upright();
             u.Round(8, new[] { port * .7, keel - port * .1, r * .34, keel, r * .9, -thick, r, -thick * .85, r, -thick * .25, r, 0, r * .95, thick * .12, r * .7, floor },
-                    PartBand.Flat(Graphite), PartBand.Plates(Black, plate), PartBand.Flat(Grey), PartBand.Plates(Graphite, plate), PartBand.Flat(RedLight), PartBand.Flat(Grey), PartBand.Plates(Graphite, plate));
+                    PartBand.Flat(Graphite), PartBand.Skin(Black, plate), PartBand.Flat(Grey), PartBand.Plates(Graphite, plate), PartBand.Flat(RedLight), PartBand.Flat(Grey), PartBand.Skin(Graphite, plate));
             u.Face(PartsOutline.Regular(8, r * .7, floor), Black);
-            if (level < 2) PadMarks(u.In(DesignPlacement.MovedTo(new Vec3(0, 0, floor))), r, level == 0 ? 24 : 8, plate, cross);
+            if (s.Level < 2) PadMarks(u.In(DesignPlacement.MovedTo(new Vec3(0, 0, floor))), r, s.Level == 0 ? 24 : 8, plate, cross);
             double armHeight = Math.Min(port * .8, r * .2), y = -thick * .62 - armHeight;
             PartBand sides = PartBand.Alternate(PartBand.Plates(Graphite, plate, Cells(reach + r * .4, r * .3, 40)), LightLine(armHeight));
             s.Beam(new Vec3(0, y, back + port * .4), new Vec3(0, y + armHeight * .4, -r * .55), Up, port * .85, armHeight, r * .34, armHeight * .6, sides);
@@ -309,7 +306,6 @@ namespace RelativisticTrader.Core
             u.RoundBlock(r, -thick, 0);
             u.RoundBlock(r * .5, keel, -thick);
             s.BoxBlock(new Vec3(-port * .85, y - armHeight, back), new Vec3(port * .85, y + armHeight, -r * .55));
-            return s.Finish();
         }
 
         /// <summary>The lamps round a landing pad, and the cross in its middle: four bars that meet in a square.</summary>
@@ -365,20 +361,18 @@ namespace RelativisticTrader.Core
             return s.Finish();
         }
 
-        public static PartShape Tank(double size, double length, double joint, int level)
+        public static void Tank(PartsSolid s, double size, double length, double joint)
         {
             double r = Math.Min(size / 2.0, length * .42), half = length / 2.0, port = Math.Min(joint / 2.0, r * .5), neck = port * .6, plate = r * .03;
             double top = half - neck, body = top - r * .62;
-            var s = new PartsSolid(level);
             s.PortsAtEnds("start", "end", half, port, neck + r * .1);
-            PartBand dome = PartBand.Plates(Grey, plate), wall = PartBand.Plates(Grey, plate, Cells(body, r * .6, 30));
+            PartBand dome = PartBand.Skin(Grey, plate), wall = PartBand.Skin(Grey, plate, Cells(body, r * .6, 30));
             s.Round(16, new[] { port * .7, -top - neck * .2, r * .42, -top, r * .78, -body - r * .42, r * .95, -body - r * .2, r, -body, r, -r * .12, r, r * .12, r, body, r * .95, body + r * .2, r * .78, body + r * .42, r * .42, top, port * .7, top + neck * .2 },
                     PartBand.Flat(Graphite), dome, dome, dome, wall, PartBand.Lamps(WhiteLight, Graphite, r * .06, plate * .5), wall, dome, dome, dome, PartBand.Flat(Graphite));
             foreach ((double z, string material) in new[] { (-body, Gold), (-r * .24, Graphite), (r * .24, Graphite), (body, Gold) })
                 s.Round(16, new[] { r * .97, z - r * .09, r * 1.08, z - r * .05, r * 1.08, z + r * .05, r * .97, z + r * .09 }, PartBand.Flat(Graphite), PartBand.Flat(material), PartBand.Flat(Graphite));
             s.RoundBlock(r, -body, body);
             s.RoundBlock(r * .8, -top, top);
-            return s.Finish();
         }
 
         public static PartShape Fins(double size, double length, double joint, int level)
@@ -425,13 +419,12 @@ namespace RelativisticTrader.Core
             return s.Finish();
         }
 
-        public static PartShape Spire(double height, double joint, int level)
+        public static void Spire(PartsSolid s, double height, double joint)
         {
             double h = height, p = Math.Min(joint / 2.0, h * .12), plate = p * .05;
-            var s = new PartsSolid(level);
             s.In(Vec3.Zero, -Up, Front).Port("base", p, p * .5);
             PartsSolid u = s.Upright();
-            Func<int, PartBand> wall = along => PartBand.Alternate(PartBand.Plates(Graphite, plate, along), PartBand.Plates(Black, plate, along));
+            Func<int, PartBand> wall = along => PartBand.Alternate(PartBand.Skin(Graphite, plate, along), PartBand.Skin(Black, plate, along));
             PartBand light = PartBand.Flat(WhiteLight), gold = PartBand.Flat(Gold), ledge = PartBand.Flat(Grey);
             u.Round(8, new[] { p * .7, p * .35, p * 1.1, p * .4, p * 1.55, h * .06, p * 1.55, h * .10, p * 1.3, h * .105, p * 1.3, h * .118, p * 1.45, h * .123, p * .98, h * .40,
                                p * 1.06, h * .405, p * 1.06, h * .425, p * .78, h * .43, p * .78, h * .445, p * .88, h * .45, p * .52, h * .70,
@@ -448,7 +441,6 @@ namespace RelativisticTrader.Core
             }
             u.RoundBlock(p * 1.5, 0, h * .4);
             u.RoundBlock(p * .8, 0, h);
-            return s.Finish();
         }
     }
 }

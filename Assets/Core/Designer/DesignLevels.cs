@@ -28,7 +28,7 @@ namespace RelativisticTrader.Core
     {
         private const string StandingName = "standing";
         /// <summary>A mesh with about this many corners is made within a few milliseconds. More go into another piece, so that the flight does not stutter.</summary>
-        private const int MostCorners = 12000;
+        private const int MostCorners = 8000;
 
         /// <summary>
         /// The pieces of a station for each level, most detailed first. Returns false, with what is wrong, if the text is not a

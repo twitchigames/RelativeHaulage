@@ -29,6 +29,18 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void WhatStandsOnARingTurnsWithItAndWhatHangsOnItsJointDoesNot()
+        {
+            var asItComes = new Dictionary<string, double>();
+            Design design = DesignSteps.Add(new Design("Test", DesignKind.Station), "ring", asItComes, null);
+            design = DesignSteps.Add(design, "mast", asItComes, new DesignJoint("p1", new DesignSpot(new Vec3(0, 0, 180), new Vec3(0, 0, 1), new Vec3(0, 1, 0))));
+            design = DesignSteps.Add(design, "ball", asItComes, new DesignJoint("p1", "top", "bottom", 0));
+            Dictionary<string, DesignSpin> spins = DesignSpin.AllOf(DesignSteps.Build(design, 0));
+            Assert.AreSame(spins["p1"], spins["p2"]);
+            Assert.IsFalse(spins.ContainsKey("p3"));
+        }
+
+        [Test]
         public void ALargerRingTurnsSlower() { Assert.Less(SpinOf("ring", 1200).RadiansPerSecond, SpinOf("ring", 360).RadiansPerSecond); }
 
         [Test]

@@ -38,6 +38,9 @@ public sealed class DesignerState
 {
     public DesignerPage Page = DesignerPage.Build;
 
+    /// <summary>Whether rings and cylinders turn, to see how it looks. Nothing can be changed while they do.</summary>
+    public bool IsSpinning;
+
     // Building
     /// <summary>The kind of part that is about to be placed, or null.</summary>
     public string NewPart;

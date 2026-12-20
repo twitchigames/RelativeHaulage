@@ -27,9 +27,16 @@ namespace RelativisticTrader.Core.Tests
         private static IEnumerable<Dictionary<string, double>> SizesOf(PartType type)
         {
             yield return type.Complete(null);
-            yield return type.Options.ToDictionary(o => o.Key, o => o.Min);
-            yield return type.Options.ToDictionary(o => o.Key, o => o.Max);
+            yield return type.Options.ToDictionary(o => o.Key, o => o.Choices != null ? o.Start : o.Min);
+            yield return type.Options.ToDictionary(o => o.Key, o => o.Choices != null ? o.Start : o.Max);
+            PartOption tiling = TilingOf(type);
+            if (tiling == null) yield break;
+            foreach (PartChoice choice in tiling.Choices)
+                foreach (PartOption plates in type.Options.Where(o => o.Key == "plates"))
+                    foreach (double fineness in new[] { plates.Start, plates.Max }) yield return type.Complete(Options(("tiling", choice.Number), ("plates", fineness)));
         }
+
+        private static PartOption TilingOf(PartType type) { return type.Options.SingleOrDefault(o => o.Key == "tiling"); }
 
         private static double SizeOf(PartShape shape) { return shape.Faces.SelectMany(f => f.Corners).Max(c => c.Length); }
 
@@ -83,7 +90,8 @@ namespace RelativisticTrader.Core.Tests
         [TestCaseSource(nameof(PartsAtLevels))]
         public void SidesBelongToAPlateAndShareAnEdgeWithIt(string id, int level)
         {
-            PartShape shape = PartsLibrary.Find(id).Shape(NoOptions, level);
+            PartType type = PartsLibrary.Find(id);
+            foreach (PartShape shape in SizesOf(type).Select(options => type.Shape(options, level)))
             foreach (PartFace side in shape.Faces)
             {
                 Assert.That(side.Owner >= 0, Is.EqualTo(side.Role == PartFaceRole.Side));
@@ -97,7 +105,12 @@ namespace RelativisticTrader.Core.Tests
         [TestCaseSource(nameof(PartsAtLevels))]
         public void NoTwoFacesLieInTheSamePlace(string id, int level)
         {
-            PartShape shape = PartsLibrary.Find(id).Shape(NoOptions, level);
+            PartType type = PartsLibrary.Find(id);
+            foreach (Dictionary<string, double> options in SizesOf(type).Where(o => o[type.Options[0].Key] == type.Options[0].Start)) AssertNoTwins(id + " " + string.Join(" ", options), type.Shape(options, level));
+        }
+
+        private static void AssertNoTwins(string id, PartShape shape)
+        {
             double size = SizeOf(shape);
             var seen = new Dictionary<(long, long, long), List<PartFace>>();
             foreach (PartFace f in shape.Faces)
@@ -649,6 +662,70 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(DesignSteps.MoveBy(design, "p2", Up, AdjustAxes.Design).Decals, Is.EqualTo(new[] { decal }));
         }
 
+        // ---- Tilings ----
+
+        private static IEnumerable<TestCaseData> PartsWithTilings { get { return from t in PartsLibrary.All where TilingOf(t) != null from c in TilingOf(t).Choices select new TestCaseData(t.Id, c.Number); } }
+
+        [TestCaseSource(nameof(PartsWithTilings))]
+        public void ATilingChangesThePlatesButNotTheSurface(string id, int tiling)
+        {
+            PartType type = PartsLibrary.Find(id);
+            PartShape usual = type.Shape(NoOptions, 0), other = type.Shape(Options(("tiling", tiling)), 0);
+            double size = SizeOf(usual);
+            Assert.That(SizeOf(other), Is.EqualTo(size).Within(size * 0.03));
+            AssertSame(other.Centre, usual.Centre, size * 0.01);
+            foreach (PartSocket s in usual.Sockets) AssertSame(other.Socket(s.Name).At, s.At, 1e-9);
+            foreach (PartFace f in other.Faces.Where(f => f.Role == PartFaceRole.Surface))
+            {
+                double off = usual.Faces.Where(u => u.Role != PartFaceRole.Side && u.Normal.Dot(f.Normal) > 0.8).Select(u => DistanceTo(u, f.Centre)).DefaultIfEmpty(double.MaxValue).Min();
+                Assert.That(off, Is.LessThan(size * 0.05), f.Material + " at " + f.Centre);
+            }
+        }
+
+        private static double DistanceTo(PartFace face, Vec3 p)
+        {
+            Vec3 flat = p - face.Normal * (p - face.Centre).Dot(face.Normal);
+            double least = double.MaxValue;
+            bool inside = true;
+            for (int i = 0; i < face.Corners.Length; i++)
+            {
+                Vec3 a = face.Corners[i], b = face.Corners[(i + 1) % face.Corners.Length];
+                inside &= Geometry.Cross(b - a, flat - a).Dot(face.Normal) >= 0;
+                least = Math.Min(least, (Geometry.ClosestOnLine(p, a, b) - p).Length);
+            }
+            return inside ? (p - flat).Length : least;
+        }
+
+        [TestCaseSource(nameof(PartsWithTilings))]
+        public void ATilingIsTheSameOnTheLeftAndTheRight(string id, int tiling)
+        {
+            PartType type = PartsLibrary.Find(id);
+            bool isWing = id == "wing";   // it is the same above and below instead
+            Assert.That(DesignSnap.IsSymmetric(type.Shape(Options(("tiling", tiling)), 0), isWing ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0)));
+        }
+
+        [TestCaseSource(nameof(PartsWithTilings))]
+        public void PlatesOfATilingHaveCornersThatThePaintKnows(string id, int tiling)
+        {
+            foreach (PartFace f in PartsLibrary.Find(id).Shape(Options(("tiling", tiling)), 0).Faces.Where(f => f.Role == PartFaceRole.Side).Select(f => PartsLibrary.Find(id).Shape(Options(("tiling", tiling)), 0).Faces[f.Owner]).Distinct())
+                Assert.That(f.Corners.Length, Is.InRange(3, 8).Or.GreaterThan(11), "a plate on a pole may have more");
+        }
+
+        [Test]
+        public void AFinerSkinHasMorePlatesAndOldFilesKeepTheirLook()
+        {
+            foreach (PartType type in PartsLibrary.All.Where(t => TilingOf(t) != null))
+            {
+                PartOption plates = type.Options.Single(o => o.Key == "plates");
+                Func<double, int> faces = p => type.Shape(Options(("plates", p)), 0).Faces.Count;
+                Assert.That(faces(plates.Min), Is.LessThanOrEqualTo(faces(plates.Start)), type.Id);
+                Assert.That(faces(plates.Start), Is.LessThan(faces(plates.Max)), type.Id);
+                Assert.That(type.Complete(Options(("tiling", 99)))["tiling"], Is.EqualTo(TilingOf(type).Start), "a tiling from a newer game");
+            }
+            Assert.That((int)PartTiling.Hexagons * 100000000 + (int)PartTiling.Squares * 10000000 + (int)PartTiling.Bricks * 1000000 + (int)PartTiling.Planks * 100000 + (int)PartTiling.Bands * 10000
+                        + (int)PartTiling.Triangles * 1000 + (int)PartTiling.Diamonds * 100 + (int)PartTiling.Scales * 10 + (int)PartTiling.Smooth, Is.EqualTo(123456789), "these are in saved files");
+        }
+
         // ---- Sizes ----
 
         [Test]
@@ -656,8 +733,8 @@ namespace RelativisticTrader.Core.Tests
         {
             PartType type = PartsLibrary.Find(id);
             var designs = new List<Dictionary<string, double>> { new Dictionary<string, double>() };
-            foreach (PartOption o in type.Options)   // every mix of small, middle and large
-                designs = designs.SelectMany(d => new[] { o.Min, o.Start, Math.Sqrt(o.Start * o.Max), o.Max }.Select(v => new Dictionary<string, double>(d) { { o.Key, o.Nearest(v) } })).ToList();
+            foreach (PartOption o in type.Options)   // every mix of small, middle and large, with every tiling
+                designs = designs.SelectMany(d => (o.Choices != null ? o.Choices.Select(c => (double)c.Number) : new[] { o.Min, Math.Sqrt(o.Start * o.Max), o.Max }).Select(v => new Dictionary<string, double>(d) { { o.Key, o.Nearest(v) } })).ToList();
             foreach (Dictionary<string, double> options in designs)
                 Assert.That(type.Shape(options, 0).TriangleCount, Is.LessThan(17000), string.Join(" ", options));
         }
