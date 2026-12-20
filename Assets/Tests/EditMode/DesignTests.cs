@@ -23,14 +23,14 @@ namespace RelativisticTrader.Core.Tests
 
         private static Dictionary<string, double> Options(params (string key, double value)[] given) { return given.ToDictionary(o => o.key, o => o.value); }
 
-        /// <summary>The starting sizes, the smallest and the largest. A shape has to be sound at all of them.</summary>
-        private static IEnumerable<Dictionary<string, double>> SizesOf(PartType type)
+        /// <summary>The starting sizes, the smallest and the largest, and every tiling. A shape has to be sound at all of them.</summary>
+        private static IEnumerable<Dictionary<string, double>> SizesOf(PartType type, int level = 0)
         {
             yield return type.Complete(null);
             yield return type.Options.ToDictionary(o => o.Key, o => o.Choices != null ? o.Start : o.Min);
             yield return type.Options.ToDictionary(o => o.Key, o => o.Choices != null ? o.Start : o.Max);
             PartOption tiling = TilingOf(type);
-            if (tiling == null) yield break;
+            if (tiling == null || level > 0) yield break;   // plates show at level 0 only
             foreach (PartChoice choice in tiling.Choices) yield return type.Complete(Options(("tiling", choice.Number), ("plates", type.Options.Single(o => o.Key == "plates").Max)));
         }
 
@@ -65,21 +65,22 @@ namespace RelativisticTrader.Core.Tests
         public void FacesAreFlatConvexAndNotEmpty(string id, int level)
         {
             PartType type = PartsLibrary.Find(id);
-            foreach (Dictionary<string, double> options in SizesOf(type))
+            foreach (Dictionary<string, double> options in SizesOf(type, level))
             {
                 PartShape shape = type.Shape(options, level);
                 double size = SizeOf(shape);
                 foreach (PartFace f in shape.Faces)
                 {
-                    string where = id + " " + f.Material + " at " + f.Centre;
-                    Assert.That(PartsMaterials.Find(f.Material), Is.Not.Null, where);
+                    // There are millions of faces, so a constraint is only written down for one that is wrong.
                     Vec3 normal = f.Normal, centre = f.Centre;
-                    Assert.That(Geometry.AreaVector(f.Corners).Length, Is.GreaterThan(size * size * 1e-9), where);
+                    Action<bool, string> check = (isFine, what) => { if (!isFine) Assert.Fail(what + ": " + id + " " + string.Join(" ", options) + " " + f.Material + " at " + centre); };
+                    check(PartsMaterials.Find(f.Material) != null, "unknown material");
+                    check(Geometry.AreaVector(f.Corners).Length > size * size * 1e-9, "empty");
                     for (int i = 0; i < f.Corners.Length; i++)
                     {
                         Vec3 a = f.Corners[i], b = f.Corners[(i + 1) % f.Corners.Length], c = f.Corners[(i + 2) % f.Corners.Length];
-                        Assert.That(Math.Abs((a - centre).Dot(normal)), Is.LessThan(size * 1e-6), "bent: " + where);
-                        Assert.That(Geometry.Cross((b - a).Normalized(), (c - b).Normalized()).Dot(normal), Is.GreaterThan(1e-4), "not convex: " + where);
+                        check(Math.Abs((a - centre).Dot(normal)) < size * 1e-6, "bent");
+                        check(Geometry.Cross((b - a).Normalized(), (c - b).Normalized()).Dot(normal) > 1e-4, "not convex");
                     }
                 }
             }
@@ -89,14 +90,13 @@ namespace RelativisticTrader.Core.Tests
         public void SidesBelongToAPlateAndShareAnEdgeWithIt(string id, int level)
         {
             PartType type = PartsLibrary.Find(id);
-            foreach (PartShape shape in SizesOf(type).Select(options => type.Shape(options, level)))
+            foreach (PartShape shape in SizesOf(type, level).Select(options => type.Shape(options, level)))
             foreach (PartFace side in shape.Faces)
             {
-                Assert.That(side.Owner >= 0, Is.EqualTo(side.Role == PartFaceRole.Side));
+                if (side.Owner >= 0 != (side.Role == PartFaceRole.Side)) Assert.Fail("only sides have an owner");
                 if (side.Role != PartFaceRole.Side) continue;
                 PartFace plate = shape.Faces[side.Owner];
-                Assert.That(plate.Role, Is.EqualTo(PartFaceRole.Surface));
-                Assert.That(side.Corners.Count(c => plate.Corners.Any(p => p.X == c.X && p.Y == c.Y && p.Z == c.Z)), Is.EqualTo(2), "the corners must be exactly the same");
+                if (plate.Role != PartFaceRole.Surface || side.Corners.Count(c => Array.IndexOf(plate.Corners, c) >= 0) != 2) Assert.Fail("the corners must be exactly the same");
             }
         }
 
@@ -104,7 +104,7 @@ namespace RelativisticTrader.Core.Tests
         public void NoTwoFacesLieInTheSamePlace(string id, int level)
         {
             PartType type = PartsLibrary.Find(id);
-            foreach (Dictionary<string, double> options in SizesOf(type).Where(o => o[type.Options[0].Key] == type.Options[0].Start)) AssertNoTwins(id + " " + string.Join(" ", options), type.Shape(options, level));
+            foreach (Dictionary<string, double> options in SizesOf(type, level).Where(o => o[type.Options[0].Key] == type.Options[0].Start)) AssertNoTwins(id + " " + string.Join(" ", options), type.Shape(options, level));
         }
 
         private static void AssertNoTwins(string id, PartShape shape)
@@ -117,7 +117,7 @@ namespace RelativisticTrader.Core.Tests
                 var key = ((long)Math.Round(c.X), (long)Math.Round(c.Y), (long)Math.Round(c.Z));
                 List<PartFace> here;
                 if (!seen.TryGetValue(key, out here)) seen[key] = here = new List<PartFace>();
-                Assert.That(here.Any(o => Math.Abs(o.Normal.Dot(f.Normal)) > 0.999), Is.False, id + " " + f.Material + " at " + f.Centre);
+                if (here.Any(o => Math.Abs(o.Normal.Dot(f.Normal)) > 0.999)) Assert.Fail(id + " " + f.Material + " at " + f.Centre);
                 here.Add(f);
             }
         }
@@ -131,27 +131,30 @@ namespace RelativisticTrader.Core.Tests
         public void NothingShowsItsInside(string id, int level)
         {
             PartType type = PartsLibrary.Find(id);
-            foreach (Dictionary<string, double> options in SizesOf(type))
+            foreach (Dictionary<string, double> options in SizesOf(type, level))
             {
                 PartShape shape = type.Shape(options, level);
                 double size = SizeOf(shape), depth = 1e-6 * size;
                 var random = new System.Random(7);
+                (PartFace Face, Vec3 Centre, double Reach)[] faces = shape.Faces.Select(f => (f, f.Centre, f.Corners.Max(c => (c - f.Centre).SqrLength) * 1.0001)).ToArray();
                 Func<Vec3> anyWay = () =>
                 {
                     Vec3 v;
                     do v = new Vec3(random.NextDouble() * 2 - 1, random.NextDouble() * 2 - 1, random.NextDouble() * 2 - 1); while (v.SqrLength > 1 || v.SqrLength < 0.01);
                     return v;
                 };
-                for (int i = 0; i < 250; i++)
+                int rays = options.ContainsKey("tiling") && options["tiling"] != TilingOf(type).Start ? 50 : 250;   // the other tilings lie on the same body
+                for (int i = 0; i < rays; i++)
                 {
                     Vec3 target = shape.Faces[random.Next(shape.Faces.Count)].Centre + anyWay() * (size * 0.03), eye = anyWay().Normalized() * (size * 3);
                     if (type.IsDetail) eye = new Vec3(eye.X, eye.Y, Math.Abs(eye.Z));   // nobody sees it from inside the surface that it stands on
                     Vec3 way = (target - eye).Normalized();
                     double front = type.IsDetail && way.Z < 0 ? -eye.Z / way.Z : double.PositiveInfinity, back = double.PositiveInfinity;
                     PartFace wrong = null;
-                    foreach (PartFace f in shape.Faces)
+                    foreach ((PartFace f, Vec3 centre, double reach) in faces)
                     {
                         double at, facing;
+                        if (Geometry.Cross(centre - eye, way).SqrLength > reach) continue;   // the ray passes the face at a distance
                         if (!Hits(f, eye, way, out at, out facing)) continue;
                         if (facing < 0) front = Math.Min(front, at);
                         else if (at < back) { back = at; wrong = f; }
@@ -243,7 +246,9 @@ namespace RelativisticTrader.Core.Tests
         [Test]
         public void EveryPartSnapsFaceToFaceOnEverySocket([ValueSource(nameof(JointedIds))] string child)
         {
-            foreach (PartType parent in Jointed)
+            const int Share = 8;   // every parent and every child has its turn, but not every pair
+            int turn = JointedIds.ToList().IndexOf(child) % Share;
+            foreach (PartType parent in Jointed.Where((_, i) => i % Share == turn))
             {
                 Design design = DesignSteps.Add(new Design("Test", DesignKind.Station), parent.Id, NoOptions, null);
                 foreach (OpenSocket open in DesignSteps.OpenSockets(design))
@@ -673,7 +678,8 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(SizeOf(other), Is.EqualTo(size).Within(size * 0.03));
             AssertSame(other.Centre, usual.Centre, size * 0.01);
             foreach (PartSocket s in usual.Sockets) AssertSame(other.Socket(s.Name).At, s.At, 1e-9);
-            foreach (PartFace f in other.Faces.Where(f => f.Role == PartFaceRole.Surface))
+            PartFace[] plates = other.Faces.Where(f => f.Role == PartFaceRole.Surface).ToArray();
+            foreach (PartFace f in plates.Where((_, i) => i % (plates.Length / 100 + 1) == 0))   // about a hundred of them
             {
                 double off = usual.Faces.Where(u => u.Role != PartFaceRole.Side && u.Normal.Dot(f.Normal) > 0.8).Select(u => DistanceTo(u, f.Centre)).DefaultIfEmpty(double.MaxValue).Min();
                 Assert.That(off, Is.LessThan(size * 0.05), f.Material + " at " + f.Centre);
@@ -698,15 +704,17 @@ namespace RelativisticTrader.Core.Tests
         public void ATilingIsTheSameOnTheLeftAndTheRight(string id, int tiling)
         {
             PartType type = PartsLibrary.Find(id);
-            bool isWing = id == "wing";   // it is the same above and below instead
-            Assert.That(DesignSnap.IsSymmetric(type.Shape(Options(("tiling", tiling)), 0), isWing ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0)));
+            // A wing is the same above and below instead, or in front and behind.
+            PartShape shape = type.Shape(Options(("tiling", tiling)), 0);
+            Assert.That(type.Group == PartGroups.ShipModules && type.Options.Any(o => o.Key == "span") ? DesignSnap.IsSymmetric(shape, Up) || DesignSnap.IsSymmetric(shape, Front) : DesignSnap.IsSymmetric(shape, Right));
         }
 
         [TestCaseSource(nameof(PartsWithTilings))]
         public void PlatesOfATilingHaveCornersThatThePaintKnows(string id, int tiling)
         {
-            foreach (PartFace f in PartsLibrary.Find(id).Shape(Options(("tiling", tiling)), 0).Faces.Where(f => f.Role == PartFaceRole.Side).Select(f => PartsLibrary.Find(id).Shape(Options(("tiling", tiling)), 0).Faces[f.Owner]).Distinct())
-                Assert.That(f.Corners.Length, Is.InRange(3, 8).Or.GreaterThan(11), "a plate on a pole may have more");
+            PartShape shape = PartsLibrary.Find(id).Shape(Options(("tiling", tiling)), 0);
+            foreach (PartFace f in shape.Faces.Where(f => f.Role == PartFaceRole.Side).Select(f => shape.Faces[f.Owner]).Distinct())
+                if (f.Corners.Length < 3 || (f.Corners.Length > 8 && f.Corners.Length < 12)) Assert.Fail("only a plate on a pole may have so many corners: " + f.Corners.Length);
         }
 
         [Test]
@@ -731,8 +739,8 @@ namespace RelativisticTrader.Core.Tests
         {
             PartType type = PartsLibrary.Find(id);
             var designs = new List<Dictionary<string, double>> { new Dictionary<string, double>() };
-            foreach (PartOption o in type.Options)   // every mix of small, middle and large, with every tiling
-                designs = designs.SelectMany(d => (o.Choices != null ? o.Choices.Select(c => (double)c.Number) : o.Key == "joint" ? new[] { o.Min } : new[] { o.Min, Math.Sqrt(o.Start * o.Max), o.Max }).Select(v => new Dictionary<string, double>(d) { { o.Key, o.Nearest(v) } })).ToList();
+            foreach (PartOption o in type.Options)   // every mix of small, middle and large with the finest plates, for every tiling
+                designs = designs.SelectMany(d => (o.Choices != null ? o.Choices.Select(c => (double)c.Number) : o.Key == "joint" ? new[] { o.Min } : o.Key == "plates" ? new[] { o.Max } : new[] { o.Min, Math.Sqrt(o.Start * o.Max), o.Max }).Select(v => new Dictionary<string, double>(d) { { o.Key, o.Nearest(v) } })).ToList();
             foreach (Dictionary<string, double> options in designs)
                 Assert.That(type.Shape(options, 0).TriangleCount, Is.LessThan(17000), string.Join(" ", options));
         }

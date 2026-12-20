@@ -16,6 +16,8 @@ namespace RelativisticTrader.Core
         public int Along = 1, Across = 1;
         /// <summary>A lamp is a small raised plate in a wide frame. It stays at every level of detail.</summary>
         public bool IsLamp;
+        /// <summary>Whether a lamp loses its frame at the lowest level. Large windows do, because they are too many.</summary>
+        public bool LosesFrame;
         /// <summary>Whether these plates are the skin of the part, which the player can divide in another way.</summary>
         public bool IsSkin;
         /// <summary>The socket that these faces close off.</summary>
@@ -228,6 +230,7 @@ namespace RelativisticTrader.Core
         private void Cells(Vec3[] q, PartBand band, int side)
         {
             if (band.Height <= 0.0) { Face(q, band.Material, PartFaceRole.Surface, -1, band.Socket); return; }
+            if (Level == 2 && band.LosesFrame) { Face(q, band.Material); return; }
             q = Placed(q);   // once for the whole wall, because large parts have thousands of plates
             bool keepsCells = band.IsLamp || band.Pick != null;
             int along = Level == 0 ? band.Along : Level == 1 && keepsCells ? (band.Along + 1) / 2 : 1;
@@ -296,6 +299,13 @@ namespace RelativisticTrader.Core
             var rings = new Vec3[profile.Length / 2][];
             for (int i = 0; i < rings.Length; i++) rings[i] = PartsOutline.Regular(n, profile[2 * i], profile[2 * i + 1]);
             Loft(rings, bands, sides / n);
+        }
+
+        /// <summary>A flat round end for a round body with as many sides, at a height along Z. It looks to +Z, or to -Z if it is the underside.</summary>
+        public void Disc(int sides, double radius, double z, PartBand band, bool isUnderside = false)
+        {
+            Vec3[] outline = PartsOutline.Regular(Sides(sides), radius, z);
+            Cover(isUnderside ? Backwards(outline) : outline, band);
         }
 
         /// <summary>A beam with cut corners from one point to another. start and end are half the width and half the height there.</summary>

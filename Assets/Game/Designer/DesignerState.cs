@@ -69,6 +69,8 @@ public sealed class DesignerState
     // Saving
     public string FactionName = "";
     public string HomeStar = "";
+    /// <summary>Whether everything is filled in that a faction needs.</summary>
+    public bool CanSave { get { return FactionName.Trim().Length > 0 && HomeStar.Trim().Length > 0; } }
     public string Use = "trade";
     public int FactionColour = 0xe9b13c;
 

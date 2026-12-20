@@ -40,7 +40,7 @@ public static class StationDesignLoader
     {
         long before = GC.GetTotalMemory(false);
         _building++;
-        GarbageCollector.GCMode = GarbageCollector.Mode.Disabled;
+        SetCleaningUp(false);
         try
         {
             while (!building.IsCompleted && GC.GetTotalMemory(false) - before < MostUncollectedBytes) await Awaitable.NextFrameAsync();
@@ -48,9 +48,15 @@ public static class StationDesignLoader
         finally
         {
             _building--;
-            if (_building == 0) GarbageCollector.GCMode = GarbageCollector.Mode.Enabled;
+            if (_building == 0) SetCleaningUp(true);
         }
         return await building;
+    }
+
+    private static void SetCleaningUp(bool on)
+    {
+        if (Application.isEditor) return;   // the editor does not allow it
+        GarbageCollector.GCMode = on ? GarbageCollector.Mode.Enabled : GarbageCollector.Mode.Disabled;
     }
 
     /// <summary>Everything that was made for one design and that Unity does not free by itself.</summary>

@@ -7,7 +7,7 @@ using RelativisticTrader.Core;
 /// <summary>The Decals page. Left: what to put on the surface. Right: how large, how it is turned and in which colour.</summary>
 public sealed partial class DesignerPanels
 {
-    private const string DecalHelp = "Click a decal to choose it. Drag moves it.   + and - change the size.   R turns.   M mirrors.   Delete removes.   Esc lets go.";
+    private const string DecalHelp = "Click chooses a decal, drag moves it.   Ctrl and the wheel change the size.   Ctrl D copies.   M mirrors.   R turns.   Delete removes.";
     private const int MarksInARow = 4, PicturesInARow = 3;
 
     private DecalTool Decals { get { return _screen.Decals; } }
@@ -16,7 +16,7 @@ public sealed partial class DesignerPanels
 
     private void DrawDecals()
     {
-        Heading("Text");
+        Heading("Write a text");
         GUILayout.BeginHorizontal();
         string typed = GUILayout.TextField(Decals.Text, DecalSheet.LongestText, _field, GUILayout.Height(Row));
         if (typed != Decals.Text) Decals.Write(typed);

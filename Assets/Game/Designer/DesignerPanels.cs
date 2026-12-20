@@ -40,7 +40,7 @@ public sealed partial class DesignerPanels
     public bool Covers(Vector2 at)
     {
         float x = at.x / Scale, y = Height - at.y / Scale;
-        return x < Side || x > Width - RightSide || y < Top || y > Height - Bottom || x < 0f || y < 0f || _handles.Covers(new Vector2(x, y)) || _gizmo.HoldsMouse || _tools.Contains(new Vector2(x, y)) || _sections.Contains(new Vector2(x, y));
+        return x < Side || x > Width - RightSide || y < Top || y > Height - Bottom || x < 0f || y < 0f || _handles.Covers(new Vector2(x, y)) || _gizmo.HoldsMouse || _tools.Contains(new Vector2(x, y));
     }
 
     /// <summary>The part of the screen between the panels, as shares of it, counted from the bottom left.</summary>
@@ -59,11 +59,11 @@ public sealed partial class DesignerPanels
         GUI.matrix = Matrix4x4.Scale(new Vector3(Scale, Scale, 1f));
         DrawHandles(new Rect(Side, Top, Width - Side - RightSide, Height - Top - Bottom));
         DrawTools();
-        DrawSections();
         DrawTop();
         DrawBottom();
-        DrawSide(new Rect(0f, Top, Side, Height - Top - Bottom), ref _leftScroll, true);
-        if (RightSide > 0f) DrawSide(new Rect(Width - Side, Top, Side, Height - Top - Bottom), ref _rightScroll, false);
+        DrawSide(new Rect(0f, Top, Side, Height - Top - Bottom), ref _leftScroll, true, SectionsHigh);
+        if (RightSide > 0f) DrawSide(new Rect(Width - Side, Top, Side, Height - Top - Bottom), ref _rightScroll, false, 0f);
+        DrawSections();
         DrawHint();
         GUI.matrix = before;
     }
@@ -131,8 +131,8 @@ public sealed partial class DesignerPanels
     {
         get
         {
-            if (State.NewPart != null) return "Click to place it.   R turns.   + and - change the size.   Right click lets go.";
-            if (State.Chosen != null) return "M mirrors.   C copies.   R turns a step.   Backspace puts it back on its joint.   Delete removes.   Hold Shift to drag without steps.";
+            if (State.NewPart != null) return "Click to place it.   R turns.   Ctrl and the wheel change the size.   Right click lets go.";
+            if (State.Chosen != null) return "Ctrl and the wheel change the size.   Ctrl D copies.   M mirrors.   R turns.   J puts it back on its joint.   Delete removes.";
             return "Pick a part on the left, or click a part of your design.";
         }
     }
@@ -142,13 +142,13 @@ public sealed partial class DesignerPanels
         var bar = new Rect(0f, Height - Bottom, Width, Bottom);
         GUI.Box(bar, GUIContent.none, _box);
         string help = State.Page == DesignerPage.Paint ? "Left click paints.   D next design.   Alt and click picks up paint." : State.Page == DesignerPage.Decals ? DecalHelp : State.Page == DesignerPage.Build ? BuildHelp : "";
-        GUI.Label(new Rect(Pad, bar.y + 5f, Width - Pad * 2f, Bottom), State.Message.Length > 0 ? State.Message : help + "   Right drag turns the view, middle drag moves it, the wheel zooms.", State.Message.Length > 0 ? _label : _soft);
+        GUI.Label(new Rect(Pad, bar.y + 5f, Width - Pad * 2f, Bottom), State.Message.Length > 0 ? State.Message : help + "   Right drag turns the view, middle drag moves it.", State.Message.Length > 0 ? _label : _soft);
     }
 
-    private void DrawSide(Rect place, ref Vector2 scroll, bool left)
+    private void DrawSide(Rect place, ref Vector2 scroll, bool left, float above)
     {
         GUI.Box(place, GUIContent.none, _box);
-        GUILayout.BeginArea(new Rect(place.x + Pad, place.y + Gap, place.width - Pad * 1.5f, place.height - Gap * 2f));
+        GUILayout.BeginArea(new Rect(place.x + Pad, place.y + Gap + above, place.width - Pad * 1.5f, place.height - Gap * 2f - above));
         scroll = GUILayout.BeginScrollView(scroll);
         switch (State.Page)
         {
@@ -274,7 +274,7 @@ public sealed partial class DesignerPanels
         Heading("Faction colour");
         DrawColours(State.FactionColour, colour => State.FactionColour = colour);
         GUILayout.Space(Gap);
-        if (Button("Save", false, State.FactionName.Trim().Length > 0 && State.HomeStar.Trim().Length > 0)) _screen.Save();
+        if (Button("Save", false, State.CanSave)) _screen.Save();
     }
 
     public void Dispose()

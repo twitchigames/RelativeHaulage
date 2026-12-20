@@ -32,6 +32,8 @@ namespace RelativisticTrader.Core
         public const string WarmLight = "warm_light", WhiteLight = "white_light", RedLight = "red_light", BlueLight = "blue_light", GreenLight = "green_light", YellowLight = "yellow_light";
         /// <summary>The dark blue cells of a solar panel.</summary>
         public const string Solar = "solar";
+        /// <summary>White enamel, dark blue glass, and plants that grow in the open or under glass.</summary>
+        public const string White = "white", Glass = "glass", Garden = "garden";
 
         public static readonly IReadOnlyList<PartMaterial> All = new[]
         {
@@ -46,7 +48,10 @@ namespace RelativisticTrader.Core
             new PartMaterial(BlueLight, .05, .22, 1, 0, .5, true),
             new PartMaterial(GreenLight, .08, 1, .22, 0, .5, true),
             new PartMaterial(YellowLight, 1, .72, .05, 0, .5, true),
-            new PartMaterial(Solar, .012, .03, .11, .7, .25, false)
+            new PartMaterial(Solar, .012, .03, .11, .7, .25, false),
+            new PartMaterial(White, .70, .71, .72, .1, .45, false),
+            new PartMaterial(Glass, .06, .17, .24, .5, .12, false),
+            new PartMaterial(Garden, .05, .20, .035, 0, .8, false)
         };
 
         /// <summary>The material with this name, or null.</summary>

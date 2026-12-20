@@ -7,11 +7,11 @@ using RelativisticTrader.Core;
 /// <summary>The Build page of the designer: the parts as pictures on the left, and icons for the tools in the corner of the view.</summary>
 public sealed partial class DesignerPanels
 {
-    private const int PartsInARow = 3;
-    private const float PartSize = 66f, PartGap = 4f, Icon = 48f, IconGap = 6f, Frame = 2f, GroupGap = 18f;
+    private const int PartsInARow = 3, SectionsInARow = 4;
+    private const float PartSize = 66f, PartGap = 4f, Icon = 48f, IconGap = 6f, Frame = 2f, GroupGap = 18f, SectionSize = 52f;
     private static readonly Color Box = new Color(0.13f, 0.18f, 0.25f), BoxUnder = new Color(0.25f, 0.45f, 0.62f), Outline = new Color(0.24f, 0.31f, 0.4f);
 
-    private Rect _tools, _sections;   // where the icons are, so that a click on them does not go to the design
+    private Rect _tools;           // where the icons are, so that a click on them does not go to the design
     private string _hint;     // the name of what the mouse is on
 
     // ---- The parts ----
@@ -59,24 +59,31 @@ public sealed partial class DesignerPanels
 
     // ---- The tools ----
 
-    /// <summary>The sections of parts, along the top of the view. The decals are one of them, although they have a page of their own.</summary>
+    /// <summary>The sections of parts, at the top of the left panel. The decals are one of them, although they have a page of their own.</summary>
     private void DrawSections()
     {
-        _sections = new Rect();
+        if (SectionsHigh == 0f) return;
         bool onDecals = State.Page == DesignerPage.Decals;
-        if (State.Page != DesignerPage.Build && !onDecals) return;
-        float left = Side + IconGap * 2f, top = Top + IconGap * 2f, x = left;
-        foreach (string section in PartGroups.All)
+        for (int i = 0; i < PartGroups.All.Count; i++)
         {
+            string section = PartGroups.All[i];
             Texture picture = _screen.Pictures.Of(PartsLibrary.All.First(part => part.Group == section).Id);
-            if (!NextIcon(ref x, top, !onDecals && State.Section == section, section, inside => { if (picture != null) GUI.DrawTexture(inside, picture); })) continue;
-            if (State.Section != section) _leftScroll = Vector2.zero;
-            State.Page = DesignerPage.Build;
-            State.Section = section;
+            if (IconButton(SectionBox(i), !onDecals && State.Section == section, section, inside => { if (picture != null) GUI.DrawTexture(inside, picture); })) OpenSection(section);
         }
-        if (NextIcon(ref x, top, onDecals, "Decals", DrawDecalIcon)) { State.Page = DesignerPage.Decals; _screen.LetGo(); }
-        _sections = Rect.MinMaxRect(left, top, x, top + Icon);
+        if (IconButton(SectionBox(PartGroups.All.Count), onDecals, "Decals", DrawDecalIcon) && !onDecals) { _screen.LetGo(); State.Page = DesignerPage.Decals; }
     }
+
+    private void OpenSection(string section)
+    {
+        if (State.Section != section || State.Page == DesignerPage.Decals) _leftScroll = Vector2.zero;
+        State.Page = DesignerPage.Build;
+        State.Section = section;
+    }
+
+    /// <summary>How much of the left panel the sections take.</summary>
+    private float SectionsHigh { get { return State.Page == DesignerPage.Build || State.Page == DesignerPage.Decals ? Gap + (PartGroups.All.Count / SectionsInARow + 1) * (SectionSize + PartGap) : 0f; } }
+
+    private static Rect SectionBox(int index) { return new Rect(Pad + index % SectionsInARow * (SectionSize + PartGap), Top + Gap + index / SectionsInARow * (SectionSize + PartGap), SectionSize, SectionSize); }
 
     private void DrawDecalIcon(Rect inside)
     {
@@ -127,7 +134,7 @@ public sealed partial class DesignerPanels
         if (NextIcon(ref x, top, false, "Smaller tiles", inside => DesignerIcons.Tiles(inside, 5, size < plates.Max))) _screen.SetOption(plates, plates.Nearest(size + plates.Step));
     }
 
-    private string AxesHint { get { return State.Axes == AdjustAxes.Part ? "along the part, X for the whole design" : "along the whole design, X for the part"; } }
+    private string AxesHint { get { return State.Axes == AdjustAxes.Part ? "along the part, X for the whole design, hold Shift for no steps" : "along the whole design, X for the part, hold Shift for no steps"; } }
 
     private void DrawTool(ref float x, float top, HandleTool tool, string name, Action<Rect> draw)
     {

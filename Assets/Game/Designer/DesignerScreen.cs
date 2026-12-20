@@ -42,6 +42,10 @@ public sealed class DesignerScreen : MonoBehaviour
     private SurfaceFace _under;       // the face under the mouse
     private Snap _snap;               // where the new part would go
     private SurfaceFace _snapFace;    // the face it would stand on, or null if it goes on a joint
+    private readonly DesignerKeys _keys = new DesignerKeys();
+    private DesignPart _copiedPart;   // what Paste takes in hand: one of these two, or nothing
+    private Decal _copiedDecal;
+    private object _wheelHold;        // makes all turns of the wheel during one press of Control or Shift one step for undo
     private float _rightMoved;        // how far the mouse has moved since the right button went down
     private bool _painting;
 
@@ -155,45 +159,66 @@ public sealed class DesignerScreen : MonoBehaviour
 
     // ---- What the player does ----
 
+    private bool IsRemovePressed { get { return _keys.WasPressed(Key.Delete, Key.Backspace); } }
+
+    /// <summary>The keys that mean the same in nearly every program.</summary>
+    private void ReadControlKeys(bool shift)
+    {
+        if (_keys.WasPressed(Key.Z)) { if (shift) Redo(); else Undo(); }
+        if (_keys.WasPressed(Key.Y)) Redo();
+        if (_keys.WasPressed(Key.C)) CopyChosen();
+        if (_keys.WasPressed(Key.X) && CopyChosen()) RemoveCurrent();
+        if (_keys.WasPressed(Key.V)) Paste();
+        if (_keys.WasPressed(Key.D)) Duplicate();
+        if (_keys.WasPressed(Key.S)) SaveOrAsk();
+    }
+
+    /// <summary>Saves, or opens the page that asks for what is still missing.</summary>
+    private void SaveOrAsk()
+    {
+        if (State.CanSave) { Save(); return; }
+        State.Page = DesignerPage.Save;
+        State.Message = "Type the name of your faction and its home star first.";
+    }
+
+    private void RemoveCurrent() { if (State.Page == DesignerPage.Decals) Decals.Remove(); else RemoveChosen(); }
+
     private void ReadKeys()
     {
-        Keyboard keys = Keyboard.current;
-        if (keys == null || GUIUtility.keyboardControl != 0) return;   // while a name is being typed
-        bool control = keys[Key.LeftCtrl].isPressed || keys[Key.RightCtrl].isPressed, shift = keys[Key.LeftShift].isPressed || keys[Key.RightShift].isPressed;
-        if (control && keys[Key.Z].wasPressedThisFrame) { if (shift) Redo(); else Undo(); return; }
-        if (control && keys[Key.Y].wasPressedThisFrame) { Redo(); return; }
-        if (State.Page == DesignerPage.Decals) { ReadDecalKeys(keys, shift); return; }
-        if (keys[Key.Escape].wasPressedThisFrame) LetGo();
-        if (keys[Key.R].wasPressedThisFrame) TurnPart(shift ? -1 : 1);
-        if (State.Page == DesignerPage.Build && (keys[Key.Equals].wasPressedThisFrame || keys[Key.NumpadPlus].wasPressedThisFrame)) StepSize(1);
-        if (State.Page == DesignerPage.Build && (keys[Key.Minus].wasPressedThisFrame || keys[Key.NumpadMinus].wasPressedThisFrame)) StepSize(-1);
-        if (State.Page == DesignerPage.Build) ReadToolKeys(keys);
-        if (keys[Key.Delete].wasPressedThisFrame) RemoveChosen();
-        if (keys[Key.M].wasPressedThisFrame) MirrorChosen();
-        if (keys[Key.D].wasPressedThisFrame && State.Page == DesignerPage.Paint) NextDesign();
-        if (keys[Key.Home].wasPressedThisFrame) LookAtAll();
-        if (keys[Key.F].wasPressedThisFrame && _under != null) _orbit.LookAt(DesignMesh.ToUnity(_under.Centre), DesignMesh.ToUnity(_under.Normal), (float)_under.Radius * 2f);
+        if (GUIUtility.keyboardControl != 0) return;   // while a name is being typed
+        bool shift = DesignerKeys.IsShiftDown;
+        if (DesignerKeys.IsControlDown) { ReadControlKeys(shift); return; }
+        if (State.Page == DesignerPage.Decals) { ReadDecalKeys(shift); return; }
+        if (_keys.WasPressed(Key.Escape)) LetGo();
+        if (_keys.WasPressed(Key.R)) TurnPart(shift ? -1 : 1);
+        if (State.Page == DesignerPage.Build && _keys.WasPressed(Key.Equals, Key.NumpadPlus)) StepSize(1);
+        if (State.Page == DesignerPage.Build && _keys.WasPressed(Key.Minus, Key.NumpadMinus)) StepSize(-1);
+        if (State.Page == DesignerPage.Build) ReadToolKeys();
+        if (IsRemovePressed) RemoveChosen();
+        if (_keys.WasPressed(Key.M)) MirrorChosen();
+        if (_keys.WasPressed(Key.D) && State.Page == DesignerPage.Paint) NextDesign();
+        if (_keys.WasPressed(Key.Home)) LookAtAll();
+        if (_keys.WasPressed(Key.F) && _under != null) _orbit.LookAt(DesignMesh.ToUnity(_under.Centre), DesignMesh.ToUnity(_under.Normal), (float)_under.Radius * 2f);
     }
 
-    private void ReadToolKeys(Keyboard keys)
+    private void ReadToolKeys()
     {
-        if (keys[Key.Digit1].wasPressedThisFrame) State.Tool = HandleTool.Size;
-        if (keys[Key.Digit2].wasPressedThisFrame) State.Tool = HandleTool.Move;
-        if (keys[Key.Digit3].wasPressedThisFrame) State.Tool = HandleTool.Turn;
-        if (keys[Key.X].wasPressedThisFrame) State.Axes = State.Axes == AdjustAxes.Part ? AdjustAxes.Design : AdjustAxes.Part;
-        if (keys[Key.C].wasPressedThisFrame) CopyChosen();
-        if (keys[Key.Backspace].wasPressedThisFrame) PutBackChosen();
+        if (_keys.WasPressed(Key.Digit1)) State.Tool = HandleTool.Size;
+        if (_keys.WasPressed(Key.Digit2)) State.Tool = HandleTool.Move;
+        if (_keys.WasPressed(Key.Digit3)) State.Tool = HandleTool.Turn;
+        if (_keys.WasPressed(Key.X)) State.Axes = State.Axes == AdjustAxes.Part ? AdjustAxes.Design : AdjustAxes.Part;
+        if (_keys.WasPressed(Key.J)) PutBackChosen();
     }
 
-    private void ReadDecalKeys(Keyboard keys, bool shift)
+    private void ReadDecalKeys(bool shift)
     {
-        if (keys[Key.Escape].wasPressedThisFrame) Decals.LetGo();
-        if (keys[Key.R].wasPressedThisFrame) Decals.StepTurn(shift ? -1 : 1);
-        if (keys[Key.Equals].wasPressedThisFrame || keys[Key.NumpadPlus].wasPressedThisFrame) Decals.StepSize(1);
-        if (keys[Key.Minus].wasPressedThisFrame || keys[Key.NumpadMinus].wasPressedThisFrame) Decals.StepSize(-1);
-        if (keys[Key.Delete].wasPressedThisFrame) Decals.Remove();
-        if (keys[Key.M].wasPressedThisFrame) Decals.Mirror();
-        if (keys[Key.Home].wasPressedThisFrame) LookAtAll();
+        if (_keys.WasPressed(Key.Escape)) Decals.LetGo();
+        if (_keys.WasPressed(Key.R)) Decals.StepTurn(shift ? -1 : 1);
+        if (_keys.WasPressed(Key.Equals, Key.NumpadPlus)) Decals.StepSize(1);
+        if (_keys.WasPressed(Key.Minus, Key.NumpadMinus)) Decals.StepSize(-1);
+        if (IsRemovePressed) Decals.Remove();
+        if (_keys.WasPressed(Key.M)) Decals.Mirror();
+        if (_keys.WasPressed(Key.Home)) LookAtAll();
     }
 
     private void ReadMouse()
@@ -204,8 +229,7 @@ public sealed class DesignerScreen : MonoBehaviour
         bool free = !_panels.Covers(at);
         ReadRightButton(mouse, free, moved);
         if (mouse.middleButton.isPressed && moved != Vector2.zero) _orbit.Slide(moved);
-        float wheel = mouse.scroll.ReadValue().y;
-        if (free && wheel != 0f) _orbit.Zoom(Mathf.Sign(wheel));
+        ReadWheel(mouse, free);
 
         Aiming(free, at);
         if (mouse.leftButton.wasPressedThisFrame && free) Press();
@@ -213,6 +237,26 @@ public sealed class DesignerScreen : MonoBehaviour
         if (mouse.leftButton.wasReleasedThisFrame) Decals.Release();
         if (_painting && mouse.leftButton.wasReleasedThisFrame) { _painting = false; Session.EndStroke(); }
     }
+
+    /// <summary>The wheel zooms. With Control or Shift it changes the size of what is in hand or chosen.</summary>
+    private void ReadWheel(Mouse mouse, bool free)
+    {
+        bool resizes = (DesignerKeys.IsControlDown || DesignerKeys.IsShiftDown) && HasCurrent;
+        if (!resizes) _wheelHold = null;
+        Vector2 scroll = mouse.scroll.ReadValue();
+        float wheel = scroll.y != 0f || !resizes ? scroll.y : scroll.x;   // some systems make it a sideways wheel while Shift is down
+        if (!free || wheel == 0f) return;
+        int step = (int)Mathf.Sign(wheel);
+        if (!resizes) { _orbit.Zoom(step); return; }
+        if (_wheelHold == null) _wheelHold = new object();
+        if (State.Page == DesignerPage.Decals) Decals.StepSize(step); else StepSize(step, _wheelHold);
+    }
+
+    /// <summary>Whether a part or a decal is in hand or chosen on the page that is open.</summary>
+    private bool HasCurrent { get { return State.Page == DesignerPage.Decals ? Decals.Current != null : State.Page == DesignerPage.Build && CurrentType != null; } }
+
+    /// <summary>True while the player holds a key to resize with the wheel, which counts as one step for undo.</summary>
+    public bool IsWheelResizing { get { return _wheelHold != null; } }
 
     /// <summary>A drag turns the view. A click without a drag empties the hand.</summary>
     private void ReadRightButton(Mouse mouse, bool free, Vector2 moved)
@@ -268,6 +312,7 @@ public sealed class DesignerScreen : MonoBehaviour
     {
         GUIUtility.keyboardControl = 0;
         State.Message = "";
+        _wheelHold = null;
         if (State.IsSpinning) { State.IsSpinning = false; return; }   // it has to stand still to be changed
         if (State.Page == DesignerPage.Paint)
         {
@@ -330,11 +375,32 @@ public sealed class DesignerScreen : MonoBehaviour
         if (!Session.Mirror(State.Chosen)) State.Message = "There is no free joint on the other side.";
     }
 
-    /// <summary>Takes another part of the same kind and size in hand.</summary>
-    public void CopyChosen()
+    /// <summary>Remembers the chosen part or decal, to paste it as often as the player likes. Returns whether there was one.</summary>
+    private bool CopyChosen()
     {
-        DesignPart part = Session.Part(State.Chosen);
-        if (part == null) return;
+        if (State.Page == DesignerPage.Decals && Decals.Chosen != null) { _copiedDecal = Decals.Chosen; _copiedPart = null; return true; }
+        if (State.Page != DesignerPage.Build || ChosenPart == null) return false;
+        _copiedPart = ChosenPart.Part;
+        _copiedDecal = null;
+        return true;
+    }
+
+    /// <summary>Takes a copy of what was remembered in hand, on the page where it belongs.</summary>
+    private void Paste()
+    {
+        if (_copiedPart != null) { LetGo(); State.Page = DesignerPage.Build; TakeLike(_copiedPart); }
+        else if (_copiedDecal != null) { LetGo(); State.Page = DesignerPage.Decals; Decals.TakeLike(_copiedDecal); }
+    }
+
+    /// <summary>Takes another one like the chosen part or decal in hand.</summary>
+    private void Duplicate()
+    {
+        if (State.Page == DesignerPage.Decals) Decals.Copy();
+        else if (State.Page == DesignerPage.Build && ChosenPart != null) TakeLike(ChosenPart.Part);
+    }
+
+    private void TakeLike(DesignPart part)
+    {
         State.PickPart(part.Type);
         State.NewOptions = part.Options.ToDictionary(o => o.Key, o => o.Value);
     }
@@ -387,12 +453,12 @@ public sealed class DesignerScreen : MonoBehaviour
         return DesignMesh.ToUnity(part.Placement.Point(part.Shape.Socket(socket).At));
     }
 
-    private void StepSize(int steps)
+    private void StepSize(int steps, object hold = null)
     {
         PartType type = CurrentType;
         if (type == null) return;
         PartOption size = type.Options[0];   // the main size comes first
-        SetOption(size, PartSizing.Next(size, type.Complete(CurrentOptions)[size.Key], steps));
+        SetOption(size, PartSizing.Next(size, type.Complete(CurrentOptions)[size.Key], steps), hold);
     }
 
     /// <summary>The kind of the part in hand, or else of the chosen one, or null.</summary>
@@ -400,10 +466,10 @@ public sealed class DesignerScreen : MonoBehaviour
     public IReadOnlyDictionary<string, double> CurrentOptions { get { return State.NewPart != null ? State.NewOptions : ChosenPart.Part.Options; } }
 
     /// <summary>Changes the part in hand, or else the chosen one.</summary>
-    public void SetOption(PartOption option, double value)
+    public void SetOption(PartOption option, double value, object hold = null)
     {
         if (CurrentType.Complete(CurrentOptions)[option.Key] == value) return;
-        if (State.NewPart != null) State.NewOptions[option.Key] = value; else ResizeChosen(option, value);
+        if (State.NewPart != null) State.NewOptions[option.Key] = value; else ResizeChosen(option, value, null, hold);
     }
 
     /// <summary>A point of the design in screen pixels from the bottom left. Z is how far it is in front of the camera.</summary>

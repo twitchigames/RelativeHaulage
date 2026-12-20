@@ -26,7 +26,9 @@ namespace RelativisticTrader.Core
             { "warm_light", new Paint(PaintStyle.Residential, Graphite) }, { "core", new Paint(PaintStyle.Smooth, 0x24262b) },
             { "white_light", new Paint(PaintStyle.Light, White) }, { "red_light", new Paint(PaintStyle.Light, 0xff3a26) },
             { "green_light", new Paint(PaintStyle.Light, 0x48ff7a) }, { "yellow_light", new Paint(PaintStyle.Light, 0xffd21f) },
-            { "blue_light", new Paint(PaintStyle.Light, 0x48b4ff) }, { "solar", new Paint(PaintStyle.Smooth, 0x0c1c4a) }
+            { "blue_light", new Paint(PaintStyle.Light, 0x48b4ff) }, { "solar", new Paint(PaintStyle.Smooth, 0x0c1c4a) },
+            { PartsMaterials.White, new Paint(PaintStyle.Armor, 0xe4e6ea) }, { PartsMaterials.Glass, new Paint(PaintStyle.Windows, 0x2a6275) },
+            { PartsMaterials.Garden, new Paint(PaintStyle.Greenhouse, 0x3f8f45) }
         };
         private static readonly Paint UnknownLook = new Paint(PaintStyle.Armor, Graphite);
 
@@ -50,6 +52,9 @@ namespace RelativisticTrader.Core
             if (plate.HasValue) return new Paint(plate.Value.Style == PaintStyle.Light ? PaintStyle.Light : PaintStyle.Smooth, plate.Value.Colour);
             return LookOf(face.Material);
         }
+
+        /// <summary>Whether a material of the parts has a look of its own.</summary>
+        public static bool Knows(string material) { return PartLooks.ContainsKey(material); }
 
         private static Paint LookOf(string material)
         {

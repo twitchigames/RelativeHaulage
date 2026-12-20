@@ -173,5 +173,11 @@ namespace RelativisticTrader.Core.Tests
             Surface s = Make(faces.ToArray());
             Assert.AreEqual(4, s.Faces[5050].Beside.Count(n => n != null));
         }
+
+        [Test]
+        public void EveryMaterialOfThePartsHasALook()
+        {
+            foreach (PartMaterial material in PartsMaterials.All) Assert.IsTrue(PaintBook.Knows(material.Name), material.Name);
+        }
     }
 }

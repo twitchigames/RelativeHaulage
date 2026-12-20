@@ -9,18 +9,18 @@ namespace RelativisticTrader.Core
     /// </summary>
     internal static class PartsShip
     {
-        private static readonly Vec3 Right = new Vec3(1, 0, 0), Up = new Vec3(0, 1, 0), Front = new Vec3(0, 0, 1);
+        internal static readonly Vec3 Right = new Vec3(1, 0, 0), Up = new Vec3(0, 1, 0), Front = new Vec3(0, 0, 1);
 
         // The cross-section, in widths of the hull: how far the sides, the roof and the slanted sides are from the middle.
         private const double Side = .5, Roof = .27, Armour = .3279, Slant = Math.PI / 3.0;
-        private const double EndScale = .93, EndLength = .035;
+        internal const double EndScale = .93, EndLength = .035;
 
         private static Vec3[] Section(double w, double side, double roof, double armour, double z) { return PartsOutline.Slanted(w * side, w * roof, w * armour, z, Slant); }
 
-        private static Vec3[] Section(double w, double scale, double z) { return Section(w, Side * scale, Roof * scale, Armour * scale, z); }
+        internal static Vec3[] Section(double w, double scale, double z) { return Section(w, Side * scale, Roof * scale, Armour * scale, z); }
 
         /// <summary>Closes off a hull at an end that another hull part can go on. way is 1 at the front and -1 at the back.</summary>
-        private static void End(PartsSolid s, string name, double w, double z, int way)
+        internal static void End(PartsSolid s, string name, double w, double z, int way)
         {
             PartsSolid end = s.In(new Vec3(0, 0, z), new Vec3(0, 0, way), Up);
             end.Face(Section(w, EndScale, 0), Graphite, PartFaceRole.Surface, -1, name);
@@ -28,7 +28,7 @@ namespace RelativisticTrader.Core
         }
 
         /// <summary>The armour of a hull: big plates on the slanted sides, and a light line in the narrow ones.</summary>
-        private static PartBand Skin(double w, double length, string slanted = Black)
+        internal static PartBand Skin(double w, double length, string slanted = Black)
         {
             double plate = w * .012;
             int along = (int)Math.Max(1.0, Math.Round(length / (w * .42)));

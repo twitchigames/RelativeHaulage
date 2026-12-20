@@ -34,6 +34,17 @@ namespace RelativisticTrader.Core
             return (o, level) => PartsSolid.Make(level, new PartSkin((PartTiling)(int)o[TilingKey], Math.Pow(2.0, (o[PlatesKey] - UsualPlates) / 2.0)), s => build(s, o), turns, isBounded);
         }
 
+        /// <summary>A part without bare armour, so there is nothing to divide.</summary>
+        internal static Func<IReadOnlyDictionary<string, double>, int, PartShape> Plain(Action<PartsSolid, IReadOnlyDictionary<string, double>> build, char? turns = null)
+        {
+            return (o, level) =>
+            {
+                var solid = new PartsSolid(level);
+                build(solid, o);
+                return solid.Finish(turns);
+            };
+        }
+
         internal static PartType Port(string id, string name, string group, Func<IReadOnlyDictionary<string, double>, int, PartShape> build, params PartOption[] options)
         {
             return new PartType(id, name, group, JointKey, SocketKind.Port, PartKeeps.Up, false, build, options);

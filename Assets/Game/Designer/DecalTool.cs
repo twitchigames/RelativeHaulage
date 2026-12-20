@@ -128,12 +128,12 @@ public sealed class DecalTool : IDisposable
     }
 
     /// <summary>Takes another decal like the chosen one in hand.</summary>
-    public void Copy()
+    public void Copy() { if (Chosen != null) TakeLike(Chosen); }
+
+    public void TakeLike(Decal decal)
     {
-        Decal chosen = Chosen;
-        if (chosen == null) return;
         LetGo();
-        InHand = chosen.WithSpot(null, null);
+        InHand = decal.WithSpot(null, null);
     }
 
     // ---- The mouse ----
@@ -224,7 +224,7 @@ public sealed class DecalTool : IDisposable
     /// <summary>Call once a frame. It does nothing unless something was changed or the decal in hand has moved.</summary>
     public void Show(bool isOpen)
     {
-        if (GUIUtility.hotControl == 0 && GUIUtility.keyboardControl == 0 && !_dragging) _hold = null;
+        if (GUIUtility.hotControl == 0 && GUIUtility.keyboardControl == 0 && !_dragging && !_screen.IsWheelResizing) _hold = null;
         if (!isOpen) { InHand = null; Release(); }
         bool holds = InHand != null && _under != null;
         object now = (Session.DecalVersion, holds ? InHand : null, holds ? _under : null, holds ? _place : Vec3.Zero, holds && BothSides, isOpen ? ChosenId : 0);
