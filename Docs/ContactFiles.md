@@ -191,6 +191,10 @@ Mission offers that arrive by hail are mission files with `offer-by: hail`, not 
 
 An `in-range` hail is late twice over: the sender sees the ship by its light, so it notices the ship late, and the hail then takes the light lag to come back. Close to a station both delays are tiny. Far out they are not.
 
+### Where hails show
+
+Every hail shows in the target panel. A small icon in the panel's corner marks unread hails and opens them when clicked, and the comms menu lists them too. A hail never changes the target: the sender's name is clickable, and clicking it targets the sender.
+
 Hail placeholders, as well as the common ones: `{speed}` (the ship's closing speed), `{standoff}` (the autopilot standoff distance), and `{good}` in an advert (a good the station sells, picked from the seed).
 
 ## Open decisions
