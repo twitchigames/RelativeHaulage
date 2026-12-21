@@ -6,6 +6,7 @@
 
 ```
 Assets/StreamingAssets/
+  Broadcasters/  the news networks the player subscribes to
   News/       news pings: anything that happened out there (price shocks, border changes, later supernovae)
   Missions/   mission types: an offer, what to do, the reward
   Comms/      options the player can ask the targeted station for over comms
@@ -30,7 +31,8 @@ Full worked example: `News/sol-helios-lattice.txt`, which uses every optional fi
 ## Fixed by the design (no file can change these)
 
 - Everything travels at light speed from where the sender is when it sends.
-- A news ping goes out a random time after the event, picked from the seed so it is the same every game.
+- All news comes from a broadcaster. Each broadcaster has an AI in every station, which collects the news where it happens and sends it out as a news ping.
+- A news ping goes out a random time after the event (the AI packaging it), picked from the seed so it is the same every game.
 - Everything is dated on the sender's clock. News also carries when the event happened (issue #15: sort by arrival or by event).
 - Any reply from the player is a request with the light lag both ways.
 - Nothing pauses the game.
@@ -45,7 +47,18 @@ Full worked example: `News/sol-helios-lattice.txt`, which uses every optional fi
 
 Placeholders in text: `{from}`, `{star}`, `{faction}`, `{target}`, `{good}`, `{qty}`, `{credits}`, `{deadline}`, `{event-date}`.
 
+## Broadcasters
+
+| Key | Repeat | Meaning |
+|---|---|---|
+| `id`, `name` | no | Required. |
+
+Everything else about a broadcaster is open (see the end).
+
 ## News
+
+`from` is the station where the event happens. The broadcaster's AI there sends the ping.
+
 
 | Key | Repeat | Meaning |
 |---|---|---|
@@ -53,9 +66,8 @@ Placeholders in text: `{from}`, `{star}`, `{faction}`, `{target}`, `{good}`, `{q
 | `at` | no | For `scheduled`: the date on the sender's clock, as `year:month:day`. |
 | `match` | yes | Narrows the trigger: `good <id>`, `direction up/down`, `economy <id>`, `faction <id>`, `faction founding` (the station's owner is still its founder). |
 | `delay-days` | no | **(proposal)** The range for the random wait between the event and the news ping, on the sender's clock: `delay-days 1-30`. |
-| `network` | no | **(proposal, future)** The id of a news broadcaster. Only a player subscribed to it hears the item. Leave out for news anyone can hear. Broadcasters are not designed yet. |
+| `network` | no | Required. The id of the broadcaster that sends it. Only a player subscribed to that broadcaster hears it. |
 | `reach` | no | `system` or `galaxy`. Default `galaxy`. |
-| `access` | no | `free`, `local` or `all` (the two subscription tiers). Default `free`. |
 | `importance` | no | **(proposal)** `big` or `normal`. Big news is free; what counts as big is open. |
 | `headline` | no | Required. |
 | `body` | yes | Paragraphs. |
@@ -107,4 +119,5 @@ Trade, prices and docking already exist in code. Whether they move into files is
 6. How the player accepts a mission, and where active missions are listed.
 7. What hails are for in play.
 8. How long the random wait before a news ping can be, and whether each news file sets its own range or one range covers all news.
-9. Several news broadcasters to subscribe to (`network`): who they are, and how they sit beside the per-station `local` and `all` subscriptions in `access`.
+9. Broadcasters: what a subscription costs, which clock it runs on, what each one covers, and which broadcasters exist.
+10. Big news is free in the design doc. Is that a free broadcaster, or free items on paid ones?

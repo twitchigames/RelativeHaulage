@@ -7,5 +7,4 @@ id: celebration
 name: Celebration
 importance: big
 reach: galaxy
-access: free
 headline: Celebrations at {from}

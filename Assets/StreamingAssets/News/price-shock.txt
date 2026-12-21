@@ -2,13 +2,12 @@
 # are waiting for a design decision.
 # id, name, parent   as for goods and economies
 # from               station, ship or any, then optional filters in any order: star <name>, economy <id>, faction <id>, ship-kind <word>
-# network            (proposal, future) a news broadcaster the player must be subscribed to
+# network            required: the broadcaster that sends it; only its subscribers hear it
 # trigger            the game event it reports: price-shock, border-change, station-founded, station-lost, supernova
 # match              narrows the trigger, all lines must match: good <id>, direction up|down, economy <id>, faction <id>
 # importance         (proposal) big or normal
 # delay-days         (proposal) range for the random wait between the event and the news ping, on the sender's clock
 # reach              system or galaxy: only the sender's own system, or the whole galaxy
-# access             free, local or all (local and all are the two subscription tiers), default free
 # headline           one line
 # body               one paragraph per line
 # effect             (proposal) a shock this item causes: "price <good> x<factor> fade-years <n>"
@@ -21,6 +20,7 @@ from: station
 trigger: price-shock
 match: direction up
 importance: normal
+network: solar-herald
 reach: galaxy
 headline: {good} prices jump at {from}
 body: Traders at {from} in the {star} system report a sharp rise in the price of {good} since {event-date}.

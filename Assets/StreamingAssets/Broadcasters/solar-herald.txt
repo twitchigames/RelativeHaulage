@@ -1,0 +1,12 @@
+# A news broadcaster. DRAFT: nothing reads broadcaster files yet. See Docs/ContactFiles.md.
+#
+# Broadcasters are the source of all news. Each one has an AI embedded in every station. It collects news where it
+# happens, packages it and fires it out as a news ping as fast as it can. The player hears a broadcaster's news only
+# while subscribed to it.
+#
+# id     must match the file name; news files name it in their "network:" line
+# name   what the player sees
+# What else a broadcaster has (subscription cost, which clock the subscription runs on, what it covers) is open.
+
+id: solar-herald
+name: The Solar Herald

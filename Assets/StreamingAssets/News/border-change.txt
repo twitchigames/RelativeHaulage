@@ -5,6 +5,7 @@ id: border-change
 name: Border change
 from: station
 trigger: border-change
+network: solar-herald
 reach: galaxy
 headline: {from} now answers to {faction}
 body: As of {event-date}, {from} in the {star} system is under the control of {faction}.
