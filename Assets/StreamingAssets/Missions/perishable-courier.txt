@@ -30,7 +30,7 @@ offer-by: comms
 # Also sent to the player unasked as a hail, when the player comes within the farm's hail range.
 offer-by: hail
 
-offer: {from} has {qty} crates of fresh {good} for the miners at {target}. They spoil fast, so we need a quick ship. Get them there within {deadline} of your own time and we will pay {credits} credits.
+offer: Good to hear from you, {you}. {from} has {qty} crates of fresh {good} for the miners at {target}. They spoil fast, so we need a quick ship. Get them there within {deadline} of your own time and we will pay {credits} credits.
 offer: We ask a deposit of 100 credits, returned with your pay.
 
 # --- What the player has to do ---

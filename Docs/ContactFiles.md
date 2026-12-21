@@ -11,6 +11,7 @@ Assets/StreamingAssets/
   Missions/   mission types: an offer, what to do, the reward
   Comms/      options the player can ask the targeted station for over comms
   Hails/      messages sent to the player unasked, by a station or a ship
+  Standing/   what a faction's people call the player at each standing
   Goods/, Economies/   (existing)
   Mods/<mod>/ any of the above
 ```
@@ -47,6 +48,8 @@ Standing with a faction is a percentage from 0% to 150%. Files write it with a `
 | 50% | Neutral. Every faction starts here. |
 | 150% | The top: kept for those the alliance would (symbolically) die for. |
 
+The bands have names, but they are semi-hidden: never shown as a rank, only as the way a faction's people refer to the player. `Standing/default.txt` lists them as `band: <standing>% <term>` lines, used from that standing up to the next band, with one term picked from the seed when a band has several. A file named for a faction's id replaces the default for that faction, once factions have files. Any text can use them through `{you}`.
+
 ## Common fields
 
 | Key | Repeat | Meaning |
@@ -55,7 +58,7 @@ Standing with a faction is a percentage from 0% to 150%. Files write it with a `
 | `parent` | no | Optional. Missions, comms and hails only: news files do not use it. |
 | `from` | yes | `station`, `ship` or `any`, then optional filters: `star <name>`, `economy <id>`, `faction <id>`, `ship-kind <word>`. |
 
-Placeholders in text: `{network}` (the broadcaster's name), `{from}`, `{star}`, `{faction}`, `{target}`, `{good}`, `{qty}`, `{credits}`, `{deadline}`, `{event-date}`.
+Placeholders in text: `{you}` (what the sender's faction calls the player at the player's standing), `{network}` (the broadcaster's name), `{from}`, `{star}`, `{faction}`, `{target}`, `{good}`, `{qty}`, `{credits}`, `{deadline}`, `{event-date}`.
 
 ## Broadcasters
 
@@ -173,3 +176,4 @@ Each comms file is one line in the comms menu. The menu is built from these file
 4. What hails are for in play.
 5. How long the random wait before a news ping can be, and whether each news file sets its own range or one range covers all news.
 6. Broadcasters: what a subscription costs, which clock it runs on, what each one covers, and which broadcasters exist.
+7. The standing band edges and the terms of address in `Standing/default.txt` are a first draft.
