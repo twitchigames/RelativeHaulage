@@ -11,9 +11,6 @@ id: sol-helios-lattice
 # A short name for lists and debug output. The player sees the headline, not this.
 name: Helios Lattice completed
 
-# Start from celebration.txt: big news, sent to the whole galaxy. Lines below change or add to that.
-parent: celebration
-
 # Sent by a station in the Sol system with an Industrial economy, which is Earth Station.
 from: station star sol economy industrial
 
@@ -35,7 +32,6 @@ delay-days: 3-20
 # --- Who hears it ---
 
 # Big news lands in every player's news box, subscribed or not, with one of The Solar Herald's promo lines under it.
-# This repeats the parent, only to show the line.
 importance: big
 
 # Sent to the whole galaxy, not just the Sol system.

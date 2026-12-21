@@ -42,7 +42,7 @@ Full worked example: `News/sol-helios-lattice.txt`, which uses every optional fi
 | Key | Repeat | Meaning |
 |---|---|---|
 | `id`, `name` | no | Required. |
-| `parent` | no | Optional. |
+| `parent` | no | Optional. Missions, comms and hails only: news files do not use it. |
 | `from` | yes | `station`, `ship` or `any`, then optional filters: `star <name>`, `economy <id>`, `faction <id>`, `ship-kind <word>`. |
 
 Placeholders in text: `{network}` (the broadcaster's name), `{from}`, `{star}`, `{faction}`, `{target}`, `{good}`, `{qty}`, `{credits}`, `{deadline}`, `{event-date}`.

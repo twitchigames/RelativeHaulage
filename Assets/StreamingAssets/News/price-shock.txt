@@ -1,6 +1,6 @@
 # A news item, sent out as a news ping. DRAFT: nothing reads news files yet. Docs/ContactFiles.md has the full standard, and keys marked (proposal) there
 # are waiting for a design decision.
-# id, name, parent   as for goods and economies
+# id, name           as for goods and economies (news files do not use parent)
 # from               station, ship or any, then optional filters in any order: star <name>, economy <id>, faction <id>, ship-kind <word>
 # network            required: the broadcaster that sends it; only its subscribers hear it
 # trigger            the game event it reports: price-shock, border-change, station-founded, station-lost, supernova
