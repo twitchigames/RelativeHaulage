@@ -25,7 +25,7 @@ Full worked example: `News/sol-helios-lattice.txt`, which uses every optional fi
 - Keys marked "repeat" can appear on several lines. Text lines are joined as paragraphs.
 - `parent: id` copies another definition of the same kind and changes only what the file states. A repeated key set in the child replaces the parent's whole list.
 - Mods load in name order after the base files. Same id replaces the earlier one.
-- Bad lines and unknown ids are reported and the definition is skipped.
+- **Important: nothing is ever dropped.** The game has a fallback generator for every key. A missing or bad value (a typo, a bad number, an unknown id) is reported for the modder, and the game fills it with an appropriate random value from the seed. A faction, news item, mission or any other definition always stays in the game.
 - No `README.txt` in data folders, since the loader would read it as a definition. Explanations go in file comments or here.
 
 ## Fixed by the design (no file can change these)
@@ -39,7 +39,13 @@ Full worked example: `News/sol-helios-lattice.txt`, which uses every optional fi
 
 ## Standing
 
-Standing with a faction is a percentage. It starts at 0% and tops out at 150%, kept for those the alliance would (symbolically) die for. Whether it has a lower limit is open. Files write it with a `%`: `needs-standing: 25%`, `reward: standing 3%`.
+Standing with a faction is a percentage from 0% to 150%. Files write it with a `%`: `needs-standing: 25%`, `reward: standing 3%`.
+
+| Standing | Meaning |
+|---|---|
+| 0% to 10% | Attack on sight. |
+| 50% | Neutral. Every faction starts here. |
+| 150% | The top: kept for those the alliance would (symbolically) die for. |
 
 ## Common fields
 
@@ -164,7 +170,6 @@ Each comms file is one line in the comms menu. The menu is built from these file
 1. What counts as big news.
 2. Does news cause price shocks, or only report them?
 3. Can the player learn of new stations from news (`station-founded`), or only by radar on arrival?
-4. Whether standing has a lower limit.
-5. What hails are for in play.
-6. How long the random wait before a news ping can be, and whether each news file sets its own range or one range covers all news.
-7. Broadcasters: what a subscription costs, which clock it runs on, what each one covers, and which broadcasters exist.
+4. What hails are for in play.
+5. How long the random wait before a news ping can be, and whether each news file sets its own range or one range covers all news.
+6. Broadcasters: what a subscription costs, which clock it runs on, what each one covers, and which broadcasters exist.
