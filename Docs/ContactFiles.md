@@ -1,6 +1,6 @@
 # Contact files: news, missions, comms and hails
 
-**Status: draft.** Nothing in the game reads these files yet. Fields marked **(proposal)** touch open design and need a decision before code reads them.
+**Status: draft.** Nothing in the game reads these files yet. Everything that can be data is a file: the vanilla files are both the game's content and the examples modders work from. Fields marked **(proposal)** touch open design and need a decision before code reads them.
 
 ## Folders
 
@@ -36,6 +36,10 @@ Full worked example: `News/sol-helios-lattice.txt`, which uses every optional fi
 - Everything is dated on the sender's clock. News also carries when the event happened (issue #15: sort by arrival or by event).
 - Any reply from the player is a request with the light lag both ways.
 - Nothing pauses the game.
+
+## Standing
+
+Standing with a faction is a percentage. It starts at 0% and tops out at 150%, kept for those the alliance would (symbolically) die for. Whether it has a lower limit is open. Files write it with a `%`: `needs-standing: 25%`, `reward: standing 3%`.
 
 ## Common fields
 
@@ -108,7 +112,7 @@ How a mission runs:
 | Key | Repeat | Meaning |
 |---|---|---|
 | `weight` | no | Chance against other missions that fit, default 1. Seeded. |
-| `needs-standing` | no | **(proposal)** Least standing with the giver's faction before it is offered. The numbers are open. |
+| `needs-standing` | no | Least standing with the giver's faction before it is offered, such as `25%`. Default `0%`. |
 | `offer-by` | yes | `comms` (listed in the station's comms menu) or `hail` (sent to the player unasked). At least one. |
 | `offer` | yes | Required. Offer text. |
 | `objective` | yes | Required. One of the objectives below. All must be done. |
@@ -116,8 +120,8 @@ How a mission runs:
 | `deadline-days` | no | Leave out for no deadline. |
 | `deadline-clock` | no | `giver` (the default, like loans) or `ship`. Use `ship` when the deadline is about the player's own trip, such as a perishable package that ages on the ship's clock. |
 | `deposit` | no | Credits held when the player accepts. Returned with the reward on success, lost on failure. |
-| `reward` | yes | `credits <n>` or `<min>-<max>`, `standing <n>`, `standing <faction> <n>`, `good <qty> <good>`, `influence` (writes the faction influence log). |
-| `penalty` | yes | What failing or abandoning costs, in the same words as reward: `standing -<n>`, `credits -<n>`, and so on. Leave out for no penalty beyond losing any deposit. |
+| `reward` | yes | `credits <n>` or `<min>-<max>`, `standing <n>%`, `standing <faction> <n>%`, `good <qty> <good>`, `influence` (writes the faction influence log). |
+| `penalty` | yes | What failing or abandoning costs, in the same words as reward: `standing -<n>%`, `credits -<n>`, and so on. Leave out for no penalty beyond losing any deposit. |
 | `accept-reply` | no | What the giver says when it hears the acceptance. |
 | `done-reply` | no | What the giver says when the mission is done. |
 
@@ -132,14 +136,19 @@ How a mission runs:
 
 ## Comms
 
+Each comms file is one line in the comms menu. The menu is built from these files, so the base game's options (landing permission, current prices, trade, people and services, station info) are ordinary files that a mod can change, replace or add to. Full worked example: `Comms/station-info.txt`.
+
 | Key | Repeat | Meaning |
 |---|---|---|
-| `menu` | no | Where it shows: `root` or `people`. |
-| `charge` | no | Credits taken when sent. Default 0. |
-| `needs-range` | no | `true` if the ship must be within the autopilot standoff, like trade. Default `false`. |
-| `reply` | yes | The station's answer. |
-
-Trade, prices and docking already exist in code. Whether they move into files is open.
+| `from` | yes | Which stations offer it. Leave out for every station. |
+| `menu` | no | `root` (the first screen) or the id of a `submenu` option. Default `root`. |
+| `order` | no | Its place in that menu, which is also its number key. |
+| `action` | no | What picking it does: `reply` (send the request, show the reply text), `prices`, `trade`, `docking`, `submenu`. Default `reply`. The other actions are built into the game; a file picks one and sets its words and numbers. |
+| `charge` | no | Credits taken when the request is sent. Default 0. |
+| `needs-range` | no | `true` if the ship must be within the autopilot standoff, like trade. Out of range the line is greyed out. Default `false`. |
+| `needs-standing` | no | Least standing with the station's faction before the line shows, such as `25%`. Default `0%`. |
+| `reply` | yes | The station's answer, for `reply` and `docking`. |
+| `refuse-<reason>` | no | For `trade`: what the station says when it cannot fill an order. Reasons: `not-sold`, `no-stock`, `over-limit`, `not-bought`, `no-room`. |
 
 ## Hails
 
@@ -155,7 +164,7 @@ Trade, prices and docking already exist in code. Whether they move into files is
 1. What counts as big news.
 2. Does news cause price shocks, or only report them?
 3. Can the player learn of new stations from news (`station-founded`), or only by radar on arrival?
-4. Standing thresholds for mission offers.
+4. Whether standing has a lower limit.
 5. What hails are for in play.
 6. How long the random wait before a news ping can be, and whether each news file sets its own range or one range covers all news.
 7. Broadcasters: what a subscription costs, which clock it runs on, what each one covers, and which broadcasters exist.

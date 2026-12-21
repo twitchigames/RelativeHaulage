@@ -1,0 +1,10 @@
+# A comms option. DRAFT: nothing reads comms files yet; today this menu is built into the code (CommsMenu).
+# See station-info.txt for every key explained, and Docs/ContactFiles.md for the standard.
+#
+# Opens a second menu. Other comms files put themselves in it with "menu: people-and-services".
+
+id: people-and-services
+name: People and services
+menu: root
+order: 4
+action: submenu

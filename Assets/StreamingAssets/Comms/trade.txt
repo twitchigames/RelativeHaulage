@@ -1,0 +1,17 @@
+# A comms option. DRAFT: nothing reads comms files yet; today this option is built into the code (CommsMenu, CommsReplies).
+# See station-info.txt for every key explained, and Docs/ContactFiles.md for the standard.
+#
+# Opens the trade screens: the station's goods, buy or sell, then an order. The order is a request with the light lag.
+# The refuse lines are what the station says when it cannot fill an order. {good} is the good's name.
+
+id: trade
+name: Trade
+menu: root
+order: 3
+action: trade
+needs-range: true
+refuse-not-sold: The station does not sell {good}.
+refuse-no-stock: The station does not have that much {good}.
+refuse-over-limit: The price rose above your limit.
+refuse-not-bought: The station does not buy {good}.
+refuse-no-room: The station has no room for that much {good}.

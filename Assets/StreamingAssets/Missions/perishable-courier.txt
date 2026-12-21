@@ -19,8 +19,8 @@ from: station economy farm
 # How likely this is picked against other missions that fit. Below 1, so it turns up less often than an ordinary delivery.
 weight: 0.5
 
-# Only offered once the player's standing with the farm's faction is at least 5. (The numbers here are still open.)
-needs-standing: 5
+# Only offered once the player's standing with the farm's faction is at least 10%. Standing runs from 0% to 150%.
+needs-standing: 10%
 
 # --- How the offer reaches the player ---
 
@@ -52,15 +52,15 @@ deposit: 100
 
 # --- What happens at the end ---
 
-# On success: 400 to 700 credits, rolled from the seed, and 3 standing with the farm's faction.
+# On success: 400 to 700 credits, rolled from the seed, and 3% standing with the farm's faction.
 reward: credits 400-700
-reward: standing 3
+reward: standing 3%
 
 # The target station leans toward the farm's faction from the moment the mission is completed.
 reward: influence
 
-# On failure or giving up: the deposit is lost, plus 2 standing with the farm's faction.
-penalty: standing -2
+# On failure or giving up: the deposit is lost, and standing with the farm's faction drops by 2%.
+penalty: standing -2%
 
 # What the farm says once it hears the player accept. It arrives with the light lag, and the mission starts then.
 accept-reply: Crates are loading into your hold now. Fly fast: they will not keep.

@@ -4,14 +4,14 @@
 # id, name, parent, from   as for news
 # weight           how likely it is picked against other missions that fit, default 1
 # offer-by         comms (listed in the station's comms menu) or hail (sent unasked), one line each
-# needs-standing   (proposal) the least standing with the sender's faction before it is offered
+# needs-standing   the least standing with the giver's faction before it is offered, such as 10% (standing runs 0% to 150%)
 # offer            the offer text, one paragraph per line
 # objective        one line each, all must be done: deliver <qty> <good>, carry <qty> <good>, fetch <qty> <good>, visit
 # target           here, station, station economy <id>, star, then optionally "within <n> ly"
 # deadline-days    days to complete; leave out for no deadline
 # deadline-clock   giver (default) or ship
 # deposit          credits held on accepting, returned on success, lost on failure
-# reward           one line each: credits <n> or <min>-<max>, standing <n>, standing <faction> <n>, good <qty> <good>, influence
+# reward           one line each: credits <n> or <min>-<max>, standing <n>%, standing <faction> <n>%, good <qty> <good>, influence
 # penalty          the same words as reward, for failing or giving up
 # accept-reply     what the sender says once it hears the player accept
 # done-reply       what the sender says once the mission is done
@@ -29,7 +29,7 @@ target: here
 deadline-days: 300
 deadline-clock: giver
 reward: credits 300-600
-reward: standing 2
-penalty: standing -1
+reward: standing 2%
+penalty: standing -1%
 accept-reply: Understood. We will expect your cargo by {deadline}.
 done-reply: Cargo received. {credits} credits are on their way to you.

@@ -1,0 +1,12 @@
+# A comms option. DRAFT: nothing reads comms files yet; today this option is built into the code (CommsMenu, CommsReplies).
+# See station-info.txt for every key explained, and Docs/ContactFiles.md for the standard.
+#
+# Asks the targeted station for permission to land. There is nothing to land on yet, so the station always says no.
+
+id: docking-permission
+name: Landing permission
+menu: root
+order: 1
+action: docking
+needs-range: false
+reply: Docking is not available yet.

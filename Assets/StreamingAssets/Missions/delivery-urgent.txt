@@ -7,4 +7,4 @@ weight: 0.3
 offer: {from} needs food urgently. Bring {qty} units of {good} within {deadline} for {credits} credits.
 deadline-days: 100
 reward: credits 800-1200
-reward: standing 4
+reward: standing 4%
