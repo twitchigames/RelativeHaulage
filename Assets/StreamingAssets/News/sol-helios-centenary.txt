@@ -1,0 +1,20 @@
+# A news item. DRAFT: nothing reads news files yet. See Docs/ContactFiles.md.
+#
+# An example of the "after" trigger: a hundred years after the Helios Lattice is finished, Sol celebrates.
+# If the Lattice never happens (Sol changed hands before year 20), this never happens either.
+
+id: sol-helios-centenary
+name: Helios Lattice centenary
+from: station star sol economy industrial
+network: solar-herald
+
+# A hundred years after the Helios Lattice event, counted from when it happened.
+trigger: after
+after: sol-helios-lattice 100 years
+
+delay-days: 1-10
+importance: normal
+reach: galaxy
+
+headline: A century of sunlight: Sol marks 100 years of the Helios Lattice
+body: {from} opened its centenary festival on {event-date}. The Lattice's first volunteer crews are remembered in a new garden deck planted with seeds from the original orbital orchards.
