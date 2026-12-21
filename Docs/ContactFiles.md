@@ -16,6 +16,8 @@ Assets/StreamingAssets/
 
 There are two kinds of ping. Price pings carry prices and have no files here. News pings carry news, and each file in News is one item a news ping can carry.
 
+Full worked example: `News/sol-helios-lattice.txt`, which uses every optional field.
+
 ## Shared rules (same as Goods and Economies)
 
 - One definition per file, `key: value` lines, `#` for comments. File name = id + `.txt`, lower case, words joined by `-`.
@@ -39,7 +41,7 @@ There are two kinds of ping. Price pings carry prices and have no files here. Ne
 |---|---|---|
 | `id`, `name` | no | Required. |
 | `parent` | no | Optional. |
-| `from` | yes | `station`, `ship` or `any`, then optional filters: `economy <id>`, `faction <id>`, `ship-kind <word>`. |
+| `from` | yes | `station`, `ship` or `any`, then optional filters: `star <name>`, `economy <id>`, `faction <id>`, `ship-kind <word>`. |
 | `weight` | no | Chance against others that fit, default 1. Seeded. |
 | `needs-standing` | no | **(proposal)** Least standing with the sender's faction. |
 
@@ -49,8 +51,9 @@ Placeholders in text: `{from}`, `{star}`, `{faction}`, `{target}`, `{good}`, `{q
 
 | Key | Repeat | Meaning |
 |---|---|---|
-| `trigger` | no | The event reported: `price-shock`, `border-change`, `station-founded` **(proposal)**, `station-lost`, `supernova`. |
-| `match` | yes | Narrows the trigger: `good <id>`, `direction up/down`, `economy <id>`, `faction <id>`. |
+| `trigger` | no | The event reported: `scheduled` (a fixed date, set with `at`), `price-shock`, `border-change`, `station-founded` **(proposal)**, `station-lost`, `supernova`. |
+| `at` | no | For `scheduled`: the date on the sender's clock, as `year:month:day`. |
+| `match` | yes | Narrows the trigger: `good <id>`, `direction up/down`, `economy <id>`, `faction <id>`, `faction founding` (the station's owner is still its founder). |
 | `delay-days` | no | **(proposal)** The range for the random wait between the event and the news ping, on the sender's clock: `delay-days 1-30`. |
 | `reach` | no | `system` or `galaxy`. Default `galaxy`. |
 | `access` | no | `free`, `local` or `all` (the two subscription tiers). Default `free`. |

@@ -1,0 +1,65 @@
+# A news item. DRAFT: nothing reads news files yet. See Docs/ContactFiles.md.
+#
+# Twenty years into the game, Sol finishes a community-built ring of solar collectors.
+# This example uses every optional field, so each line has a note above it saying what it does.
+
+# --- Who it is and where it comes from ---
+
+# The id must match the file name.
+id: sol-helios-lattice
+
+# A short name for lists and debug output. The player sees the headline, not this.
+name: Helios Lattice completed
+
+# Start from celebration.txt: big news, galaxy-wide and free. Lines below change or add to that.
+parent: celebration
+
+# Sent by a station in the Sol system with an Industrial economy, which is Earth Station.
+from: station star sol economy industrial
+
+# --- When it happens ---
+
+# A fixed date, not a reaction to something in the economy.
+trigger: scheduled
+
+# The date it happens, on the sender's own clock, as year:month:day.
+# 20:0:0 is the Year Day of year 20, twenty years after the game starts.
+at: 20:0:0
+
+# Only if Sol still belongs to the faction it started with. If Sol has changed hands by then, this never happens.
+match: faction founding
+
+# How likely this is picked against other news that fits. A one-off dated story has nothing to compete with, so 1.
+weight: 1
+
+# The news ping goes out a random 3 to 20 days after the event, on Sol's clock. It then takes years to cross the galaxy.
+delay-days: 3-20
+
+# --- Who hears it ---
+
+# Big news is free. This repeats the parent, only to show the line.
+importance: big
+
+# Sent to the whole galaxy, not just the Sol system.
+reach: galaxy
+
+# Anyone can read it. local or all would need that station's subscription.
+access: free
+
+# Only heard by a player with at least this standing with the sender's faction. 0 is where everyone starts.
+needs-standing: 0
+
+# --- What the player reads ---
+
+headline: Helios Lattice completed: Sol runs on sunlight
+body: As of {event-date}, the last collector of the Helios Lattice has been locked into orbit around {star}. The ring was built over twenty years by volunteer crews from every habitat in the system.
+body: Its power is shared freely with every station, farm and garden deck under {faction}. Reactor stocks are being retired, and the orbital orchards are expected to double their harvest.
+body: Celebrations at {from} run for a full month. Visiting crews are welcome.
+
+# --- What it does to the game ---
+
+# Cheap power makes food cheaper at Sol: 0.8 times the price, fading by half every 10 years.
+effect: price food x0.8 fade-years 10
+
+# The reactors are being retired, so isotopes fall too: 0.7 times, fading by half every 5 years.
+effect: price isotopes x0.7 fade-years 5
