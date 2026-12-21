@@ -63,8 +63,9 @@ Everything else about a broadcaster is open (see the end).
 
 | Key | Repeat | Meaning |
 |---|---|---|
-| `trigger` | no | The event reported: `scheduled` (a fixed date, set with `at`), `price-shock`, `border-change`, `station-founded` **(proposal)**, `station-lost`, `supernova`. |
+| `trigger` | no | Required. What makes the news happen. See the trigger list below. |
 | `at` | no | For `scheduled`: the date on the sender's clock, as `year:month:day`. |
+| `after` | no | For `after`: the id of another news item, then an optional wait, such as `after: sol-helios-lattice 100 years`. |
 | `match` | yes | Narrows the trigger: `good <id>`, `direction up/down`, `economy <id>`, `faction <id>`, `faction founding` (the station's owner is still its founder). |
 | `delay-days` | no | **(proposal)** The range for the random wait between the event and the news ping, on the sender's clock: `delay-days 1-30`. |
 | `network` | no | Required. The id of the broadcaster that sends it. Only its subscribers hear it, unless it is big news. |
@@ -73,6 +74,25 @@ Everything else about a broadcaster is open (see the end).
 | `headline` | no | Required. |
 | `body` | yes | Paragraphs. |
 | `effect` | yes | **(proposal)** A shock this news causes: `price <good> x<factor> fade-years <n>`. |
+
+### News triggers
+
+| Trigger | Fires when | Status |
+|---|---|---|
+| `scheduled` | A fixed date on the sender's clock, set with `at`. | Ready to build |
+| `after` | Another news item's event has happened, plus an optional wait, set with `after`. The wait counts from the moment the first event happened, not from when news of it arrived, so anyone can react to anything, centenaries included. If the first event never happens, this never happens. | Ready to build |
+| `station-founded` | The settlement wave founds a station. | Founding dates exist in code |
+| `station-lost` | A station dies out or is destroyed. | Future (supernovae, missions) |
+| `border-change` | A station changes owner. | Ownership changes exist in code |
+| `war-zone` | A station becomes contested. | The contested label exists in code |
+| `war-zone-ended` | A station stops being contested. | The contested label exists in code |
+| `faction-born` | A faction splits off a new one. | Splits exist in code |
+| `faction-died` | A faction dies out. | Exists in code |
+| `price-shock` | A station's price for a good jumps past a threshold. | Planned. Shocks do not exist yet |
+| `colony-ship-departed` | A colony ship leaves for a new system. | Designed, not built |
+| `colony-ship-arrived` | A colony ship reaches its new system. | Designed, not built |
+| `mission-completed` | The player finishes a mission. | Missions not built |
+| `supernova` | A seeded supernova goes off. | Future, open in the design doc |
 
 ## Missions
 
@@ -115,7 +135,7 @@ Trade, prices and docking already exist in code. Whether they move into files is
 1. Which clock a mission deadline runs on.
 2. What counts as big news.
 3. Does news cause price shocks, or only report them?
-4. Can the player learn of new stations from news, or only by radar on arrival?
+4. Can the player learn of new stations from news (`station-founded`), or only by radar on arrival?
 5. Standing thresholds for offers, and whether failing a mission costs anything.
 6. How the player accepts a mission, and where active missions are listed.
 7. What hails are for in play.

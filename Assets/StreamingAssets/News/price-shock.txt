@@ -3,7 +3,11 @@
 # id, name           as for goods and economies (news files do not use parent)
 # from               station, ship or any, then optional filters in any order: star <name>, economy <id>, faction <id>, ship-kind <word>
 # network            required: the broadcaster that sends it; only its subscribers hear it
-# trigger            the game event it reports: price-shock, border-change, station-founded, station-lost, supernova
+# trigger            what makes it happen: scheduled, after, station-founded, station-lost, border-change, war-zone,
+#                    war-zone-ended, faction-born, faction-died, price-shock, colony-ship-departed, colony-ship-arrived,
+#                    mission-completed, supernova (the standard says what each means)
+# at                 for scheduled: the date on the sender's clock, year:month:day
+# after              for after: another news item's id, then an optional wait, such as "100 years"
 # match              narrows the trigger, all lines must match: good <id>, direction up|down, economy <id>, faction <id>
 # importance         (proposal) big or normal
 # delay-days         (proposal) range for the random wait between the event and the news ping, on the sender's clock
