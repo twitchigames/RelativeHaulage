@@ -55,7 +55,7 @@ The bands have names, but they are semi-hidden: never shown as a rank, only as t
 | Key | Repeat | Meaning |
 |---|---|---|
 | `id`, `name` | no | Required. |
-| `parent` | no | Optional. Missions, comms and hails only: news files do not use it. |
+| `parent` | no | Optional. Missions, comms and hails only: news files do not use it. A file with no trigger, such as `Hails/traffic-base.txt`, is only a base and is never sent. |
 | `from` | yes | `station`, `ship` or `any`, then optional filters: `star <name>`, `economy <id>`, `faction <id>`, `ship-kind <word>`. |
 
 Placeholders in text: `{you}` (what the sender's faction calls the player at the player's standing), `{network}` (the broadcaster's name), `{from}`, `{star}`, `{faction}`, `{target}`, `{good}`, `{qty}`, `{credits}`, `{deadline}`, `{event-date}`.
@@ -161,19 +161,43 @@ Each comms file is one line in the comms menu. The menu is built from these file
 
 ## Hails
 
+A hail is a message a station or ship sends the player unasked. Full worked example: `Hails/traffic-control.txt`.
+
+### Hail kinds
+
+`kind` is a label the message log uses to group and mark hails. The game's behaviour comes from the trigger and match lines, so a mod can add a kind just by using a new word. A kind the game does not know shows as a general message.
+
+| Kind | For |
+|---|---|
+| `warning` | Hostile factions warning the player off, war zones, hazards. |
+| `traffic` | Traffic control near a station: approach speed, where to hold. |
+| `advert` | A station advertising its goods, services or missions to passing ships. |
+| `beacon` | A repeating navigation signal: a station's name and position. |
+
+Mission offers that arrive by hail are mission files with `offer-by: hail`, not hail files.
+
+### Hail keys
+
 | Key | Repeat | Meaning |
 |---|---|---|
-| `weight` | no | Chance against other hails that fit, default 1. Seeded. |
-| `trigger` | no | What makes the sender hail: `in-range` for now. |
-| `range` | no | A distance with its unit: `0.1 ly`, `100 au`. |
-| `text` | yes | The message. |
+| `kind` | no | See above. Default `general`. |
+| `weight` | no | Chance against other hails that fit at the same time, default 1. Seeded. |
+| `trigger` | no | Required. `in-range` (the sender sees the ship come within `range`) or `repeat` (sent every `every-days` to any ship in range). |
+| `range` | no | Required. A distance with its unit: `1 au`, `0.1 ly`. |
+| `every-days` | no | For `repeat`: days between sends on the sender's clock. |
+| `match` | yes | All must hold: `standing below <n>%`, `standing above <n>%`, `speed above <n> km/s` (the ship's closing speed), `war-zone`. |
+| `cooldown-days` | no | Not sent to the same ship again for this many days of the sender's clock. Default: once per approach. |
+| `text` | yes | Required. The message. |
+
+An `in-range` hail is late twice over: the sender sees the ship by its light, so it notices the ship late, and the hail then takes the light lag to come back. Close to a station both delays are tiny. Far out they are not.
+
+Hail placeholders, as well as the common ones: `{speed}` (the ship's closing speed), `{standoff}` (the autopilot standoff distance), and `{good}` in an advert (a good the station sells, picked from the seed).
 
 ## Open decisions
 
 1. What counts as big news.
 2. Does news cause price shocks, or only report them?
 3. Can the player learn of new stations from news (`station-founded`), or only by radar on arrival?
-4. What hails are for in play.
-5. How long the random wait before a news ping can be, and whether each news file sets its own range or one range covers all news.
-6. Broadcasters: what a subscription costs, which clock it runs on, what each one covers, and which broadcasters exist.
-7. The standing band edges and the terms of address in `Standing/default.txt` are a first draft.
+4. How long the random wait before a news ping can be, and whether each news file sets its own range or one range covers all news.
+5. Broadcasters: what a subscription costs, which clock it runs on, what each one covers, and which broadcasters exist.
+6. The standing band edges and the terms of address in `Standing/default.txt` are a first draft.
