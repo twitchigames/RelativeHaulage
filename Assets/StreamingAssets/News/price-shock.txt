@@ -1,8 +1,8 @@
 # A news item, sent out as a news ping. DRAFT: nothing reads news files yet. Docs/ContactFiles.md has the full standard, and keys marked (proposal) there
 # are waiting for a design decision.
 # id, name, parent   as for goods and economies
-# from               station, ship or any, then optional filters in any order: economy <id>, faction <id>, ship-kind <word>
-# weight             how likely it is picked against other items that fit, default 1
+# from               station, ship or any, then optional filters in any order: star <name>, economy <id>, faction <id>, ship-kind <word>
+# network            (proposal, future) a news broadcaster the player must be subscribed to
 # trigger            the game event it reports: price-shock, border-change, station-founded, station-lost, supernova
 # match              narrows the trigger, all lines must match: good <id>, direction up|down, economy <id>, faction <id>
 # importance         (proposal) big or normal

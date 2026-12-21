@@ -42,8 +42,6 @@ Full worked example: `News/sol-helios-lattice.txt`, which uses every optional fi
 | `id`, `name` | no | Required. |
 | `parent` | no | Optional. |
 | `from` | yes | `station`, `ship` or `any`, then optional filters: `star <name>`, `economy <id>`, `faction <id>`, `ship-kind <word>`. |
-| `weight` | no | Chance against others that fit, default 1. Seeded. |
-| `needs-standing` | no | **(proposal)** Least standing with the sender's faction. |
 
 Placeholders in text: `{from}`, `{star}`, `{faction}`, `{target}`, `{good}`, `{qty}`, `{credits}`, `{deadline}`, `{event-date}`.
 
@@ -55,6 +53,7 @@ Placeholders in text: `{from}`, `{star}`, `{faction}`, `{target}`, `{good}`, `{q
 | `at` | no | For `scheduled`: the date on the sender's clock, as `year:month:day`. |
 | `match` | yes | Narrows the trigger: `good <id>`, `direction up/down`, `economy <id>`, `faction <id>`, `faction founding` (the station's owner is still its founder). |
 | `delay-days` | no | **(proposal)** The range for the random wait between the event and the news ping, on the sender's clock: `delay-days 1-30`. |
+| `network` | no | **(proposal, future)** The id of a news broadcaster. Only a player subscribed to it hears the item. Leave out for news anyone can hear. Broadcasters are not designed yet. |
 | `reach` | no | `system` or `galaxy`. Default `galaxy`. |
 | `access` | no | `free`, `local` or `all` (the two subscription tiers). Default `free`. |
 | `importance` | no | **(proposal)** `big` or `normal`. Big news is free; what counts as big is open. |
@@ -66,6 +65,8 @@ Placeholders in text: `{from}`, `{star}`, `{faction}`, `{target}`, `{good}`, `{q
 
 | Key | Repeat | Meaning |
 |---|---|---|
+| `weight` | no | Chance against other missions that fit, default 1. Seeded. |
+| `needs-standing` | no | **(proposal)** Least standing with the sender's faction before it is offered. |
 | `offer-by` | yes | **(proposal)** `comms` (listed when the player asks the station) or `hail` (sent unasked). |
 | `offer` | yes | Required. Offer text. |
 | `objective` | yes | Required. `deliver <qty> <good>`, `fetch <qty> <good>`, `visit`. All must be done. |
@@ -91,6 +92,7 @@ Trade, prices and docking already exist in code. Whether they move into files is
 
 | Key | Repeat | Meaning |
 |---|---|---|
+| `weight` | no | Chance against other hails that fit, default 1. Seeded. |
 | `trigger` | no | What makes the sender hail: `in-range` for now. |
 | `range` | no | A distance with its unit: `0.1 ly`, `100 au`. |
 | `text` | yes | The message. |
@@ -105,3 +107,4 @@ Trade, prices and docking already exist in code. Whether they move into files is
 6. How the player accepts a mission, and where active missions are listed.
 7. What hails are for in play.
 8. How long the random wait before a news ping can be, and whether each news file sets its own range or one range covers all news.
+9. Several news broadcasters to subscribe to (`network`): who they are, and how they sit beside the per-station `local` and `all` subscriptions in `access`.

@@ -1,7 +1,8 @@
 # A mission type: a template the game fills in from the seed when a sender makes an offer.
 # DRAFT: nothing reads mission files yet. Docs/ContactFiles.md has the full standard, and keys marked (proposal) there are waiting
 # for a design decision (missions are still open in GitHub issue #12).
-# id, name, parent, from, weight   as for news
+# id, name, parent, from   as for news
+# weight           how likely it is picked against other missions that fit, default 1
 # offer-by         (proposal) comms (listed when the player asks the station) or hail (sent unasked), one line each
 # needs-standing   (proposal) the least standing with the sender's faction before it is offered
 # offer            the offer text, one paragraph per line

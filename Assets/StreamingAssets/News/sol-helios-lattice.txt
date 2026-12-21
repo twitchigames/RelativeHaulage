@@ -29,9 +29,6 @@ at: 20:0:0
 # Only if Sol still belongs to the faction it started with. If Sol has changed hands by then, this never happens.
 match: faction founding
 
-# How likely this is picked against other news that fits. A one-off dated story has nothing to compete with, so 1.
-weight: 1
-
 # The news ping goes out a random 3 to 20 days after the event, on Sol's clock. It then takes years to cross the galaxy.
 delay-days: 3-20
 
@@ -46,8 +43,8 @@ reach: galaxy
 # Anyone can read it. local or all would need that station's subscription.
 access: free
 
-# Only heard by a player with at least this standing with the sender's faction. 0 is where everyone starts.
-needs-standing: 0
+# Only heard by a player subscribed to this news broadcaster. Broadcasters are a future idea; leave this out for news anyone can hear.
+network: solar-herald
 
 # --- What the player reads ---
 
