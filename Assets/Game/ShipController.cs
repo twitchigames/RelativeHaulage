@@ -68,11 +68,9 @@ public class ShipController : MonoBehaviour
     [Range(0f, 1f)] public float factionDeathChance = 0.25f;
     [Tooltip("Contested Margin: A station is on a contested border (a war zone) when the leading faction's pull beats the runner-up's by less than this fraction.")]
     [Range(0.01f, 0.5f)] public float contestedMargin = 0.12f;
-    [Tooltip("Max Price Effect: The most a faction's standing can move prices, as a fraction. 0.03 is three per cent.")]
+    [Tooltip("Max Price Effect: The most a faction's standing can move prices, as a fraction, reached at 0% and at 150% standing. 0.03 is three per cent.")]
     [Range(0f, 0.2f)] public float maxPriceEffect = 0.03f;
-    [Tooltip("Relation Scale: How much standing it takes to get most of the price effect.")]
-    public float relationScale = 10f;
-    [Tooltip("Test Relation: A temporary test aid, added to the standing with every faction until missions exist. Try -20 and +20 to see the price effect.")]
+    [Tooltip("Test Relation: A temporary test aid, in percentage points, added to the standing with every faction until missions exist. Standing starts at 50% (neutral) and is kept between 0% and 150%. Try -45 (hostile) and +100 (the top) to see the price effect.")]
     public float testRelation = 0f;
 
     [Header("Power")]
@@ -253,10 +251,15 @@ public class ShipController : MonoBehaviour
     public FactionRelations Relations { get; private set; }
 
     /// <summary>
-    /// The player's standing with a faction, including the temporary test value. A placeholder until missions exist: standing
-    /// already moves prices (see FactionRelations), but nothing in play changes it yet, so only Test Relation moves it.
+    /// The player's standing with a faction in per cent, including the temporary test value, kept between 0% and 150%. A
+    /// placeholder until missions exist: standing already moves prices (see FactionRelations), but nothing in play changes it
+    /// yet, so only Test Relation moves it.
     /// </summary>
-    public double StandingWith(int faction) { return Relations == null || faction < 0 ? 0.0 : Relations.Get(faction) + testRelation; }
+    public double StandingWith(int faction)
+    {
+        if (Relations == null || faction < 0) return FactionRelations.Neutral;
+        return FactionRelations.Clamp(Relations.Get(faction) + testRelation);
+    }
     private PowerState _lastPowerState;
 
     private PowerSettings PowerSettingsFromInspector()
@@ -297,7 +300,7 @@ public class ShipController : MonoBehaviour
     public void ResetShip()
     {
         Power = new PowerSystem(PowerSettingsFromInspector());
-        Relations = new FactionRelations(maxPriceEffect, relationScale);
+        Relations = new FactionRelations(maxPriceEffect);
         _lastPowerState = PowerState.Normal;
         Hold = new CargoHold(startingCredits, holdCapacity);
         Inventory = new StationInventory(holdCapacity, stationStockPerHold, stockHalfLifeYears, priceImpact);
