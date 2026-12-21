@@ -1,17 +1,18 @@
 # A mission type: a template the game fills in from the seed when a sender makes an offer.
 # DRAFT: nothing reads mission files yet. Docs/ContactFiles.md has the full standard, and keys marked (proposal) there are waiting
-# for a design decision (missions are still open in GitHub issue #12).
+# for a design decision. Missions/perishable-courier.txt is the fully explained example.
 # id, name, parent, from   as for news
 # weight           how likely it is picked against other missions that fit, default 1
-# offer-by         (proposal) comms (listed when the player asks the station) or hail (sent unasked), one line each
+# offer-by         comms (listed in the station's comms menu) or hail (sent unasked), one line each
 # needs-standing   (proposal) the least standing with the sender's faction before it is offered
 # offer            the offer text, one paragraph per line
-# objective        one line each, all must be done: deliver <qty> <good>, fetch <qty> <good>, visit
+# objective        one line each, all must be done: deliver <qty> <good>, carry <qty> <good>, fetch <qty> <good>, visit
 # target           here, station, station economy <id>, star, then optionally "within <n> ly"
 # deadline-days    days to complete; leave out for no deadline
-# deadline-clock   (proposal) giver or ship
+# deadline-clock   giver (default) or ship
+# deposit          credits held on accepting, returned on success, lost on failure
 # reward           one line each: credits <n> or <min>-<max>, standing <n>, standing <faction> <n>, good <qty> <good>, influence
-# penalty          (proposal) the same words as reward, for failing or giving up
+# penalty          the same words as reward, for failing or giving up
 # accept-reply     what the sender says once it hears the player accept
 # done-reply       what the sender says once the mission is done
 # Every reply, and the reward itself, reaches the player with the light lag.

@@ -96,19 +96,39 @@ Everything else about a broadcaster is open (see the end).
 
 ## Missions
 
+A mission type is a template. The game fills in the giver, the target and the numbers from the seed when it makes an offer. Full worked example: `Missions/perishable-courier.txt`.
+
+How a mission runs:
+
+1. **Offer.** A station lists the offer in its comms menu (`offer-by: comms`), or the offer comes to the player unasked as a hail (`offer-by: hail`). A mission can allow both.
+2. **Accept.** The player sends an acceptance back to the giver. It is a request with the light lag, like trade. The mission starts only when the giver's `accept-reply` reaches the ship. Any `deposit` is held when the acceptance is sent, the same way a trade order holds its credits.
+3. **Track.** Active missions are listed on a Missions page of the ship readout (Tab), beside Ship, Trade, Pings and News.
+4. **Finish.** When every objective is done, the reward comes back from the giver with the light lag, along with the `done-reply`. Failing or abandoning brings the `penalty` instead.
+
 | Key | Repeat | Meaning |
 |---|---|---|
 | `weight` | no | Chance against other missions that fit, default 1. Seeded. |
-| `needs-standing` | no | **(proposal)** Least standing with the sender's faction before it is offered. |
-| `offer-by` | yes | **(proposal)** `comms` (listed when the player asks the station) or `hail` (sent unasked). |
+| `needs-standing` | no | **(proposal)** Least standing with the giver's faction before it is offered. The numbers are open. |
+| `offer-by` | yes | `comms` (listed in the station's comms menu) or `hail` (sent to the player unasked). At least one. |
 | `offer` | yes | Required. Offer text. |
-| `objective` | yes | Required. `deliver <qty> <good>`, `fetch <qty> <good>`, `visit`. All must be done. |
+| `objective` | yes | Required. One of the objectives below. All must be done. |
 | `target` | no | `here`, `station`, `station economy <id>`, `star`, optionally `within <n> ly`. Default `here`. |
 | `deadline-days` | no | Leave out for no deadline. |
-| `deadline-clock` | no | **(proposal)** `giver` or `ship`. |
+| `deadline-clock` | no | `giver` (the default, like loans) or `ship`. Use `ship` when the deadline is about the player's own trip, such as a perishable package that ages on the ship's clock. |
+| `deposit` | no | Credits held when the player accepts. Returned with the reward on success, lost on failure. |
 | `reward` | yes | `credits <n>` or `<min>-<max>`, `standing <n>`, `standing <faction> <n>`, `good <qty> <good>`, `influence` (writes the faction influence log). |
-| `penalty` | yes | **(proposal)** Same words as reward. |
-| `accept-reply`, `done-reply` | no | What the sender says back. Arrives with the light lag. |
+| `penalty` | yes | What failing or abandoning costs, in the same words as reward: `standing -<n>`, `credits -<n>`, and so on. Leave out for no penalty beyond losing any deposit. |
+| `accept-reply` | no | What the giver says when it hears the acceptance. |
+| `done-reply` | no | What the giver says when the mission is done. |
+
+### Mission objectives
+
+| Objective | Meaning |
+|---|---|
+| `deliver <qty> <good>` | Bring goods the player sources themselves to the target. |
+| `carry <qty> <good>` | The giver puts the goods in the player's hold when the mission starts, and the player takes them to the target. They age on the ship's clock like any cargo. Losing or selling them fails the mission. |
+| `fetch <qty> <good>` | Buy at the target and bring them back to the giver. |
+| `visit` | Come into contact with the target. |
 
 ## Comms
 
@@ -132,12 +152,10 @@ Trade, prices and docking already exist in code. Whether they move into files is
 
 ## Open decisions
 
-1. Which clock a mission deadline runs on.
-2. What counts as big news.
-3. Does news cause price shocks, or only report them?
-4. Can the player learn of new stations from news (`station-founded`), or only by radar on arrival?
-5. Standing thresholds for offers, and whether failing a mission costs anything.
-6. How the player accepts a mission, and where active missions are listed.
-7. What hails are for in play.
-8. How long the random wait before a news ping can be, and whether each news file sets its own range or one range covers all news.
-9. Broadcasters: what a subscription costs, which clock it runs on, what each one covers, and which broadcasters exist.
+1. What counts as big news.
+2. Does news cause price shocks, or only report them?
+3. Can the player learn of new stations from news (`station-founded`), or only by radar on arrival?
+4. Standing thresholds for mission offers.
+5. What hails are for in play.
+6. How long the random wait before a news ping can be, and whether each news file sets its own range or one range covers all news.
+7. Broadcasters: what a subscription costs, which clock it runs on, what each one covers, and which broadcasters exist.

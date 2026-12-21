@@ -1,0 +1,69 @@
+# A mission type. DRAFT: nothing reads mission files yet. See Docs/ContactFiles.md.
+#
+# A farm station hands the player a crate of fresh food to rush to a mining station that is short of it.
+# The food ages on the ship's clock, so the deadline does too.
+# This example uses every optional field except parent, so each line has a note above it saying what it does.
+# (For parent, see delivery-urgent.txt, which builds on delivery.txt.)
+
+# --- Who it is and who offers it ---
+
+# The id must match the file name.
+id: perishable-courier
+
+# A short name for lists and debug output. The player sees the offer text, not this.
+name: Perishable courier
+
+# Offered by any farm station.
+from: station economy farm
+
+# How likely this is picked against other missions that fit. Below 1, so it turns up less often than an ordinary delivery.
+weight: 0.5
+
+# Only offered once the player's standing with the farm's faction is at least 5. (The numbers here are still open.)
+needs-standing: 5
+
+# --- How the offer reaches the player ---
+
+# Listed in the farm's comms menu when the player asks.
+offer-by: comms
+
+# Also sent to the player unasked as a hail, when the player comes within the farm's hail range.
+offer-by: hail
+
+offer: {from} has {qty} crates of fresh {good} for the miners at {target}. They spoil fast, so we need a quick ship. Get them there within {deadline} of your own time and we will pay {credits} credits.
+offer: We ask a deposit of 100 credits, returned with your pay.
+
+# --- What the player has to do ---
+
+# The farm puts 10 food in the player's hold when the mission starts. The player takes it to the target.
+objective: carry 10 food
+
+# A mining station within 15 light-years of the farm.
+target: station economy mining within 15 ly
+
+# 120 days to deliver.
+deadline-days: 120
+
+# Counted on the ship's clock, because the food spoils on the ship's clock. A fast ship gains nothing in galaxy time.
+deadline-clock: ship
+
+# 100 credits held when the player sends the acceptance. Returned with the reward on success, lost on failure.
+deposit: 100
+
+# --- What happens at the end ---
+
+# On success: 400 to 700 credits, rolled from the seed, and 3 standing with the farm's faction.
+reward: credits 400-700
+reward: standing 3
+
+# The target station leans toward the farm's faction from the moment the mission is completed.
+reward: influence
+
+# On failure or giving up: the deposit is lost, plus 2 standing with the farm's faction.
+penalty: standing -2
+
+# What the farm says once it hears the player accept. It arrives with the light lag, and the mission starts then.
+accept-reply: Crates are loading into your hold now. Fly fast: they will not keep.
+
+# What the farm says once the food is delivered, along with the reward.
+done-reply: The miners at {target} send their thanks. Your pay and deposit are on their way.
