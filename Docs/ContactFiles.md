@@ -45,13 +45,14 @@ Full worked example: `News/sol-helios-lattice.txt`, which uses every optional fi
 | `parent` | no | Optional. |
 | `from` | yes | `station`, `ship` or `any`, then optional filters: `star <name>`, `economy <id>`, `faction <id>`, `ship-kind <word>`. |
 
-Placeholders in text: `{from}`, `{star}`, `{faction}`, `{target}`, `{good}`, `{qty}`, `{credits}`, `{deadline}`, `{event-date}`.
+Placeholders in text: `{network}` (the broadcaster's name), `{from}`, `{star}`, `{faction}`, `{target}`, `{good}`, `{qty}`, `{credits}`, `{deadline}`, `{event-date}`.
 
 ## Broadcasters
 
 | Key | Repeat | Meaning |
 |---|---|---|
 | `id`, `name` | no | Required. |
+| `promo` | yes | A call to action shown under big news for a player who is not subscribed, such as `This news brought to you by {network}. Subscribe for more.` One line is picked from the seed for each item. |
 
 Everything else about a broadcaster is open (see the end).
 
@@ -66,9 +67,9 @@ Everything else about a broadcaster is open (see the end).
 | `at` | no | For `scheduled`: the date on the sender's clock, as `year:month:day`. |
 | `match` | yes | Narrows the trigger: `good <id>`, `direction up/down`, `economy <id>`, `faction <id>`, `faction founding` (the station's owner is still its founder). |
 | `delay-days` | no | **(proposal)** The range for the random wait between the event and the news ping, on the sender's clock: `delay-days 1-30`. |
-| `network` | no | Required. The id of the broadcaster that sends it. Only a player subscribed to that broadcaster hears it. |
+| `network` | no | Required. The id of the broadcaster that sends it. Only its subscribers hear it, unless it is big news. |
 | `reach` | no | `system` or `galaxy`. Default `galaxy`. |
-| `importance` | no | **(proposal)** `big` or `normal`. Big news is free; what counts as big is open. |
+| `importance` | no | `big` or `normal`. Big news lands in every player's news box, subscribed or not, with one of the broadcaster's `promo` lines under it. Normal news reaches subscribers only. What counts as big is open. Default `normal`. |
 | `headline` | no | Required. |
 | `body` | yes | Paragraphs. |
 | `effect` | yes | **(proposal)** A shock this news causes: `price <good> x<factor> fade-years <n>`. |
@@ -120,4 +121,3 @@ Trade, prices and docking already exist in code. Whether they move into files is
 7. What hails are for in play.
 8. How long the random wait before a news ping can be, and whether each news file sets its own range or one range covers all news.
 9. Broadcasters: what a subscription costs, which clock it runs on, what each one covers, and which broadcasters exist.
-10. Big news is free in the design doc. Is that a free broadcaster, or free items on paid ones?

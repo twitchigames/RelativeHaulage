@@ -34,13 +34,14 @@ delay-days: 3-20
 
 # --- Who hears it ---
 
-# Big news. Whether big news is free to hear is open. This repeats the parent, only to show the line.
+# Big news lands in every player's news box, subscribed or not, with one of The Solar Herald's promo lines under it.
+# This repeats the parent, only to show the line.
 importance: big
 
 # Sent to the whole galaxy, not just the Sol system.
 reach: galaxy
 
-# The broadcaster that sends it (Broadcasters/solar-herald.txt). Only its subscribers hear it.
+# The broadcaster that sends it (Broadcasters/solar-herald.txt). Only its subscribers hear normal news; big news reaches everyone.
 # Its AI at Earth Station picks up the story and fires it out.
 network: solar-herald
 

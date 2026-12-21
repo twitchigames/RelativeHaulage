@@ -6,7 +6,11 @@
 #
 # id     must match the file name; news files name it in their "network:" line
 # name   what the player sees
+# promo  a call to action shown under big news for a player who is not subscribed; one line is picked from the seed
 # What else a broadcaster has (subscription cost, which clock the subscription runs on, what it covers) is open.
 
 id: solar-herald
 name: The Solar Herald
+promo: This news brought to you by {network}. Subscribe for more great news like this.
+promo: Heard it here first? Hear it all first. Subscribe to {network} at any station.
+promo: {network}: the galaxy's news at the speed of light. Ask any station about a subscription.
