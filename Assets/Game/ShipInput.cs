@@ -10,7 +10,8 @@ public enum Ctl
     PointPrograde, PointRetrograde,
     TimeSlower, TimeFaster,
     TargetAtNose, TargetNext, TargetPrevious, TargetClear,
-    FilterToggle, FilterReset, Autopilot, BrakeToTarget, Comms,
+    FilterToggle, FilterReset, AutopilotMenu, Comms,
+    ReactionForward, ReactionBack, ReactionLeft, ReactionRight, ReactionUp, ReactionDown,
     RearView, Help, Mute, DebugOverlay
 }
 
@@ -44,8 +45,13 @@ public static class ShipInput
             case Ctl.FilterToggle: return Key.Z;
             case Ctl.FilterReset: return Key.U;
             case Ctl.Comms: return Key.C;
-            case Ctl.Autopilot: return Key.N;
-            case Ctl.BrakeToTarget: return Key.H;
+            case Ctl.AutopilotMenu: return Key.P;
+            case Ctl.ReactionForward: return Key.H;
+            case Ctl.ReactionBack: return Key.N;
+            case Ctl.ReactionLeft: return Key.J;
+            case Ctl.ReactionRight: return Key.L;
+            case Ctl.ReactionUp: return Key.I;
+            case Ctl.ReactionDown: return Key.K;
             case Ctl.RearView: return Key.V;
             case Ctl.Help: return Key.F1;
             case Ctl.Mute: return Key.F2;

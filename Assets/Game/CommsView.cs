@@ -59,6 +59,7 @@ public class CommsView : MonoBehaviour
         if (_ship == null || _ship.Ship == null || _ship.Stations == null) return;
 
         if (ShipInput.Pressed(Ctl.Comms)) Menu.Toggle();
+        if (ShipInput.Pressed(Ctl.AutopilotMenu)) Menu.ToggleAutopilot();
         int talkingTo = TalkingTo;
         Menu.TradeEnabled = talkingTo >= 0 && DistanceKm(talkingTo) <= _ship.tradeRangeKm;
         if (Menu.IsOpen) ReadKeys();
@@ -69,6 +70,13 @@ public class CommsView : MonoBehaviour
     private void ReadKeys()
     {
         if (ShipInput.PressedMenuKey(MenuKey.Escape)) { Menu.Back(); return; }
+        if (Menu.Page == MenuPage.Autopilot)
+        {
+            // The autopilot page is about the ship, so it needs no station.
+            int pick = ShipInput.PressedDigit();
+            if (pick >= 0) ActAutopilot(Menu.Press(pick, null, null));
+            return;
+        }
         int st = TalkingTo;
         if (st < 0) return;
 
@@ -96,6 +104,11 @@ public class CommsView : MonoBehaviour
     {
         if (!Menu.IsOpen || choice == NoChoice) return;
         if (choice == 0) { Menu.Back(); return; }
+        if (Menu.Page == MenuPage.Autopilot)
+        {
+            if (choice >= 1 && choice <= 3) ActAutopilot(Menu.Press(choice, null, null));
+            return;
+        }
         int st = TalkingTo;
         if (st < 0) return;
 
@@ -123,6 +136,16 @@ public class CommsView : MonoBehaviour
         var limits = new double[goods.Length];
         for (int i = 0; i < goods.Length; i++) limits[i] = p.Exists ? p.Ask(goods[i]) : 0.0;
         return limits;
+    }
+
+    private void ActAutopilot(MenuAction action)
+    {
+        switch (action)
+        {
+            case MenuAction.AutopilotFly: _ship.StartAutopilot(); break;
+            case MenuAction.AutopilotStop: _ship.StartBrakeToTarget(); break;
+            case MenuAction.AutopilotOff: _ship.CancelAutopilot(); break;
+        }
     }
 
     private void Act(MenuAction action, int st)
@@ -302,6 +325,19 @@ public class CommsView : MonoBehaviour
     /// <summary>The lines the panel draws, top to bottom. Cleared and refilled by the caller each frame.</summary>
     public void BuildLines(List<Line> o)
     {
+        if (Menu.Page == MenuPage.Autopilot)
+        {
+            o.Add(new Line("AUTOPILOT", LineStyle.Bright));
+            o.Add(new Line(_ship.HasTarget ? "TARGET " + _ship.TargetName.ToUpperInvariant() : "NO TARGET", _ship.HasTarget ? LineStyle.Dim : LineStyle.Warn));
+            o.Add(new Line(_ship.AutopilotOn ? (_ship.AutopilotStopOnly ? "BRAKING TO REST" : "FLYING TO THE TARGET") : "AUTOPILOT OFF", LineStyle.Dim));
+            o.Add(new Line("", LineStyle.Dim));
+            o.Add(new Line("1  FLY TO THE TARGET", _ship.HasTarget ? LineStyle.Normal : LineStyle.Disabled, _ship.HasTarget ? 1 : NoChoice));
+            o.Add(new Line("2  STOP RELATIVE TO THE TARGET", _ship.HasTarget ? LineStyle.Normal : LineStyle.Disabled, _ship.HasTarget ? 2 : NoChoice));
+            o.Add(new Line("3  SWITCH THE AUTOPILOT OFF", _ship.AutopilotOn ? LineStyle.Normal : LineStyle.Disabled, _ship.AutopilotOn ? 3 : NoChoice));
+            o.Add(new Line("P, 0 OR ESC TO CLOSE", LineStyle.Dim, 0));
+            return;
+        }
+
         int st = TalkingTo;
         if (st < 0)
         {

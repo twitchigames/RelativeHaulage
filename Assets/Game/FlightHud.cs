@@ -118,7 +118,7 @@ public class FlightHud : MonoBehaviour
                          : pw.State == PowerState.SafeMode ? "SAFE MODE: capacitor cannot cover the overdraw"
                          : "LIFE SUPPORT FAILED";
             _sb.AppendLine("POWER         " + FormatWatts(pw.OutputWatts) + " out, " + FormatWatts(pw.LoadWatts) + " load (shield " + FormatWatts(pw.ShieldWatts)
-                           + ")   " + state);
+                           + ", reaction drives " + FormatWatts(pw.ReactionWatts) + ")   " + state);
             _sb.AppendLine("CAPACITOR     " + Bar((float)pw.CapacitorFraction) + " " + (pw.CapacitorFraction * 100.0).ToString("F0") + " %"
                            + "   REACTOR  " + (pw.OutputWatts / pw.Settings.ReactorWatts * 100.0).ToString("F1") + " % of new, "
                            + pw.YearsUntilDeath.ToString("F0") + " ship years to life-support limit"

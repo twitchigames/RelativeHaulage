@@ -641,7 +641,8 @@ public class HudPanels : MonoBehaviour
         if (_textTick)
         {
             HudStyle.SetText(_throttlePct, (Mathf.Abs(_ship.Throttle) * 100f).ToString("F0") + " %");
-            HudStyle.SetText(_throttleG, _ship.AccelerationG.ToString("F1") + " g");
+            HudStyle.SetText(_throttleG, _ship.AccelerationG.ToString("F1") + " g"
+                                         + (_ship.ReactionLevel > 0f ? "  +" + _ship.ReactionAccelerationG.ToString("F1") + " RCS" : ""));
         }
 
         RefreshShip(shipYears);
