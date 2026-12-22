@@ -126,7 +126,7 @@ namespace RelativisticTrader.Core
         /// <summary>Goes up each time the catalogue is replaced, so anything cached from it can tell it is stale.</summary>
         public static int Version { get; private set; }
 
-        /// <summary>Things that were wrong in the files at the last load (a bad number, an unknown key). Bad definitions are skipped.</summary>
+        /// <summary>Things that were wrong in the files at the last load (a bad number, an unknown key), and what was used instead. Nothing is dropped.</summary>
         public static IList<string> Problems { get { return _problems; } }
 
         public static bool TryFind(string id, out Good good)
@@ -277,12 +277,13 @@ namespace RelativisticTrader.Core
             foreach (string id in new List<string>(goods.Keys))
                 ResolveGood(id, goods, done, new List<string>(), problems);
 
-            // A good with a parent was allowed to leave its price out. If it still has none, there was nothing to inherit.
+            // A good with a parent was allowed to leave its price out. If it still has none, there was nothing to inherit, so it
+            // gets a fitting price made from its id. Nothing is dropped.
             foreach (string id in new List<string>(goods.Keys))
                 if (goods[id].Price <= 0.0)
                 {
-                    problems.Add("Good '" + id + "' has no price, and neither has anything it is built on (skipped).");
-                    goods.Remove(id);
+                    goods[id].Price = FallbackPrice(goods[id].Hash);
+                    problems.Add("Good '" + id + "' has no price, and neither has anything it is built on, so " + goods[id].Price.ToString("F0", CultureInfo.InvariantCulture) + " is used.");
                 }
         }
 
@@ -349,6 +350,38 @@ namespace RelativisticTrader.Core
             return h;
         }
 
+        // A number from 0 up to 1 from a good's hash and a purpose, so a fallback value is the same every game.
+        private static double Seeded(uint hash, int salt) { return Market.Hash(hash ^ Market.Hash((uint)salt + 0x9E3779B9u)) / 4294967296.0; }
+
+        /// <summary>A fitting price for a good whose file gives none that can be used: 10 to 1,000 credits, picked from its id.</summary>
+        public static double FallbackPrice(uint hash) { return Math.Round(10.0 * Math.Pow(100.0, Seeded(hash, 1))); }
+
+        /// <summary>A fitting shelf life for a good whose spoils-in-days cannot be read: 100 to 1,000 days, picked from its id.</summary>
+        public static double FallbackShelfLife(uint hash) { return Math.Round(100.0 + 900.0 * Seeded(hash, 2)); }
+
+        // An id for a definition whose id is missing or has characters an id cannot have: the id or the file name, cleaned, or
+        // failing that one made from the file's text. Nothing is dropped for a bad id.
+        private static string MakeId(string idText, string fallbackId, string text, string source, List<string> problems)
+        {
+            string id = CleanId(idText ?? fallbackId);
+            if (id != null) return id;
+            foreach (string raw in new[] { idText, fallbackId })
+            {
+                var sb = new System.Text.StringBuilder();
+                foreach (char c in (raw ?? "").Trim().ToLowerInvariant())
+                    sb.Append(char.IsLetterOrDigit(c) || c == '-' || c == '_' ? c : '-');
+                string cleaned = sb.ToString().Trim('-');
+                if (cleaned.Length > 0)
+                {
+                    problems.Add(source + ": the id may only have letters, digits, - and _, so '" + cleaned + "' is used.");
+                    return cleaned;
+                }
+            }
+            string made = "unnamed-" + HashOf(text ?? "").ToString("x8");
+            problems.Add(source + ": no id could be read, so '" + made + "' is used.");
+            return made;
+        }
+
         /// <summary>
         /// Reads the value of an affinity line: an economy id, then either one number (both factors, with the usual gap either
         /// side) or "sells" and/or "buys" each followed by a number. Spaces, commas and colons all separate words.
@@ -391,12 +424,15 @@ namespace RelativisticTrader.Core
             return true;
         }
 
-        /// <summary>Reads one good. Returns null, with the reason added to problems, if it cannot be used.</summary>
+        /// <summary>
+        /// Reads one good. Nothing is dropped: a bad line is reported and ignored, and a price or shelf life that cannot be read
+        /// is replaced with a fitting one made from the id, also reported. Never returns null.
+        /// </summary>
         public static GoodDef ParseGood(string text, string fallbackId, string source, List<string> problems)
         {
             var def = new GoodDef();
             string idText = null;
-            bool bad = false;
+            bool badPrice = false, badShelfLife = false;
             string[] lines = Lines(text);
             for (int n = 0; n < lines.Length; n++)
             {
@@ -419,19 +455,19 @@ namespace RelativisticTrader.Core
                         break;
                     }
                     case "price":
-                        if (Number(value, out number) && number > 0.0) { def.Price = number; def.PriceSet = true; }
-                        else { problems.Add(Where(source, n) + "price must be a number above zero."); bad = true; }
+                        if (Number(value, out number) && number > 0.0) { def.Price = number; def.PriceSet = true; badPrice = false; }
+                        else badPrice = true;
                         break;
                     case "spoils-in-days":
-                        if (Number(value, out number) && number >= 0.0) { def.ShelfLifeDays = number; def.ShelfLifeSet = true; }
-                        else { problems.Add(Where(source, n) + "spoils-in-days must be zero (never) or more."); bad = true; }
+                        if (Number(value, out number) && number >= 0.0) { def.ShelfLifeDays = number; def.ShelfLifeSet = true; badShelfLife = false; }
+                        else badShelfLife = true;
                         break;
                     case "affinity":
                     {
                         string economyId;
                         PriceFactors factors;
                         if (ParseAffinity(value, out economyId, out factors)) def.Affinity[economyId] = factors;
-                        else { problems.Add(Where(source, n) + "affinity must look like 'economy-id buys 1.5 sells 1.2' or 'economy-id 1.2', with factors above zero."); bad = true; }
+                        else problems.Add(Where(source, n) + "affinity must look like 'economy-id buys 1.5 sells 1.2' or 'economy-id 1.2', with factors above zero (line ignored).");
                         break;
                     }
                     default:
@@ -440,18 +476,31 @@ namespace RelativisticTrader.Core
                 }
             }
 
-            string id = CleanId(idText ?? fallbackId);
-            if (id == null) { problems.Add(source + ": the id is missing or has characters other than letters, digits, - and _."); return null; }
-            if (def.Price <= 0.0 && def.Parent.Length == 0 && !bad) { problems.Add(source + ": a price is required."); bad = true; }
-            if (bad) return null;
-
+            string id = MakeId(idText, fallbackId, text, source, problems);
             def.Id = id;
             if (string.IsNullOrEmpty(def.Name)) def.Name = id;
             def.Hash = HashOf(id);
+
+            // A good with a parent may leave its price out and take the parent's. Without one it gets a fitting price now.
+            if (!def.PriceSet && def.Parent.Length == 0)
+            {
+                def.Price = FallbackPrice(def.Hash);
+                def.PriceSet = true;
+                problems.Add(source + ": " + (badPrice ? "the price is not a number above zero" : "no price") + ", so "
+                             + def.Price.ToString("F0", CultureInfo.InvariantCulture) + " is used.");
+            }
+            else if (badPrice) problems.Add(source + ": the price is not a number above zero, so the parent's is used.");
+
+            if (badShelfLife)
+            {
+                def.ShelfLifeDays = FallbackShelfLife(def.Hash);
+                def.ShelfLifeSet = true;
+                problems.Add(source + ": spoils-in-days must be zero (never) or more, so " + def.ShelfLifeDays.ToString("F0", CultureInfo.InvariantCulture) + " is used.");
+            }
             return def;
         }
 
-        /// <summary>Reads one economy. Returns null, with the reason added to problems, if it cannot be used.</summary>
+        /// <summary>Reads one economy. Nothing is dropped: a bad line is reported and ignored. Never returns null.</summary>
         public static EconomyDef ParseEconomy(string text, string fallbackId, string source, List<string> problems)
         {
             var def = new EconomyDef();
@@ -484,9 +533,7 @@ namespace RelativisticTrader.Core
                 }
             }
 
-            string id = CleanId(idText ?? fallbackId);
-            if (id == null) { problems.Add(source + ": the id is missing or has characters other than letters, digits, - and _."); return null; }
-
+            string id = MakeId(idText, fallbackId, text, source, problems);
             def.Id = id;
             if (string.IsNullOrEmpty(def.Name)) def.Name = id;
             if (suffixes.Count > 0) { def.Suffixes = suffixes.ToArray(); def.SuffixesSet = true; }
