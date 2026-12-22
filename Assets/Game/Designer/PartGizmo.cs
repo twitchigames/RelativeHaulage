@@ -41,25 +41,36 @@ public sealed class PartGizmo
 
     public void Hide() { _drag = null; _under = -1; }
 
-    /// <summary>Draws the handles of a part. They can only be grabbed inside free, the space between the panels.</summary>
-    public void Draw(PlacedPart part, bool isTurn, Rect free, DesignView view)
+    /// <summary>Follows the mouse. The handles can only be grabbed while the mouse is free, which means over the design.</summary>
+    public void Update(PlacedPart part, bool isTurn, DesignerMouse mouse, DesignView view)
     {
-        Event now = Event.current;
-        if (_drag != null && (_drag.Part != part.Part.Id || _drag.IsTurn != isTurn)) _drag = null;
+        if (_drag != null && (_drag.Part != part.Part.Id || _drag.IsTurn != isTurn || !mouse.IsDown)) _drag = null;
         Vec3 centre = part.Placement.Point(part.Shape.Centre);
-        double unit = view.MetresPerUnit(centre);
         if (view.ToPanel(centre).z <= 0f) { Hide(); return; }
+        double unit = view.MetresPerUnit(centre);
         Vec3[] axes = AxesOf(part);
+        _under = _drag != null ? _drag.Axis : !mouse.IsFree ? -1 : Find(mouse.At, isTurn, axes, centre, unit, view);
+        if (mouse.WasPressed && _under >= 0) Begin(mouse.At, part, isTurn, axes, centre, unit, view);
+        else if (_drag != null) Follow(mouse.At, mouse.IsShiftDown, view);
+    }
 
-        if (now.type == EventType.Layout || now.type == EventType.MouseDown) _under = _drag != null ? _drag.Axis : !free.Contains(now.mousePosition) ? -1 : Find(now.mousePosition, isTurn, axes, centre, unit, view);
-        if (now.type == EventType.MouseDown && now.button == 0 && _under >= 0) { Begin(now.mousePosition, part, isTurn, axes, centre, unit, view); now.Use(); }
-        else if (now.rawType == EventType.MouseUp) _drag = null;
-        else if (now.type == EventType.Repaint && _drag != null) Follow(DesignView.Mouse, now.shift, view);
-
-        if (now.type != EventType.Repaint) return;
+    public void Draw(HandleInk ink, PlacedPart part, bool isTurn, DesignView view)
+    {
+        Vec3 centre = part.Placement.Point(part.Shape.Centre);
+        if (view.ToPanel(centre).z <= 0f) return;
+        double unit = view.MetresPerUnit(centre);
+        Vec3[] axes = AxesOf(part);
         for (int i = 0; i < 3; i++)
-            if (isTurn) DrawCircle(axes[i], centre, unit, ColourOf(i), view); else DrawArrows(axes[i], centre, unit, ColourOf(i), view);
-        if (_drag != null) HandleInk.Text(isTurn ? (_drag.Shown * 180.0 / Math.PI).ToString("0.#") + "\u00b0" : _drag.Shown.ToString("0.##") + " m", (Vector2)view.ToPanel(centre) - new Vector2(0f, CircleSize + 45f), Picked);
+            if (isTurn) DrawCircle(ink, axes[i], centre, unit, ColourOf(i), view); else DrawArrows(ink, axes[i], centre, unit, ColourOf(i), view);
+    }
+
+    /// <summary>How far the part has been dragged, above the handles.</summary>
+    public void Write(HandleLayer layer, PlacedPart part, DesignView view)
+    {
+        const float Above = 45f;
+        if (_drag == null) return;
+        string text = _drag.IsTurn ? (_drag.Shown * 180.0 / Math.PI).ToString("0.#") + "\u00b0" : _drag.Shown.ToString("0.##") + " m";
+        layer.Write(text, (Vector2)view.ToPanel(part.Placement.Point(part.Shape.Centre)) - new Vector2(0f, CircleSize + Above), Picked);
     }
 
     /// <summary>The axes of the part, or of the whole design. While a circle is dragged they stay as they were, so that it does not turn under the mouse.</summary>
@@ -169,28 +180,28 @@ public sealed class PartGizmo
 
     // ---- Drawing ----
 
-    private static void DrawCircle(Vec3 axis, Vec3 centre, double unit, Color colour, DesignView view)
+    private static void DrawCircle(HandleInk ink, Vec3 axis, Vec3 centre, double unit, Color colour, DesignView view)
     {
         const float Behind = 0.35f;   // how clear the far side is
         Vector2[] places = CircleOf(axis, centre, unit, view);
         float middle = view.ToPanel(centre).z;
         var inFront = new bool[Pieces];
         for (int i = 0; i < Pieces; i++) inFront[i] = view.ToPanel(HandleDrag.OnCircle(centre, axis, CircleSize * unit, AngleOf(i))).z <= middle;
-        HandleInk.Path(places, 6f, i => inFront[i] ? HandleInk.Shade : Color.clear);
-        HandleInk.Path(places, 3f, i => inFront[i] ? colour : new Color(colour.r, colour.g, colour.b, Behind));
+        ink.Path(places, 6f, i => inFront[i] ? HandleInk.Shade : Color.clear);
+        ink.Path(places, 3f, i => inFront[i] ? colour : new Color(colour.r, colour.g, colour.b, Behind));
     }
 
-    private static void DrawArrows(Vec3 axis, Vec3 centre, double unit, Color colour, DesignView view)
+    private static void DrawArrows(HandleInk ink, Vec3 axis, Vec3 centre, double unit, Color colour, DesignView view)
     {
         foreach (int side in new[] { -1, 1 })
         {
             Vector2 from, to;
             if (!TryGetArrow(axis, side, centre, unit, view, out from, out to)) continue;
             Vector2 along = (to - from).normalized, across = new Vector2(-along.y, along.x);
-            HandleInk.Line(from, to, 7f, HandleInk.Shade);
-            HandleInk.Triangle(to + along * (HeadLong + 3f), to + across * (HeadWide + 3f) - along * 2f, to - across * (HeadWide + 3f) - along * 2f, HandleInk.Shade);
-            HandleInk.Line(from, to, 4f, colour);
-            HandleInk.Triangle(to + along * HeadLong, to + across * HeadWide, to - across * HeadWide, colour);
+            ink.Line(from, to, 7f, HandleInk.Shade);
+            ink.Triangle(to + along * (HeadLong + 3f), to + across * (HeadWide + 3f) - along * 2f, to - across * (HeadWide + 3f) - along * 2f, HandleInk.Shade);
+            ink.Line(from, to, 4f, colour);
+            ink.Triangle(to + along * HeadLong, to + across * HeadWide, to - across * HeadWide, colour);
         }
     }
 }

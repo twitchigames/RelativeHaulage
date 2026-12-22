@@ -24,6 +24,7 @@ public sealed class PartHandles
     private readonly DesignerScreen _screen;
     private List<Handle> _handles = new List<Handle>();
     private string _part;
+    private Vector2 _mouse;
 
     private Handle _held;
     private int _direction;
@@ -37,17 +38,20 @@ public sealed class PartHandles
 
     public void Hide() { _handles.Clear(); _part = null; _held = null; }
 
-    /// <summary>Draws the signs for a part inside free, the space between the panels.</summary>
-    public void Draw(PlacedPart part, Rect free, DesignView view)
+    /// <summary>Places the signs for a part inside free, the space between the panels, and follows the mouse.</summary>
+    public void Update(PlacedPart part, Rect free, DesignerMouse mouse, DesignView view)
     {
-        Event now = Event.current;
         // While the mouse is on the signs they stay put, so that one can click plus, plus, plus although the part grows.
-        bool stay = _part == part.Part.Id && Covers(now.mousePosition);
-        if (now.type == EventType.Layout && !stay) { _handles = Place(part, free, view); _part = part.Part.Id; }
-        ReadMouse(now);
-        if (now.type != EventType.Repaint) return;
-        Dictionary<string, double> sizes = PartsLibrary.Find(part.Part.Type).Complete(part.Part.Options);
-        foreach (Handle handle in _handles) Draw(handle, sizes[handle.Option.Key], now.mousePosition);
+        bool stay = _part == part.Part.Id && Covers(mouse.At);
+        if (!stay) { _handles = Place(part, free, view); _part = part.Part.Id; }
+        _mouse = mouse.At;
+        if (!mouse.IsDown) _held = null;
+        if (mouse.WasPressed && mouse.IsFree) Press(mouse);
+        else if (_held != null && Time.unscaledTime >= _nextStep)
+        {
+            Step(mouse.IsShiftDown);
+            _nextStep = Time.unscaledTime + NextWait;
+        }
     }
 
     // ---- The mouse ----
@@ -58,24 +62,14 @@ public sealed class PartHandles
         return null;
     }
 
-    private void ReadMouse(Event now)
+    private void Press(DesignerMouse mouse)
     {
-        if (now.type == EventType.MouseDown && now.button == 0)
-        {
-            _held = Find(now.mousePosition);
-            if (_held == null) return;
-            _direction = now.mousePosition.x < _held.Centre.x ? -1 : 1;
-            _hold = new object();
-            Step(now.shift);
-            _nextStep = Time.unscaledTime + FirstWait;
-            now.Use();
-        }
-        else if (now.rawType == EventType.MouseUp) _held = null;
-        else if (now.type == EventType.Repaint && _held != null && Time.unscaledTime >= _nextStep)
-        {
-            Step(now.shift);
-            _nextStep = Time.unscaledTime + NextWait;
-        }
+        _held = Find(mouse.At);
+        if (_held == null) return;
+        _direction = mouse.At.x < _held.Centre.x ? -1 : 1;
+        _hold = new object();
+        Step(mouse.IsShiftDown);
+        _nextStep = Time.unscaledTime + FirstWait;
     }
 
     private void Step(bool large)
@@ -131,24 +125,32 @@ public sealed class PartHandles
 
     // ---- Drawing ----
 
-    private void Draw(Handle handle, double size, Vector2 mouse)
+    private static double SizeOf(Handle handle, PlacedPart part) { return PartsLibrary.Find(part.Part.Type).Complete(part.Part.Options)[handle.Option.Key]; }
+
+    /// <summary>The sizes, between the signs.</summary>
+    public void Write(HandleLayer layer, PlacedPart part) { foreach (Handle handle in _handles) layer.Write(SizeOf(handle, part).ToString("0.#"), handle.Centre, Color.white); }
+
+    public void Draw(HandleInk ink, PlacedPart part)
     {
-        bool isUnder = _held == handle || (_held == null && Find(mouse) == handle);
-        int side = _held == handle ? _direction : mouse.x < handle.Centre.x ? -1 : 1;
-        DrawSign(handle.Centre - new Vector2(Reach, 0f), false, PartSizing.CanShrink(handle.Option, size), isUnder && side < 0);
-        DrawSign(handle.Centre + new Vector2(Reach, 0f), true, PartSizing.CanGrow(handle.Option, size), isUnder && side > 0);
-        HandleInk.Text(size.ToString("0.#"), handle.Centre, Color.white);
+        foreach (Handle handle in _handles)
+        {
+            double size = SizeOf(handle, part);
+            bool isUnder = _held == handle || (_held == null && Find(_mouse) == handle);
+            int side = _held == handle ? _direction : _mouse.x < handle.Centre.x ? -1 : 1;
+            DrawSign(ink, handle.Centre - new Vector2(Reach, 0f), false, PartSizing.CanShrink(handle.Option, size), isUnder && side < 0);
+            DrawSign(ink, handle.Centre + new Vector2(Reach, 0f), true, PartSizing.CanGrow(handle.Option, size), isUnder && side > 0);
+        }
     }
 
-    private static void DrawSign(Vector2 centre, bool isPlus, bool isAllowed, bool isUnder)
+    private static void DrawSign(HandleInk pen, Vector2 centre, bool isPlus, bool isAllowed, bool isUnder)
     {
         Color ink = !isAllowed ? HandleInk.Off : isUnder ? Color.white : HandleInk.Calm;
         foreach (bool isShade in new[] { true, false })   // a dark edge first, so that the sign can be read on anything
         {
             float half = SignSize * 0.36f + (isShade ? 2f : 0f), thick = isShade ? 10f : 6f;
             Color colour = isShade ? HandleInk.Shade : ink;
-            HandleInk.Line(centre - new Vector2(half, 0f), centre + new Vector2(half, 0f), thick, colour);
-            if (isPlus) HandleInk.Line(centre - new Vector2(0f, half), centre + new Vector2(0f, half), thick, colour);
+            pen.Line(centre - new Vector2(half, 0f), centre + new Vector2(half, 0f), thick, colour);
+            if (isPlus) pen.Line(centre - new Vector2(0f, half), centre + new Vector2(0f, half), thick, colour);
         }
     }
 }

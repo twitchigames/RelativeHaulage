@@ -1,284 +1,412 @@
-using System.Collections.Generic;
-using System.Linq;
+using System;
 using UnityEngine;
+using UnityEngine.UIElements;
 using RelativisticTrader.Core;
 
-/// <summary>Draws the buttons of the designer. Left: what to build or paint with. Right: how. Top: the pages, undo and the name.</summary>
-public sealed partial class DesignerPanels
+/// <summary>
+/// The interface of the designer, made of the same cased panels as the cockpit. Left: what to build or paint with. Right: how.
+/// Top: the pages, undo and the name. The design itself is seen through the window in the middle.
+/// </summary>
+public sealed partial class DesignerPanels : IDisposable
 {
     // All sizes are for a 900 pixel tall screen and scale with the height, like the panels in flight.
-    private const float Side = 250f, Top = 52f, Bottom = 34f, Pad = 12f, Row = 32f, Gap = 6f;
-    private static readonly Color Ink = new Color(0.9f, 0.93f, 0.97f), Soft = new Color(0.76f, 0.82f, 0.89f), Head = new Color(0.5f, 0.85f, 1f), Picked = new Color(0.45f, 0.8f, 1f);
-
-    // The second design for hexagons, as it lies on the sheet of a style.
-    private static readonly Rect BrushPicture = new Rect(0.25f, 0.75f, 0.25f, 0.25f);
+    private const float Margin = 10f, Gap = 8f, Side = 288f, TopHigh = 58f, BottomHigh = 42f;
+    private const float PadAcross = 12f, PadDown = 9f, Row = HudButton.High, Space = 6f;
+    private const float Around = CasedPanel.Pad;
 
     private readonly DesignerScreen _screen;
     private readonly PartHandles _handles;
     private readonly PartGizmo _gizmo;
-    private readonly Texture2D _panel;
-    private GUIStyle _label, _soft, _head, _button, _field, _box, _small, _number, _hintStyle;
-    private Vector2 _leftScroll, _rightScroll;
-    private List<FactionFolder> _factions;
+
+    private readonly GameObject _object;
+    private readonly PanelSettings _settings;
+    private readonly VisualElement _root;
+    private readonly HudBackdrop _backdrop = new HudBackdrop();
+    private readonly CasedPanel _view = new CasedPanel { HoleInScreen = true }, _top = new CasedPanel(), _left = new CasedPanel(), _right = new CasedPanel(), _bottom = new CasedPanel();
+    private readonly HudScroll _leftScroll = new HudScroll(), _rightScroll = new HudScroll();
+    private readonly LiveArea[] _areas;
+    private readonly HandleLayer _handleLayer;
+    private readonly Label _help, _hint;
+    private DesignerMouse _mouse;
 
     public DesignerPanels(DesignerScreen screen)
     {
         _screen = screen;
         _handles = new PartHandles(screen);
         _gizmo = new PartGizmo(screen);
-        _panel = new Texture2D(1, 1);
-        _panel.SetPixel(0, 0, new Color(0.05f, 0.07f, 0.11f, 0.95f));
-        _panel.Apply();
+        _handleLayer = new HandleLayer(DrawHandles);
+        HudStyle.LoadFonts();
+        _settings = HudDocument.MakeSettings();
+        _object = new GameObject("Designer panels");
+        _object.SetActive(false);   // the document makes its root when it wakes up, and needs the settings then
+        UIDocument document = _object.AddComponent<UIDocument>();
+        document.panelSettings = _settings;
+        document.sortingOrder = SortingOrder;
+        _object.SetActive(true);
+        _root = document.rootVisualElement;
+        _root.pickingMode = PickingMode.Ignore;
+
+        foreach (VisualElement each in new VisualElement[] { _handleLayer, _backdrop, _view, _top, _left, _right, _bottom }) _root.Add(each);
+        foreach (CasedPanel each in new[] { _top, _left, _right }) SetPadding(each.Content);
+        SetPadding(_bottom.Content, 0f);
+        _help = HudStyle.MonoLabel("", 15f, HudStyle.Mid, TextAnchor.MiddleLeft);
+        _help.style.flexGrow = 1f;
+        _bottom.Content.Add(_help);
+
+        LiveArea top = new LiveArea(() => _screen.Host != null, MakeTop), sections = new LiveArea(() => IsBuilding, MakeSections),
+            left = new LiveArea(LeftDependsOn, MakeLeft), right = new LiveArea(RightDependsOn, MakeRight), tools = new LiveArea(ToolsDependOn, MakeTools);
+        _areas = new[] { top, sections, left, right, tools };
+        top.style.flexGrow = 1f;
+        _top.Content.Add(top);
+        _left.Content.Add(sections);
+        _left.Content.Add(_leftScroll);
+        _leftScroll.Content.Add(left);
+        _right.Content.Add(_rightScroll);
+        _rightScroll.Content.Add(right);
+        tools.style.position = Position.Absolute;
+        tools.style.left = tools.style.bottom = IconGap;
+        _view.Content.Add(tools);
+
+        _hint = HudStyle.MonoLabel("", 15f, HudStyle.Bright, TextAnchor.MiddleLeft);
+        _hint.style.position = Position.Absolute;
+        _hint.style.backgroundColor = HudStyle.ScreenFill;
+        SetPadding(_hint, 4f, 8f);
+        SetEdge(_hint, HudStyle.Mid);
+        _root.Add(_hint);
+        Place();
     }
+
+    private const int SortingOrder = 10;   // above the panels of the cockpit
 
     private DesignerState State { get { return _screen.State; } }
-    private static float Scale { get { return DesignView.Scale; } }
-    private static float Width { get { return Screen.width / Scale; } }
+    private static float Width { get { return Screen.width / DesignView.Scale; } }
     private const float Height = DesignView.Height;
 
-    /// <summary>Whether a place on the screen, counted from the bottom left, is under a panel.</summary>
-    public bool Covers(Vector2 at)
-    {
-        float x = at.x / Scale, y = Height - at.y / Scale;
-        return x < Side || x > Width - RightSide || y < Top || y > Height - Bottom || x < 0f || y < 0f || _handles.Covers(new Vector2(x, y)) || _gizmo.HoldsMouse || _tools.Contains(new Vector2(x, y));
-    }
-
-    /// <summary>The part of the screen between the panels, as shares of it, counted from the bottom left.</summary>
-    public Rect Free { get { return new Rect(Side / Width, Bottom / Height, 1f - (Side + RightSide) / Width, 1f - (Top + Bottom) / Height); } }
-
     /// <summary>The Build page has no panel on the right, so that there is more room for the design.</summary>
-    private float RightSide { get { return State.Page == DesignerPage.Build ? 0f : Side; } }
+    private bool HasRight { get { return State.Page != DesignerPage.Build; } }
+    private bool IsBuilding { get { return State.Page == DesignerPage.Build || State.Page == DesignerPage.Decals; } }
 
-    /// <summary>Reads the list of saved factions again the next time it is shown.</summary>
-    public void ForgetFactions() { _factions = null; }
+    // ---- Where everything is ----
 
-    public void Draw()
-    {
-        EnsureStyles();
-        Matrix4x4 before = GUI.matrix;
-        GUI.matrix = Matrix4x4.Scale(new Vector3(Scale, Scale, 1f));
-        DrawHandles(new Rect(Side, Top, Width - Side - RightSide, Height - Top - Bottom));
-        DrawTools();
-        DrawTop();
-        DrawBottom();
-        DrawSide(new Rect(0f, Top, Side, Height - Top - Bottom), ref _leftScroll, true, SectionsHigh);
-        if (RightSide > 0f) DrawSide(new Rect(Width - Side, Top, Side, Height - Top - Bottom), ref _rightScroll, false, 0f);
-        DrawSections();
-        DrawHint();
-        GUI.matrix = before;
-    }
-
-    private void DrawHandles(Rect free)
-    {
-        PlacedPart part = State.IsSpinning ? null : _screen.ChosenPart;
-        if (part == null || State.Tool != HandleTool.Size) _handles.Hide();
-        if (part == null || State.Tool == HandleTool.Size) _gizmo.Hide();
-        if (part == null) return;
-        if (State.Tool == HandleTool.Size) _handles.Draw(part, free, _screen.View);
-        else _gizmo.Draw(part, State.Tool == HandleTool.Turn, free, _screen.View);
-    }
-
-    private void EnsureStyles()
-    {
-        if (_label != null) return;
-        _label = new GUIStyle(GUI.skin.label) { fontSize = 16, wordWrap = true, normal = { textColor = Ink } };
-        _soft = new GUIStyle(_label) { fontSize = 15, normal = { textColor = Soft } };
-        _head = new GUIStyle(_label) { fontSize = 16, fontStyle = FontStyle.Bold, normal = { textColor = Head } };
-        _button = new GUIStyle(GUI.skin.button) { fontSize = 16, wordWrap = true };
-        _small = new GUIStyle(_button) { fontSize = 13, alignment = TextAnchor.LowerCenter, wordWrap = false, padding = new RectOffset(0, 0, 0, 5) };
-        _number = new GUIStyle(_label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-        _hintStyle = new GUIStyle(_label) { wordWrap = false, padding = new RectOffset(8, 8, 4, 4), normal = { textColor = Ink, background = _panel } };
-        _field = new GUIStyle(GUI.skin.textField) { fontSize = 16, alignment = TextAnchor.MiddleLeft };
-        _box = new GUIStyle(GUI.skin.box) { normal = { background = _panel } };
-    }
-
-    private bool Button(string text, bool picked = false, bool enabled = true, params GUILayoutOption[] size)
-    {
-        Color colour = GUI.backgroundColor;
-        bool was = GUI.enabled;
-        if (picked) GUI.backgroundColor = Picked;
-        GUI.enabled = was && enabled;
-        bool pressed = GUILayout.Button(text, _button, size.Length > 0 ? size : new[] { GUILayout.Height(Row) });
-        GUI.enabled = was;
-        GUI.backgroundColor = colour;
-        return pressed;
-    }
-
-    private void Heading(string text) { GUILayout.Space(Gap); GUILayout.Label(text, _head); }
-
-    // ---- Top and bottom ----
-
-    private void DrawTop()
-    {
-        GUI.Box(new Rect(0f, 0f, Width, Top), GUIContent.none, _box);
-        GUILayout.BeginArea(new Rect(Pad, 9f, Width - Pad * 2f, Top - 14f));
-        GUILayout.BeginHorizontal();
-        foreach (DesignerPage page in new[] { DesignerPage.Build, DesignerPage.Paint, DesignerPage.Save })   // the decals are a section of the Build page
-            if (Button(page.ToString(), State.Page == page || (page == DesignerPage.Build && State.Page == DesignerPage.Decals), true, GUILayout.Width(84f), GUILayout.Height(Row))) { State.Page = page; State.NewPart = null; }
-        GUILayout.Space(Pad * 2f);
-        if (Button("Undo", false, _screen.Session.CanUndo, GUILayout.Width(74f), GUILayout.Height(Row))) _screen.Undo();
-        if (Button("Redo", false, _screen.Session.CanRedo, GUILayout.Width(74f), GUILayout.Height(Row))) _screen.Redo();
-        if (Button("Show all", false, true, GUILayout.Width(90f), GUILayout.Height(Row))) _screen.LookAtAll();
-        if (Button("Spin", State.IsSpinning, true, GUILayout.Width(74f), GUILayout.Height(Row))) State.IsSpinning = !State.IsSpinning;
-        GUILayout.FlexibleSpace();
-        GUILayout.Label("Name", _label, GUILayout.Width(50f), GUILayout.Height(Row));
-        _screen.Session.Rename(GUILayout.TextField(_screen.Session.Name, 64, _field, GUILayout.Width(260f), GUILayout.Height(Row - 2f)));
-        GUILayout.EndHorizontal();
-        GUILayout.EndArea();
-    }
-
-    private string BuildHelp
+    private Rect ViewPanel
     {
         get
         {
-            if (State.NewPart != null) return "Click to place it.   R turns.   Ctrl and the wheel change the size.   Right click lets go.";
-            if (State.Chosen != null) return "Ctrl and the wheel change the size.   Ctrl D copies.   M mirrors.   R turns.   J puts it back on its joint.   Delete removes.";
-            return "Pick a part on the left, or click a part of your design.";
+            const float Above = Margin + TopHigh + Gap;
+            float left = Margin + Side + Gap, right = HasRight ? Margin + Side + Gap : Margin;
+            return new Rect(left, Above, Width - left - right, Height - Above - Margin - BottomHigh - Gap);
         }
     }
 
-    private void DrawBottom()
+    /// <summary>The window through which the design is seen.</summary>
+    private Rect Window { get { Rect r = ViewPanel; return new Rect(r.x + Around, r.y + Around, r.width - Around * 2f, r.height - Around * 2f); } }
+
+    /// <summary>The same window as shares of the screen, counted from the bottom left.</summary>
+    public Rect Free { get { Rect w = Window; return new Rect(w.x / Width, 1f - w.yMax / Height, w.width / Width, w.height / Height); } }
+
+    private void Place()
     {
-        var bar = new Rect(0f, Height - Bottom, Width, Bottom);
-        GUI.Box(bar, GUIContent.none, _box);
-        string help = State.Page == DesignerPage.Paint ? "Left click paints.   D next design.   Alt and click picks up paint." : State.Page == DesignerPage.Decals ? DecalHelp : State.Page == DesignerPage.Build ? BuildHelp : "";
-        GUI.Label(new Rect(Pad, bar.y + 5f, Width - Pad * 2f, Bottom), State.Message.Length > 0 ? State.Message : help + "   Right drag turns the view, middle drag moves it.", State.Message.Length > 0 ? _label : _soft);
+        Rect view = ViewPanel;
+        HudDocument.Place(_view, view);
+        HudDocument.Place(_top, new Rect(Margin, Margin, Width - Margin * 2f, TopHigh));
+        HudDocument.Place(_left, new Rect(Margin, view.y, Side, view.height));
+        HudDocument.Place(_right, new Rect(Width - Margin - Side, view.y, Side, view.height));
+        HudDocument.Place(_bottom, new Rect(Margin, Height - Margin - BottomHigh, Width - Margin * 2f, BottomHigh));
+        _right.style.display = HasRight ? DisplayStyle.Flex : DisplayStyle.None;
+        _backdrop.Place(new Rect(0f, 0f, Width, Height), Window);
     }
 
-    private void DrawSide(Rect place, ref Vector2 scroll, bool left, float above)
+    /// <summary>Whether the mouse is on something of the interface, so that it means nothing for the design.</summary>
+    public bool HasMouse { get { return !_mouse.IsFree || _handles.Covers(_mouse.At) || _gizmo.HoldsMouse; } }
+
+    /// <summary>Whether something is being typed, so that keys are letters and not commands.</summary>
+    public bool IsTyping { get { return _root.focusController != null && _root.focusController.focusedElement != null; } }
+
+    /// <summary>Whether something is being typed, or a button or slider is held. Until it ends, it is one change.</summary>
+    public bool IsInUse { get { return IsTyping || _root.panel.GetCapturingElement(PointerId.mousePointerId) != null; } }
+
+    public void StopTyping()
     {
-        GUI.Box(place, GUIContent.none, _box);
-        GUILayout.BeginArea(new Rect(place.x + Pad, place.y + Gap + above, place.width - Pad * 1.5f, place.height - Gap * 2f - above));
-        scroll = GUILayout.BeginScrollView(scroll);
+        if (IsTyping) _root.focusController.focusedElement.Blur();
+    }
+
+    private bool IsTypingIn(VisualElement field)
+    {
+        var focused = IsTyping ? _root.focusController.focusedElement as VisualElement : null;
+        return field != null && focused != null && (field == focused || field.Contains(focused));
+    }
+
+    // ---- Every frame ----
+
+    /// <summary>Call once a frame, before the design reads the mouse.</summary>
+    public void Update()
+    {
+        Place();
+        ReadMouse();
+        UpdateHandles();
+        foreach (LiveArea area in _areas) area.Refresh();
+        ShowHelp();
+        ShowHint();
+    }
+
+    private void ReadMouse()
+    {
+        UnityEngine.InputSystem.Mouse mouse = UnityEngine.InputSystem.Mouse.current;
+        _mouse = new DesignerMouse { At = DesignView.Mouse, IsShiftDown = DesignerKeys.IsShiftDown };
+        if (mouse == null) return;
+        _mouse.IsDown = mouse.leftButton.isPressed;
+        _mouse.WasPressed = mouse.leftButton.wasPressedThisFrame;
+        _mouse.IsFree = Window.Contains(_mouse.At) && _root.panel.Pick(_mouse.At) == null;
+    }
+
+    private PlacedPart HandledPart { get { return State.IsSpinning ? null : _screen.ChosenPart; } }
+
+    private void UpdateHandles()
+    {
+        PlacedPart part = HandledPart;
+        bool isSize = State.Tool == HandleTool.Size;
+        if (part == null || !isSize) _handles.Hide(); else _handles.Update(part, Window, _mouse, _screen.View);
+        if (part == null || isSize) _gizmo.Hide(); else _gizmo.Update(part, State.Tool == HandleTool.Turn, _mouse, _screen.View);
+        part = HandledPart;   // it is another one after a change
+        _handleLayer.Begin(Window, part != null);
+        if (part != null && isSize) _handles.Write(_handleLayer, part);
+        else if (part != null) _gizmo.Write(_handleLayer, part, _screen.View);
+        _handleLayer.End();
+    }
+
+    private void DrawHandles(HandleInk ink)
+    {
+        PlacedPart part = HandledPart;
+        if (part == null) return;
+        if (State.Tool == HandleTool.Size) _handles.Draw(ink, part); else _gizmo.Draw(ink, part, State.Tool == HandleTool.Turn, _screen.View);
+    }
+
+    private void ShowHelp()
+    {
+        const string ViewHelp = "   Right drag turns the view, middle drag moves it.";
+        string ship = _screen.Host != null ? _screen.Host.ShipStatus : "", message = ship.Length > 0 ? "SHIP: " + ship : State.Message;   // an alarm of the ship comes first
+        bool hasMessage = message.Length > 0;
+        HudStyle.SetText(_help, hasMessage ? message : HelpOfPage + ViewHelp);
+        Color colour = hasMessage ? HudStyle.Warn : HudStyle.Mid;
+        if (_help.style.color != colour) _help.style.color = colour;
+    }
+
+    private string HelpOfPage
+    {
+        get
+        {
+            switch (State.Page)
+            {
+                case DesignerPage.Build: return BuildHelp;
+                case DesignerPage.Paint: return "Left click paints.   D next design.   Alt and click picks up paint.";
+                case DesignerPage.Decals: return DecalHelp;
+                default: return "Give your faction a name and a home star, then save.";
+            }
+        }
+    }
+
+    /// <summary>Shows what the box under the mouse is for, next to the mouse.</summary>
+    private void ShowHint()
+    {
+        const float Aside = 16f, Above = 34f;
+        VisualElement under = _root.panel.Pick(_mouse.At);
+        while (under != null && !(under is HudBox)) under = under.parent;
+        string text = under != null ? ((HudBox)under).Hint : null;
+        _hint.style.display = text != null ? DisplayStyle.Flex : DisplayStyle.None;
+        if (text == null) return;
+        HudStyle.SetText(_hint, text);
+        float wide = float.IsNaN(_hint.layout.width) ? 0f : _hint.layout.width;
+        _hint.style.left = Mathf.Clamp(_mouse.At.x + Aside, Margin, Mathf.Max(Margin, Width - Margin - wide));
+        _hint.style.top = Mathf.Max(Margin, _mouse.At.y - Above);
+    }
+
+    // ---- The top ----
+
+    private void MakeTop(LiveArea area)
+    {
+        const float PageWide = 84f, ToolWide = 84f, NameWide = 230f, Apart = 22f;
+        area.style.flexDirection = FlexDirection.Row;
+        area.style.alignItems = Align.Center;
+        foreach (DesignerPage page in new[] { DesignerPage.Build, DesignerPage.Paint, DesignerPage.Save })   // the decals are a section of the Build page
+        {
+            DesignerPage own = page;
+            Add(area, area, page.ToString(), () => Open(own), () => State.Page == own || (own == DesignerPage.Build && State.Page == DesignerPage.Decals), null, PageWide);
+        }
+        area.Add(Blank(Apart));
+        Add(area, area, "Undo", _screen.Undo, null, () => _screen.Session.CanUndo, ToolWide);
+        Add(area, area, "Redo", _screen.Redo, null, () => _screen.Session.CanRedo, ToolWide);
+        Add(area, area, "Show all", _screen.LookAtAll, null, null, ToolWide + 16f);
+        Add(area, area, "Spin", () => State.IsSpinning = !State.IsSpinning, () => State.IsSpinning, null, ToolWide);
+        VisualElement push = Blank(0f);
+        push.style.flexGrow = 1f;
+        area.Add(push);
+        Label title = HudStyle.TitleLabel("NAME");
+        title.style.marginRight = 10f;
+        area.Add(title);
+        var name = new HudField(LongestName, _screen.Session.Rename) { style = { width = NameWide, flexGrow = 0f } };
+        area.Add(name);
+        area.Keep(() => name.Show(_screen.Session.Name));
+        if (_screen.Host != null) MakeFlightCorner(area);
+    }
+
+    /// <summary>While the ship flies on behind the designer: its clock, and the way back.</summary>
+    private void MakeFlightCorner(LiveArea area)
+    {
+        const float ClockWide = 210f, BackWide = 124f;
+        area.Add(Blank(Space * 3f));
+        area.Add(HudStyle.TitleLabel("SHIP"));
+        Label clock = HudStyle.MonoLabel("", 16f, HudStyle.Bright, TextAnchor.MiddleRight);
+        clock.style.width = ClockWide;
+        clock.style.marginRight = Space * 2f;
+        area.Add(clock);
+        area.Keep(() => HudStyle.SetText(clock, _screen.Host.ShipClock));
+        Add(area, area, "To the ship", _screen.Host.Close, null, null, BackWide);
+    }
+
+    private void Open(DesignerPage page)
+    {
+        State.Page = page;
+        State.NewPart = null;
+    }
+
+    // ---- The sides ----
+
+    private object LeftDependsOn()
+    {
         switch (State.Page)
         {
-            case DesignerPage.Build: DrawParts(); break;
-            case DesignerPage.Paint: if (left) DrawBrushes(); else DrawPaintOptions(); break;
-            case DesignerPage.Decals: if (left) DrawDecals(); else DrawDecalOptions(); break;
-            case DesignerPage.Save: if (left) DrawFactions(); else DrawSave(); break;
+            case DesignerPage.Build: return (State.Page, State.Section);
+            case DesignerPage.Save: return (State.Page, _factionsRead, _screen.Session.HasUnsavedChanges);
+            default: return State.Page;
         }
-        GUILayout.EndScrollView();
-        GUILayout.EndArea();
     }
 
-    // ---- Paint ----
-
-    private void DrawBrushes()
+    private void MakeLeft(LiveArea area)
     {
-        Heading("Brush");
-        for (int i = 0; i < DesignerBrush.All.Count; i += 2)
+        _leftScroll.ToTop();
+        switch (State.Page)
         {
-            GUILayout.BeginHorizontal();
-            DrawBrush(DesignerBrush.All[i]);
-            if (i + 1 < DesignerBrush.All.Count) DrawBrush(DesignerBrush.All[i + 1]);
-            GUILayout.EndHorizontal();
+            case DesignerPage.Build: MakeParts(area); break;
+            case DesignerPage.Paint: MakeBrushes(area); break;
+            case DesignerPage.Decals: MakeDecals(area); break;
+            default: MakeFactions(area); break;
         }
-        Heading("Colour");
-        DrawColours(State.Colour, colour => State.Colour = colour);
     }
 
-    private void DrawBrush(DesignerBrush brush)
+    private object RightDependsOn()
     {
-        const float Wide = 103f, High = 92f, Picture = 62f;
-        Color colour = GUI.backgroundColor;
-        if (State.Brush == brush) GUI.backgroundColor = Picked;
-        Rect place = GUILayoutUtility.GetRect(Wide, High, GUILayout.Width(Wide), GUILayout.Height(High));
-        if (GUI.Button(place, brush.Name, _small)) State.PickBrush(brush);
-        GUI.backgroundColor = colour;
-        Texture2D picture = brush.IsEraser ? null : DesignerMaterials.Picture(brush.Style, "base");
-        if (picture == null) return;
-        Color tint = GUI.color;
-        GUI.color = DesignerMaterials.ToColour(brush.Colour);
-        GUI.DrawTextureWithTexCoords(new Rect(place.x + (Wide - Picture) * 0.5f, place.y + 5f, Picture, Picture), picture, BrushPicture, false);
-        GUI.color = tint;
-    }
-
-    private void DrawColours(int now, System.Action<int> pick)
-    {
-        const int InARow = 6;
-        const float Size = 32f;
-        for (int i = 0; i < DesignerBrush.Colours.Length; i += InARow)
+        switch (State.Page)
         {
-            GUILayout.BeginHorizontal();
-            for (int k = i; k < i + InARow; k++)
-            {
-                Rect place = GUILayoutUtility.GetRect(Size, Size, GUILayout.Width(Size), GUILayout.Height(Size));
-                if (DesignerBrush.Colours[k] == now) GUI.DrawTexture(new Rect(place.x - 2f, place.y - 2f, Size + 4f, Size + 4f), Texture2D.whiteTexture);
-                Color colour = GUI.color;
-                GUI.color = DesignerMaterials.ToColour(DesignerBrush.Colours[k]);
-                GUI.DrawTexture(place, Texture2D.whiteTexture);
-                GUI.color = colour;
-                if (GUI.Button(place, GUIContent.none, GUIStyle.none)) pick(DesignerBrush.Colours[k]);
-            }
-            GUILayout.EndHorizontal();
-        }
-        GUILayout.Label("Your own colour", _label);
-        int mixed = 0;
-        foreach (int shift in new[] { 16, 8, 0 })
-        {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(shift == 16 ? "Red" : shift == 8 ? "Green" : "Blue", _soft, GUILayout.Width(52f));
-            mixed |= Mathf.RoundToInt(SteadySlider(now >> shift & 255, 0f, 255f)) << shift;
-            GUILayout.EndHorizontal();
-        }
-        if (mixed != now) pick(mixed);
-    }
-
-    private void DrawPaintOptions()
-    {
-        Heading("Paint");
-        if (Button("One plate", State.Scope == PaintScope.OneFace)) State.Scope = PaintScope.OneFace;
-        if (Button("The whole surface", State.Scope == PaintScope.Whole)) State.Scope = PaintScope.Whole;
-        if (Button("Everything alike", State.Scope == PaintScope.Alike)) State.Scope = PaintScope.Alike;
-        Heading("Mirror");
-        if (Button("Left and right", State.MirrorX)) State.MirrorX = !State.MirrorX;
-        if (Button("Up and down", State.MirrorY)) State.MirrorY = !State.MirrorY;
-        if (Button("Front and back", State.MirrorZ)) State.MirrorZ = !State.MirrorZ;
-        GUILayout.Space(Gap);
-        GUILayout.Label("Materials join by themselves: windows get a frame, and lamps get a housing.", _soft);
-    }
-
-    // ---- Save ----
-
-    private void DrawFactions()
-    {
-        Heading("Start");
-        if (Button("New station")) _screen.StartNew(DesignKind.Station);
-        if (Button("New ship")) _screen.StartNew(DesignKind.Ship);
-        if (Button("Example station")) _screen.OpenSample("station");
-        if (Button("Example ship")) _screen.OpenSample("ship");
-        if (_screen.Session.HasUnsavedChanges) GUILayout.Label("Your design is not saved yet. Save it first if you want to keep it.", _soft);
-        Heading("My factions");
-        if (_factions == null) _factions = FactionFiles.LoadAll();
-        if (_factions.Count == 0) GUILayout.Label("None yet.", _soft);
-        foreach (FactionFolder faction in _factions)
-        {
-            GUILayout.Label(faction.Details.Name + ", " + faction.Details.HomeStar, _label);
-            foreach (string use in faction.SavedUses()) if (Button("Open " + use)) { _screen.OpenSaved(faction, use); return; }
+            case DesignerPage.Decals: return DecalOptionsDependOn();
+            case DesignerPage.Save: return (State.Page, _screen.Session.Kind);
+            default: return State.Page;
         }
     }
 
-    private void DrawSave()
+    private void MakeRight(LiveArea area)
     {
-        Heading("Save as my faction");
-        GUILayout.Label("Faction name", _label);
-        State.FactionName = GUILayout.TextField(State.FactionName, 64, _field, GUILayout.Height(Row));
-        GUILayout.Label("Home star", _label);
-        State.HomeStar = GUILayout.TextField(State.HomeStar, 64, _field, GUILayout.Height(Row));
-        if (_screen.Session.Kind == DesignKind.Station)
+        _rightScroll.ToTop();
+        switch (State.Page)
         {
-            GUILayout.Label("This station is for", _label);
-            foreach (EconomyDef economy in GoodsCatalog.Economies.Where(e => FactionFolder.IsUse(e.Id))) if (Button(economy.Name, State.Use == economy.Id)) State.Use = economy.Id;
-            if (GoodsCatalog.EconomyIndex(FactionFolder.ShipyardUse) < 0 && Button("Shipyard", State.Use == FactionFolder.ShipyardUse)) State.Use = FactionFolder.ShipyardUse;
+            case DesignerPage.Paint: MakePaintOptions(area); break;
+            case DesignerPage.Decals: MakeDecalOptions(area); break;
+            case DesignerPage.Save: MakeSave(area); break;
         }
-        Heading("Faction colour");
-        DrawColours(State.FactionColour, colour => State.FactionColour = colour);
-        GUILayout.Space(Gap);
-        if (Button("Save", false, State.CanSave)) _screen.Save();
+    }
+
+    // ---- What all pages are made of ----
+
+    private const int LongestName = 64;
+
+    private static void SetPadding(VisualElement element, float down = PadDown, float across = PadAcross)
+    {
+        element.style.paddingTop = element.style.paddingBottom = down;
+        element.style.paddingLeft = element.style.paddingRight = across;
+    }
+
+    private static void SetEdge(VisualElement element, Color colour)
+    {
+        element.style.borderLeftWidth = element.style.borderRightWidth = element.style.borderTopWidth = element.style.borderBottomWidth = 1f;
+        element.style.borderLeftColor = element.style.borderRightColor = element.style.borderTopColor = element.style.borderBottomColor = colour;
+    }
+
+    private static VisualElement Blank(float wide) { return new VisualElement { pickingMode = PickingMode.Ignore, style = { width = wide, flexShrink = 0f } }; }
+
+    /// <summary>A row in which things lie next to each other, and go on in the next line when it is full.</summary>
+    private static VisualElement AddRow(VisualElement to)
+    {
+        var row = new VisualElement { pickingMode = PickingMode.Ignore, style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, alignItems = Align.Center, flexShrink = 0f } };
+        to.Add(row);
+        return row;
+    }
+
+    private static void AddHeading(VisualElement to, string text)
+    {
+        Label title = HudStyle.TitleLabel(text.ToUpperInvariant());
+        if (to.childCount > 0) title.style.marginTop = 14f;
+        to.Add(title);
+        to.Add(HudStyle.Hairline(6f, 8f));
+    }
+
+    private static Label AddText(VisualElement to, string text, bool isSoft = false)
+    {
+        Label label = HudStyle.MonoLabel(text, 15f, isSoft ? HudStyle.Dim : HudStyle.Mid, TextAnchor.UpperLeft);
+        label.style.whiteSpace = WhiteSpace.Normal;
+        label.style.marginTop = label.style.marginBottom = 3f;
+        label.style.flexShrink = 0f;
+        to.Add(label);
+        return label;
+    }
+
+    /// <summary>Puts a button somewhere in an area. isPicked and isEnabled are asked again every frame.</summary>
+    private static HudButton Add(LiveArea area, VisualElement to, string text, Action press, Func<bool> isPicked = null, Func<bool> isEnabled = null, float wide = 0f)
+    {
+        var button = new HudButton(text, press, wide);
+        if (to.resolvedStyle.flexDirection == FlexDirection.Row || to.style.flexDirection == FlexDirection.Row) button.style.marginRight = Space; else button.style.marginBottom = Space;
+        to.Add(button);
+        if (isPicked != null || isEnabled != null) area.Keep(() => button.Show(isPicked != null && isPicked(), isEnabled == null || isEnabled()));
+        return button;
+    }
+
+    private static HudField AddField(LiveArea area, VisualElement to, int longest, Func<string> now, Action<string> change)
+    {
+        var field = new HudField(longest, change);
+        field.style.marginBottom = Space;
+        to.Add(field);
+        area.Keep(() => field.Show(now()));
+        return field;
+    }
+
+    private static readonly int[] ColourShifts = { 16, 8, 0 };   // red, green and blue in a number
+
+    private static void AddColours(LiveArea area, Func<int> now, Action<int> pick)
+    {
+        const float Size = 35f, Apart = 5f;
+        VisualElement row = AddRow(area);
+        foreach (int colour in DesignerBrush.Colours)
+        {
+            int own = colour;
+            var box = new HudIcon(Size, null, () => pick(own), (ink, inside) => ink.Square(inside.center, Size * 0.5f - 5f, DesignerMaterials.ToColour(own)));
+            box.style.marginRight = box.style.marginBottom = Apart;
+            row.Add(box);
+            area.Keep(() => box.Show(now() == own));
+        }
+        AddText(area, "Your own colour");
+        foreach (int shift in ColourShifts)
+        {
+            int own = shift;
+            VisualElement line = AddRow(area);
+            Label name = AddText(line, own == 16 ? "Red" : own == 8 ? "Green" : "Blue", true);
+            name.style.width = 52f;
+            var slider = new HudSlider(0f, 255f, value => pick((now() & ~(255 << own)) | Mathf.RoundToInt(value) << own));
+            line.Add(slider);
+            area.Keep(() => slider.Show(now() >> own & 255));
+        }
     }
 
     public void Dispose()
     {
-        Object.Destroy(_panel);
+        UnityEngine.Object.Destroy(_object);
+        UnityEngine.Object.Destroy(_settings);
     }
 }

@@ -15,9 +15,7 @@ public sealed class DesignView
 
     public static float Scale { get { return Mathf.Max(0.1f, Screen.height / Height); } }
 
-    /// <summary>
-    /// Where the mouse is on the panels. The event of OnGUI is no use for a drag: while a button is down it leaves out small movements.
-    /// </summary>
+    /// <summary>Where the mouse is on the panels.</summary>
     public static Vector2 Mouse
     {
         get

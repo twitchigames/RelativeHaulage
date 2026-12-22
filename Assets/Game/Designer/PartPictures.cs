@@ -11,11 +11,11 @@ using RelativisticTrader.Core;
 public sealed class PartPictures : IDisposable
 {
     /// <summary>Only the parts that sit for their picture are on this layer. No other camera may show it.</summary>
-    public const int Layer = 30;
+    public const int Layer = 29;   // not 30, which the station models have in flight
 
     private const int Pixels = 160, Smoothing = 4;
     private const float ViewAngle = 20f, Margin = 1.06f;
-    private static readonly Color Background = new Color(0.13f, 0.18f, 0.25f);
+    private static readonly Color Background = HudStyle.Track;
     private static readonly Quaternion FromFront = Quaternion.Euler(24f, 145f, 0f), FromBehind = Quaternion.Euler(24f, 35f, 0f);
 
     // Details are made to stand on a wall, with their foot to the back. Here they stand on the ground.
@@ -49,7 +49,7 @@ public sealed class PartPictures : IDisposable
     }
 
     /// <summary>
-    /// Call once a frame, outside OnGUI. It makes the first picture of every section, which stands for the section, and all of the
+    /// Call once a frame. It makes the first picture of every section, which stands for the section, and all of the
     /// section that is open.
     /// </summary>
     public void MakeNext(string section)

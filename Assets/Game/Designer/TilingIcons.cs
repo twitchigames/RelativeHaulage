@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using RelativisticTrader.Core;
@@ -6,7 +7,6 @@ using RelativisticTrader.Core;
 public static class TilingIcons
 {
     private const float Third = 1f / 3f;
-    private static readonly Color Ink = new Color(0.75f, 0.85f, 0.95f);
 
     /// <summary>Lines in pairs of places.</summary>
     private static readonly Dictionary<PartTiling, Vector2[]> Lines = new Dictionary<PartTiling, Vector2[]>
@@ -48,12 +48,11 @@ public static class TilingIcons
         return lines.ToArray();
     }
 
-    public static void Draw(PartTiling tiling, Rect place)
+    public static void Draw(HandleInk ink, PartTiling tiling, Rect place)
     {
         const float Thin = 1.4f, Edge = 2f;
-        Vector2[] lines = Lines[tiling];
-        for (int i = 0; i + 1 < lines.Length; i += 2) HandleInk.Line(On(place, lines[i]), On(place, lines[i + 1]), Thin, Ink);
-        HandleInk.Path(new[] { On(place, P(0, 0)), On(place, P(1, 0)), On(place, P(1, 1)), On(place, P(0, 1)), On(place, P(0, 0)) }, Edge, i => Ink);
+        ink.Lines(Array.ConvertAll(Lines[tiling], at => On(place, at)), Thin, HudStyle.Bright);
+        ink.Path(new[] { On(place, P(0, 0)), On(place, P(1, 0)), On(place, P(1, 1)), On(place, P(0, 1)), On(place, P(0, 0)) }, Edge, HudStyle.Bright);
     }
 
     private static Vector2 On(Rect place, Vector2 at) { return new Vector2(place.x + at.x * place.width, place.y + at.y * place.height); }

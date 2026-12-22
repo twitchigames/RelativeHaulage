@@ -1,87 +1,75 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UIElements;
 
-/// <summary>Draws smooth lines and shapes over the design, for the handles of a part. Only while OnGUI repaints, in the sizes of the panels.</summary>
-public static class HandleInk
+/// <summary>Draws the lines and shapes of the icons and of the handles round a part, in the sizes of the panels.</summary>
+public readonly struct HandleInk
 {
-    public static readonly Color Calm = new Color(0.42f, 0.78f, 1f), Off = new Color(0.5f, 0.55f, 0.6f, 0.6f), Shade = new Color(0f, 0f, 0f, 0.55f);
+    public static readonly Color Calm = HudStyle.Bright, Off = HudStyle.Rim, Shade = new Color(0f, 0f, 0f, 0.55f);
     /// <summary>Red for X, green for Y and blue for Z.</summary>
     public static readonly Color[] Axes = { new Color(1f, 0.33f, 0.28f), new Color(0.45f, 0.9f, 0.3f), new Color(0.35f, 0.6f, 1f) };
-    private const float Soft = 1f;   // how wide the edge of a line fades out
 
-    private static Material _ink;
-    private static GUIStyle _text;
+    private readonly Painter2D _painter;
+    private readonly Vector2 _origin;
 
-    private static void Begin(int mode)
+    /// <param name="origin">Where the element that is drawn on starts, so that places can be given on the whole screen.</param>
+    public HandleInk(Painter2D painter, Vector2 origin) { _painter = painter; _origin = origin; }
+
+    public void Line(Vector2 from, Vector2 to, float thick, Color colour) { Begin(thick, colour); Move(from); To(to); _painter.Stroke(); }
+
+    /// <summary>Separate lines, given as pairs of places.</summary>
+    public void Lines(IReadOnlyList<Vector2> pairs, float thick, Color colour)
     {
-        if (_ink == null)
+        if (pairs.Count == 0) return;
+        Begin(thick, colour);
+        for (int i = 0; i + 1 < pairs.Count; i += 2) { Move(pairs[i]); To(pairs[i + 1]); }
+        _painter.Stroke();
+    }
+
+    /// <summary>A line through places in one colour.</summary>
+    public void Path(IReadOnlyList<Vector2> places, float thick, Color colour) { Path(places, thick, piece => colour); }
+
+    /// <summary>A line through places, with a colour for every piece. Neighbours of the same colour are drawn as one.</summary>
+    public void Path(IReadOnlyList<Vector2> places, float thick, Func<int, Color> colourOf)
+    {
+        for (int from = 0, to; from + 1 < places.Count; from = to)
         {
-            _ink = new Material(Shader.Find("Hidden/Internal-Colored")) { hideFlags = HideFlags.HideAndDontSave };
-            _ink.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            _ink.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            _ink.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
-            _ink.SetInt("_ZWrite", 0);
-            _ink.SetInt("_ZTest", (int)UnityEngine.Rendering.CompareFunction.Always);
+            Color colour = colourOf(from);
+            for (to = from + 1; to + 1 < places.Count && colourOf(to) == colour; to++) { }
+            if (colour.a <= 0f) continue;
+            Begin(thick, colour);
+            Move(places[from]);
+            for (int i = from + 1; i <= to; i++) To(places[i]);
+            _painter.Stroke();
         }
-        _ink.SetPass(0);
-        GL.PushMatrix();
-        GL.LoadPixelMatrix(0f, Screen.width / DesignView.Scale, Screen.height / DesignView.Scale, 0f);
-        GL.Begin(mode);
     }
 
-    private static void End() { GL.End(); GL.PopMatrix(); }
+    public void Triangle(Vector2 a, Vector2 b, Vector2 c, Color colour) { Fill(colour, a, b, c); }
 
-    private static void Point(Vector2 at, Color colour, float strength)
+    public void Square(Vector2 centre, float half, Color colour)
     {
-        colour.a *= strength;
-        GL.Color(colour);
-        GL.Vertex3(at.x, at.y, 0f);
+        Fill(colour, centre + new Vector2(-half, -half), centre + new Vector2(half, -half), centre + new Vector2(half, half), centre + new Vector2(-half, half));
     }
 
-    public static void Line(Vector2 from, Vector2 to, float thick, Color colour) { Path(new[] { from, to }, thick, i => colour); }
-
-    /// <summary>A line through places, with a colour for every piece.</summary>
-    public static void Path(IReadOnlyList<Vector2> places, float thick, System.Func<int, Color> colourOf)
+    private void Fill(Color colour, params Vector2[] corners)
     {
-        Begin(GL.QUADS);
-        for (int i = 0; i + 1 < places.Count; i++)
-        {
-            Vector2 a = places[i], b = places[i + 1], along = (b - a).normalized, side = new Vector2(-along.y, along.x);
-            Color colour = colourOf(i);
-            float half = thick * 0.5f;
-            Band(a, b, side * -(half + Soft), side * -half, 0f, 1f, colour);
-            Band(a, b, side * -half, side * half, 1f, 1f, colour);
-            Band(a, b, side * half, side * (half + Soft), 1f, 0f, colour);
-        }
-        End();
+        _painter.fillColor = colour;
+        _painter.BeginPath();
+        Move(corners[0]);
+        for (int i = 1; i < corners.Length; i++) To(corners[i]);
+        _painter.ClosePath();
+        _painter.Fill();
     }
 
-    private static void Band(Vector2 a, Vector2 b, Vector2 near, Vector2 far, float nearStrength, float farStrength, Color colour)
+    private void Begin(float thick, Color colour)
     {
-        Point(a + near, colour, nearStrength);
-        Point(b + near, colour, nearStrength);
-        Point(b + far, colour, farStrength);
-        Point(a + far, colour, farStrength);
+        _painter.lineWidth = thick;
+        _painter.strokeColor = colour;
+        _painter.lineJoin = LineJoin.Round;
+        _painter.BeginPath();
     }
 
-    public static void Triangle(Vector2 a, Vector2 b, Vector2 c, Color colour)
-    {
-        Begin(GL.TRIANGLES);
-        Point(a, colour, 1f);
-        Point(b, colour, 1f);
-        Point(c, colour, 1f);
-        End();
-    }
-
-    /// <summary>White or coloured text with a dark copy under it, so that it can be read on any background.</summary>
-    public static void Text(string text, Vector2 centre, Color colour)
-    {
-        if (_text == null) _text = new GUIStyle { fontSize = 16, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, normal = { textColor = Color.white } };
-        Color before = GUI.color;
-        GUI.color = new Color(0f, 0f, 0f, 0.85f);
-        GUI.Label(new Rect(centre.x - 98.5f, centre.y - 18.5f, 200f, 40f), text, _text);
-        GUI.color = colour;
-        GUI.Label(new Rect(centre.x - 100f, centre.y - 20f, 200f, 40f), text, _text);
-        GUI.color = before;
-    }
+    private void Move(Vector2 to) { _painter.MoveTo(to - _origin); }
+    private void To(Vector2 to) { _painter.LineTo(to - _origin); }
 }

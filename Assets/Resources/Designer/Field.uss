@@ -1,0 +1,5 @@
+/* The colours of the cursor and of selected text can only be set here. They are Bright and Rim of HudStyle. */
+.unity-text-field {
+    --unity-cursor-color: #7dffb0;
+    --unity-selection-color: #1c7a45;
+}

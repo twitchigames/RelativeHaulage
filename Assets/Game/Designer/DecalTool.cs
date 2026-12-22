@@ -15,7 +15,7 @@ public sealed class DecalTool : IDisposable
     private const double SizeStep = 1.1;
     private const float DragPixels = 5f;     // the mouse has to move this far before a click becomes a drag
     private const int White = 0xffffff;
-    private static readonly Color FrameColour = new Color(0.2f, 0.85f, 1f, 0.95f);
+    private static readonly Color FrameColour = HudStyle.Bright;
 
     private readonly DesignerScreen _screen;
     private readonly DesignerMarks _marks;
@@ -236,7 +236,7 @@ public sealed class DecalTool : IDisposable
     /// <summary>Call once a frame. It does nothing unless something was changed or the decal in hand has moved.</summary>
     public void Show(bool isOpen)
     {
-        if (GUIUtility.hotControl == 0 && GUIUtility.keyboardControl == 0 && !_dragging && !_screen.IsWheelResizing) _hold = null;
+        if (!_screen.IsPanelInUse && !_dragging && !_screen.IsWheelResizing) _hold = null;
         if (!isOpen) { InHand = null; Release(); }
         ShowNewPictures();
         bool holds = InHand != null && _under != null;

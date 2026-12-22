@@ -3,7 +3,27 @@ using System.IO;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering.Universal;
 using RelativisticTrader.Core;
+
+/// <summary>What the designer needs from the flight while the ship flies on.</summary>
+public interface IDesignerHost
+{
+    string ShipClock { get; }
+    /// <summary>What the ship reports at the moment, such as an alarm, or an empty text.</summary>
+    string ShipStatus { get; }
+    /// <summary>What was being made at the last visit, or null. The designer leaves it here when it closes.</summary>
+    DesignerWork Work { get; set; }
+    /// <summary>Goes back to the cockpit.</summary>
+    void Close();
+}
+
+/// <summary>A design with its undo steps, and everything picked on the screen.</summary>
+public sealed class DesignerWork
+{
+    public readonly DesignerSession Session = new DesignerSession(new Design("New station", DesignKind.Station));
+    public readonly DesignerState State = new DesignerState();
+}
 
 /// <summary>
 /// The designer: build a station or a ship out of parts that snap together, paint it, and save it as part of a faction. It has
@@ -19,10 +39,17 @@ public sealed class DesignerScreen : MonoBehaviour
 
     private const int ModelLayer = 0;
     private const string SamplesFolder = "Designs";
-    private static readonly Color Aim = new Color(0.2f, 0.75f, 1f, 0.4f), Chosen = new Color(0.2f, 0.75f, 1f, 0.22f), Fits = new Color(0.25f, 1f, 0.6f, 0.45f), Clashes = new Color(1f, 0.3f, 0.2f, 0.5f);
+    private static readonly Color Aim = Clear(HudStyle.Bright, 0.1f), Chosen = Clear(HudStyle.Bright, 0.045f), Fits = Clear(HudStyle.Bright, 0.3f), Clashes = new Color(1f, 0.3f, 0.2f, 0.5f);
 
-    public DesignerSession Session { get; private set; }
-    public readonly DesignerState State = new DesignerState();
+    private static Color Clear(Color colour, float strength) { return new Color(colour.r, colour.g, colour.b, strength); }
+
+    /// <summary>The flight that goes on behind the designer, or null if the designer was started on its own.</summary>
+    public static IDesignerHost HostOfNext;
+    public IDesignerHost Host { get; private set; }
+
+    private DesignerWork _work;
+    public DesignerSession Session { get { return _work.Session; } }
+    public DesignerState State { get { return _work.State; } }
     public DecalTool Decals { get; private set; }
     public DesignView View { get; private set; }
     public PartPictures Pictures { get; private set; }
@@ -49,8 +76,14 @@ public sealed class DesignerScreen : MonoBehaviour
     private float _rightMoved;        // how far the mouse has moved since the right button went down
     private bool _painting;
 
-    private void Awake()
+    // Not in Awake: in flight this scene is made the active one just before Start, so that everything made here goes away with it.
+    private void Start()
     {
+        Host = HostOfNext;
+        HostOfNext = null;
+        bool isReturning = Host != null && Host.Work != null;
+        _work = isReturning ? Host.Work : new DesignerWork();
+        if (Host != null) Host.Work = _work;
         if (!GoodsCatalog.IsLoaded) GoodsCatalog.LoadFolder(Application.streamingAssetsPath);
         _stars = starData != null ? StarCatalogue.Load(starData.bytes) : null;
         _camera = MakeCamera();
@@ -65,8 +98,10 @@ public sealed class DesignerScreen : MonoBehaviour
         _camera.rect = _panels.Free;
         Pictures = new PartPictures(_materials);
         if (!_materials.IsReady) State.Message = "The material pictures of the designer are missing from the project.";
-        Session = new DesignerSession(new Design("New station", DesignKind.Station));
-        OpenSample("station");
+        if (!isReturning) { OpenSample("station"); return; }
+        Decals.LookForPictures(State.FactionName);
+        ShowDesign();   // so that there is something to look at
+        LookAtAll();
     }
 
     private Camera MakeCamera()
@@ -78,6 +113,10 @@ public sealed class DesignerScreen : MonoBehaviour
         made.fieldOfView = 45f;
         made.cullingMask &= ~(1 << PartPictures.Layer);
         made.allowHDR = false;   // the same as in flight, so that a design looks the same there
+        UniversalAdditionalCameraData smooth = made.GetUniversalAdditionalCameraData();
+        smooth.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+        smooth.renderPostProcessing = true;   // the smooth edges are made there
+        smooth.volumeLayerMask = 0;           // but none of the effects that are meant for the flight
         AddLight("Sun", new Vector3(38f, -130f, 0f), new Color(1f, 0.96f, 0.9f), 1.6f, LightShadows.Soft);
         AddLight("Fill", new Vector3(-20f, 60f, 0f), new Color(0.6f, 0.75f, 1f), 0.45f, LightShadows.None);
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
@@ -129,10 +168,9 @@ public sealed class DesignerScreen : MonoBehaviour
         _materials.Dispose();
     }
 
-    private void OnGUI() { _panels.Draw(); }
-
     private void Update()
     {
+        _panels.Update();
         _camera.rect = _panels.Free;   // follows the size of the window
         _pace.Update(State.IsSpinning || Pictures.IsBusy);
         Pictures.MakeNext(State.Section);
@@ -185,7 +223,7 @@ public sealed class DesignerScreen : MonoBehaviour
 
     private void ReadKeys()
     {
-        if (GUIUtility.keyboardControl != 0) return;   // while a name is being typed
+        if (_panels.IsTyping) return;
         bool shift = DesignerKeys.IsShiftDown;
         if (DesignerKeys.IsControlDown) { ReadControlKeys(shift); return; }
         if (State.Page == DesignerPage.Decals) { ReadDecalKeys(shift); return; }
@@ -226,7 +264,7 @@ public sealed class DesignerScreen : MonoBehaviour
         Mouse mouse = Mouse.current;
         if (mouse == null) return;
         Vector2 at = mouse.position.ReadValue(), moved = mouse.delta.ReadValue();
-        bool free = !_panels.Covers(at);
+        bool free = !_panels.HasMouse;
         ReadRightButton(mouse, free, moved);
         if (mouse.middleButton.isPressed && moved != Vector2.zero) _orbit.Slide(moved);
         ReadWheel(mouse, free);
@@ -257,6 +295,7 @@ public sealed class DesignerScreen : MonoBehaviour
 
     /// <summary>True while the player holds a key to resize with the wheel, which counts as one step for undo.</summary>
     public bool IsWheelResizing { get { return _wheelHold != null; } }
+    public bool IsPanelInUse { get { return _panels.IsInUse; } }
 
     /// <summary>A drag turns the view. A click without a drag empties the hand.</summary>
     private void ReadRightButton(Mouse mouse, bool free, Vector2 moved)
@@ -310,7 +349,7 @@ public sealed class DesignerScreen : MonoBehaviour
 
     private void Press()
     {
-        GUIUtility.keyboardControl = 0;
+        _panels.StopTyping();
         State.Message = "";
         _wheelHold = null;
         if (State.IsSpinning) { State.IsSpinning = false; return; }   // it has to stand still to be changed
