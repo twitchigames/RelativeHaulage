@@ -10,11 +10,11 @@ using RelativisticTrader.Core;
 /// </summary>
 public class HudPanels : MonoBehaviour
 {
-    [Tooltip("Title Font: Orbitron Regular, for panel titles. Found by itself in the editor from Assets/Game/Fonts if left empty. A built game needs it set here.")]
+    [Tooltip("Title Font: Orbitron Regular, for panel titles. Leave empty to use the one in Resources/HudFonts.")]
     public Font titleFont;
-    [Tooltip("Title Bold Font: Orbitron Bold. Found by itself in the editor from Assets/Game/Fonts if left empty.")]
+    [Tooltip("Title Bold Font: Orbitron Bold. Leave empty to use the one in Resources/HudFonts.")]
     public Font titleBoldFont;
-    [Tooltip("Mono Font: Share Tech Mono, for numbers. Found by itself in the editor from Assets/Game/Fonts if left empty. A built game needs it set here.")]
+    [Tooltip("Mono Font: Share Tech Mono, for numbers. Leave empty to use the one in Resources/HudFonts.")]
     public Font monoFont;
     [Tooltip("Panel Settings: Optional. Leave empty and one is made at start-up, scaled to a 1600 by 900 layout. Assign a Panel Settings asset to take over.")]
     public PanelSettings panelSettings;
@@ -29,8 +29,7 @@ public class HudPanels : MonoBehaviour
 
     private readonly CasedPanel[] _frames = new CasedPanel[8];
     private readonly Rect[] _placed = new Rect[8];
-    private readonly VisualElement[] _strips = new VisualElement[4];
-    private readonly Rect[] _stripPlaced = new Rect[4];
+    private HudBackdrop _backdrop;
 
     // Time panel.
     private Label _timeNote, _shipClock, _targetKey, _targetClock;
@@ -98,15 +97,7 @@ public class HudPanels : MonoBehaviour
         PanelSettings ps = panelSettings;
         if (ps == null)
         {
-            ps = ScriptableObject.CreateInstance<PanelSettings>();
-            ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-            ps.referenceResolution = new Vector2Int(1600, 900);
-            ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
-            ps.match = 1f;   // follow the screen height, the same as HudLayout does
-            ThemeStyleSheet theme = Resources.Load<ThemeStyleSheet>("UnityThemes/UnityDefaultRuntimeTheme");
-            // The panels draw themselves and need no theme, but Unity warns if none is set, so an empty one stands in.
-            if (theme == null) theme = ScriptableObject.CreateInstance<ThemeStyleSheet>();
-            ps.themeStyleSheet = theme;
+            ps = HudDocument.MakeSettings();
             _runtimeSettings = ps;
         }
         _doc = gameObject.AddComponent<UIDocument>();
@@ -120,16 +111,10 @@ public class HudPanels : MonoBehaviour
 
     private void LoadFonts()
     {
-#if UNITY_EDITOR
-        if (titleFont == null) titleFont = UnityEditor.AssetDatabase.LoadAssetAtPath<Font>("Assets/Game/Fonts/Orbitron-Regular.ttf");
-        if (titleBoldFont == null) titleBoldFont = UnityEditor.AssetDatabase.LoadAssetAtPath<Font>("Assets/Game/Fonts/Orbitron-Bold.ttf");
-        if (monoFont == null) monoFont = UnityEditor.AssetDatabase.LoadAssetAtPath<Font>("Assets/Game/Fonts/ShareTechMono-Regular.ttf");
-#endif
-        if (titleFont == null || monoFont == null)
-            Debug.LogWarning("HudPanels: the fonts are not set, so the panels use the default font. Assign them on the HudPanels component.");
-        HudStyle.Title = titleFont;
-        HudStyle.TitleBold = titleBoldFont != null ? titleBoldFont : titleFont;
-        HudStyle.Mono = monoFont;
+        HudStyle.LoadFonts();
+        if (titleFont != null) HudStyle.Title = titleFont;
+        if (titleBoldFont != null) HudStyle.TitleBold = titleBoldFont;
+        if (monoFont != null) HudStyle.Mono = monoFont;
     }
 
     private void Update()
@@ -195,16 +180,8 @@ public class HudPanels : MonoBehaviour
         root.style.left = 0f; root.style.top = 0f; root.style.right = 0f; root.style.bottom = 0f;
         root.pickingMode = PickingMode.Ignore;
 
-        // The backdrop: four strips round the sky window, so the sky shows through between them.
-        for (int i = 0; i < _strips.Length; i++)
-        {
-            VisualElement strip = new VisualElement();
-            strip.pickingMode = PickingMode.Ignore;
-            strip.style.position = Position.Absolute;
-            strip.style.backgroundColor = HudStyle.Backdrop;
-            root.Add(strip);
-            _strips[i] = strip;
-        }
+        _backdrop = new HudBackdrop();
+        root.Add(_backdrop);
 
         CasedPanel main = Frame(root, HudPanel.Main);
         main.HoleInScreen = true;
@@ -529,14 +506,6 @@ public class HudPanels : MonoBehaviour
 
     // ---------------- placing ----------------
 
-    private static void PlaceElement(VisualElement e, Rect r)
-    {
-        e.style.left = r.x;
-        e.style.top = r.y;
-        e.style.width = r.width;
-        e.style.height = r.height;
-    }
-
     // Moves the panels to where HudLayout says, in layout units. Only touches a panel whose rectangle has changed.
     private void Place()
     {
@@ -548,25 +517,13 @@ public class HudPanels : MonoBehaviour
             Rect u = new Rect(r.x / s, r.y / s, r.width / s, r.height / s);
             if (u == _placed[i]) continue;
             _placed[i] = u;
-            PlaceElement(_frames[i], u);
+            HudDocument.Place(_frames[i], u);
         }
 
         Rect v = HudLayout.View;
         float sw = Screen.width / s, sh = Screen.height / s;
         Rect view = new Rect(v.x / s, v.y / s, v.width / s, v.height / s);
-        Rect[] strip =
-        {
-            new Rect(0f, 0f, sw, view.y),
-            new Rect(0f, view.yMax, sw, sh - view.yMax),
-            new Rect(0f, view.y, view.x, view.height),
-            new Rect(view.xMax, view.y, sw - view.xMax, view.height),
-        };
-        for (int i = 0; i < _strips.Length; i++)
-        {
-            if (strip[i] == _stripPlaced[i]) continue;
-            _stripPlaced[i] = strip[i];
-            PlaceElement(_strips[i], strip[i]);
-        }
+        _backdrop.Place(new Rect(0f, 0f, sw, sh), view);
     }
 
     // ---------------- readouts ----------------

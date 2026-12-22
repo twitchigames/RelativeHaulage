@@ -21,6 +21,16 @@ public static class HudStyle
     public static Font TitleBold;   // Orbitron Bold
     public static Font Mono;        // Share Tech Mono, for the numbers
 
+    /// <summary>Takes the fonts from Resources. Without them the panels use the default font.</summary>
+    public static void LoadFonts()
+    {
+        HudFonts fonts = Resources.Load<HudFonts>(HudFonts.ResourceName);
+        if (fonts == null) { Debug.LogWarning("The fonts of the panels are missing from Resources, so the panels use the default font."); return; }
+        Title = fonts.title;
+        TitleBold = fonts.titleBold;
+        Mono = fonts.mono;
+    }
+
     /// <summary>A single line of text with no margins or padding, ready to drop into a row.</summary>
     public static Label Text(string text, float size, Color colour, Font font, TextAnchor align, float letterSpacing)
     {
@@ -218,6 +228,35 @@ public class CasedPanel : VisualElement
         Bracket(p, new Vector2(sx + sw, sy), -1f, 1f, len);
         Bracket(p, new Vector2(sx, sy + sh), 1f, -1f, len);
         Bracket(p, new Vector2(sx + sw, sy + sh), -1f, -1f, len);
+    }
+}
+
+/// <summary>The dark ground behind the panels: four strips round a window, so that what lies behind the window shows through.</summary>
+public class HudBackdrop : VisualElement
+{
+    private readonly VisualElement[] _strips = new VisualElement[4];
+    private Rect _outer, _window;
+
+    public HudBackdrop()
+    {
+        pickingMode = PickingMode.Ignore;
+        for (int i = 0; i < _strips.Length; i++)
+        {
+            _strips[i] = new VisualElement { pickingMode = PickingMode.Ignore };
+            _strips[i].style.backgroundColor = HudStyle.Backdrop;
+            Add(_strips[i]);
+        }
+    }
+
+    public void Place(Rect outer, Rect window)
+    {
+        if (outer == _outer && window == _window) return;
+        _outer = outer;
+        _window = window;
+        HudDocument.Place(_strips[0], Rect.MinMaxRect(outer.xMin, outer.yMin, outer.xMax, window.yMin));
+        HudDocument.Place(_strips[1], Rect.MinMaxRect(outer.xMin, window.yMax, outer.xMax, outer.yMax));
+        HudDocument.Place(_strips[2], Rect.MinMaxRect(outer.xMin, window.yMin, window.xMin, window.yMax));
+        HudDocument.Place(_strips[3], Rect.MinMaxRect(window.xMax, window.yMin, outer.xMax, window.yMax));
     }
 }
 

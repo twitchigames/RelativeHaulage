@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 361d1157afc115eb6b32e9fc31317a1a, type: 3}
+  m_Name: HudFonts
+  m_EditorClassIdentifier: Assembly-CSharp::HudFonts
+  title: {fileID: 12800000, guid: 5cbb6a4687305f947afae3ebf7f9c9e1, type: 3}
+  titleBold: {fileID: 12800000, guid: fca38b6da723ce849a153eec77d13c3e, type: 3}
+  mono: {fileID: 12800000, guid: 2862b5874352c9542ae4d9e7e261d000, type: 3}
