@@ -4,12 +4,13 @@ using System.Collections.Generic;
 namespace RelativisticTrader.Core
 {
     /// <summary>
-    /// What a faction's people call the player, by standing, read from Standing/default.txt (Docs/ContactFiles.md). These are
-    /// never shown as a rank: they only turn up through the {you} placeholder in what the faction's people say.
+    /// What a faction's people call the player, by standing, read from the band lines of Factions/default.txt, the default
+    /// faction (Docs/ContactFiles.md). These are never shown as a rank: they only turn up through the {you} placeholder in
+    /// what the faction's people say. Once factions have files of their own, a faction's own band lines will replace these.
     /// </summary>
     public sealed class AddressTerms
     {
-        public const string Folder = "Standing";
+        public const string Folder = "Factions";
         public const string DefaultId = "default";
 
         /// <summary>The term used when no file gives one.</summary>
@@ -30,7 +31,7 @@ namespace RelativisticTrader.Core
                 ContactFile c = ContactFile.Parse(f.Value, f.Key, problems);
                 string id = c.Get("id").ToLowerInvariant();
                 if (id.Length == 0) id = c.FileId;
-                if (id != DefaultId) continue;   // per-faction files wait until factions have files of their own
+                if (id != DefaultId) continue;   // other faction files wait until factions are read from files
                 terms = Parse(c, problems);
             }
             return terms;

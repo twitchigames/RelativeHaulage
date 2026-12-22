@@ -226,7 +226,7 @@ public class ShipController : MonoBehaviour
         foreach (string problem in HailFiles.Problems) Debug.LogWarning("Hail data: " + problem);
         var termProblems = new System.Collections.Generic.List<string>();
         _addressTerms = AddressTerms.LoadFolder(Application.streamingAssetsPath, termProblems);
-        foreach (string problem in termProblems) Debug.LogWarning("Standing data: " + problem);
+        foreach (string problem in termProblems) Debug.LogWarning("Faction data: " + problem);
 
         Market.WorldSeed = universeSeed;
         Stations = StationCatalogue.CreateWithProceduralStations(Stars, settlementSpeedC, shipyardChance);

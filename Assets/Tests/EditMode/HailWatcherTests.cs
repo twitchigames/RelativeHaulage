@@ -248,7 +248,7 @@ namespace RelativisticTrader.Core.Tests
         {
             var problems = new List<string>();
             ContactFile c = ContactFile.Parse("id: default\nband: 0% raider\nband: 50% captain\nband: 100% friend of {faction}\nband: oops\n",
-                                              "Standing/default.txt", problems);
+                                              "Factions/default.txt", problems);
             AddressTerms t = AddressTerms.Parse(c, problems);
             Assert.That(problems.Count, Is.EqualTo(1));
             return t;
