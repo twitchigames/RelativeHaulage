@@ -104,6 +104,15 @@ public class HudPanels : MonoBehaviour
         _doc.panelSettings = ps;
     }
 
+    // Switched off, the panels go out of sight but stay as they are.
+    private void OnEnable() { Show(true); }
+    private void OnDisable() { Show(false); }
+
+    private void Show(bool isShown)
+    {
+        if (_doc != null && _doc.rootVisualElement != null) _doc.rootVisualElement.style.display = isShown ? DisplayStyle.Flex : DisplayStyle.None;
+    }
+
     private void OnDestroy()
     {
         if (_runtimeSettings != null) Destroy(_runtimeSettings);

@@ -36,6 +36,7 @@ public class CommsView : MonoBehaviour
     private struct ReplyEntry { public int Station; public string StationName; public string Title; public List<string> Lines; public bool Failed; }
 
     private ShipController _ship;
+    private FlightDesigner _designer;
     private readonly List<ReplyEntry> _log = new List<ReplyEntry>();   // newest first
     private string _note = "";
     private float _noteUntil;
@@ -49,6 +50,8 @@ public class CommsView : MonoBehaviour
     private void Start()
     {
         _ship = GetComponent<ShipController>();
+        _designer = GetComponent<FlightDesigner>();
+        if (_designer == null) _designer = gameObject.AddComponent<FlightDesigner>();
     }
 
     /// <summary>The station being talked to: the targeted one, or -1 when none is.</summary>
@@ -61,6 +64,7 @@ public class CommsView : MonoBehaviour
         if (ShipInput.Pressed(Ctl.Comms)) Menu.Toggle();
         int talkingTo = TalkingTo;
         Menu.TradeEnabled = talkingTo >= 0 && DistanceKm(talkingTo) <= _ship.tradeRangeKm;
+        Menu.DesignerEnabled = Menu.TradeEnabled && _ship.Stations[talkingTo].Shipyard;
         if (Menu.IsOpen) ReadKeys();
 
         foreach (CommsRequest r in Link.CollectReplies(_ship.Ship)) Settle(r);
@@ -132,6 +136,7 @@ public class CommsView : MonoBehaviour
             case MenuAction.SendDocking: Send(CommsKind.DockingPermission, st); break;
             case MenuAction.SendPrices: Send(CommsKind.Prices, st); break;
             case MenuAction.SendStationInfo: Send(CommsKind.StationInfo, st); break;
+            case MenuAction.SendDesigner: Send(CommsKind.Designer, st); break;
         }
     }
 
@@ -266,6 +271,14 @@ public class CommsView : MonoBehaviour
                 entry.Lines.Add((dock.Granted ? "GRANTED" : "REFUSED") + "   " + dock.Note.ToUpperInvariant());
                 break;
             }
+            case CommsKind.Designer:
+            {
+                CommsReply designer = CommsReplies.Designer(r, stationYears, station.Shipyard);
+                entry.Title = "SHIPYARD   " + date;
+                entry.Lines.Add(designer.Note.ToUpperInvariant());
+                if (designer.Granted) _designer.Open();
+                break;
+            }
             default:
             {
                 CommsReply trade = CommsReplies.Trade(r, stationYears, _ship.Inventory, _ship.Hold, Link.ShipYearsAt(r.ReceivedAt), buyFactor, sellFactor);
@@ -328,13 +341,17 @@ public class CommsView : MonoBehaviour
                 else o.Add(new Line("3  TRADE", LineStyle.Disabled));
                 o.Add(new Line("4  PEOPLE AND SERVICES", LineStyle.Normal, 4));
                 o.Add(new Line("C OR ESC TO CLOSE", LineStyle.Dim, 0));
-                if (!Menu.TradeEnabled)
-                    o.Add(new Line("TRADE RANGE " + _ship.tradeRangeKm.ToString("N0") + " KM   NOW " + DistanceText(DistanceKm(st)), LineStyle.Warn));
+                if (!Menu.TradeEnabled) AddRange(o, st);
                 break;
 
             case MenuPage.People:
                 o.Add(new Line("PEOPLE AND SERVICES", LineStyle.Bright));
                 o.Add(new Line("1  STATION INFO", LineStyle.Normal, 1));
+                if (_ship.Stations[st].Shipyard)
+                {
+                    o.Add(Menu.DesignerEnabled ? new Line("2  SHIPYARD DESIGNER", LineStyle.Normal, 2) : new Line("2  SHIPYARD DESIGNER", LineStyle.Disabled));
+                    if (!Menu.DesignerEnabled) AddRange(o, st);
+                }
                 o.Add(new Line("0 OR ESC  BACK", LineStyle.Dim, 0));
                 break;
 
@@ -377,6 +394,11 @@ public class CommsView : MonoBehaviour
 
         if (Time.unscaledTime < _noteUntil) o.Add(new Line(_note, LineStyle.Warn));
         AddReplies(o);
+    }
+
+    private void AddRange(List<Line> o, int st)
+    {
+        o.Add(new Line("TRADE RANGE " + _ship.tradeRangeKm.ToString("N0") + " KM   NOW " + DistanceText(DistanceKm(st)), LineStyle.Warn));
     }
 
     private void AddReplies(List<Line> o)

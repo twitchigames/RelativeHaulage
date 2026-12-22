@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace RelativisticTrader.Core
 {
     /// <summary>What the player asks a station for.</summary>
-    public enum CommsKind { StationInfo, Prices, DockingPermission, Trade }
+    public enum CommsKind { StationInfo, Prices, DockingPermission, Trade, Designer }
 
     /// <summary>
     /// The light-speed timing of a message to a station and its reply. No Unity types, in galaxy time and light-years,

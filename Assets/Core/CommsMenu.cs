@@ -7,7 +7,7 @@ namespace RelativisticTrader.Core
     public enum MenuPage { Root, People, Goods, Side, Order }
 
     /// <summary>What a menu press asks the game to do. Sending a request is the game's job, because it needs the ship and the station.</summary>
-    public enum MenuAction { None, SendStationInfo, SendPrices, SendDocking }
+    public enum MenuAction { None, SendStationInfo, SendPrices, SendDocking, SendDesigner }
 
     /// <summary>
     /// The comms menu as a plain state machine: which screen is showing and what the player has typed. The game reads the number keys
@@ -15,7 +15,7 @@ namespace RelativisticTrader.Core
     /// goes back a screen.
     ///
     /// Root: 1 docking permission, 2 current prices, 3 trade, 4 people and services.
-    /// People and services: 1 station info.
+    /// People and services: 1 station info, 2 the designer of a shipyard.
     /// Trade: a numbered list of the station's goods, then 1 buy or 2 sell, then the order: a quantity and, for a buy, a price limit.
     /// </summary>
     public sealed class CommsMenu
@@ -57,6 +57,9 @@ namespace RelativisticTrader.Core
                 }
             }
         }
+
+        /// <summary>Whether the designer can be asked for. The game sets it: the station has to be a shipyard within range.</summary>
+        public bool DesignerEnabled { get; set; }
 
         public void Open()
         {
@@ -101,7 +104,8 @@ namespace RelativisticTrader.Core
                     return MenuAction.None;
 
                 case MenuPage.People:
-                    return digit == 1 ? MenuAction.SendStationInfo : MenuAction.None;
+                    if (digit == 1) return MenuAction.SendStationInfo;
+                    return digit == 2 && DesignerEnabled ? MenuAction.SendDesigner : MenuAction.None;
 
                 case MenuPage.Goods:
                     if (goods != null && digit <= goods.Count)

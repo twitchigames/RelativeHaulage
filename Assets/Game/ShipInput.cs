@@ -19,6 +19,12 @@ public enum MenuKey { Enter, Backspace, Escape, Tab, Max }
 
 public static class ShipInput
 {
+    /// <summary>While this is on, no key and no mouse button reaches the ship. The designer needs them for itself.</summary>
+    public static bool IsBlocked { get; set; }
+
+    private static Keyboard Keys { get { return IsBlocked ? null : Keyboard.current; } }
+    private static Mouse Pointer { get { return IsBlocked ? null : Mouse.current; } }
+
     // To change a key, edit its line in the Map function below.
     private static Key Map(Ctl c)
     {
@@ -57,7 +63,7 @@ public static class ShipInput
     private static bool RawHeld(Ctl c)
     {
         Key key = Map(c);   // looked up first so an unmapped control throws even when no keyboard is plugged in
-        Keyboard kb = Keyboard.current;
+        Keyboard kb = Keys;
         return kb != null && kb[key].isPressed;
     }
 
@@ -86,7 +92,7 @@ public static class ShipInput
     /// <summary>The number key (0 to 9) pressed this frame, or -1 if none was. Only the comms menu reads these.</summary>
     public static int PressedDigit()
     {
-        Keyboard kb = Keyboard.current;
+        Keyboard kb = Keys;
         if (kb == null) return -1;
         for (int i = 0; i < 10; i++)
         {
@@ -99,21 +105,21 @@ public static class ShipInput
     /// <summary>The mouse position in screen pixels, with the origin at the bottom left.</summary>
     public static Vector2 MouseScreenPosition()
     {
-        Mouse m = Mouse.current;
+        Mouse m = Pointer;
         return m != null ? m.position.ReadValue() : Vector2.zero;
     }
 
     /// <summary>True on the frame the left mouse button went down.</summary>
     public static bool PressedMouse()
     {
-        Mouse m = Mouse.current;
+        Mouse m = Pointer;
         return m != null && m.leftButton.wasPressedThisFrame;
     }
 
     /// <summary>The mouse wheel this frame: positive for up, zero if it did not move. Only the direction is given.</summary>
     public static int WheelSteps()
     {
-        Mouse m = Mouse.current;
+        Mouse m = Pointer;
         if (m == null) return 0;
         float y = m.scroll.ReadValue().y;
         return Mathf.Abs(y) > 0.01f ? (int)Mathf.Sign(y) : 0;
@@ -122,7 +128,7 @@ public static class ShipInput
     /// <summary>True on the frame a comms menu key went down.</summary>
     public static bool PressedMenuKey(MenuKey key)
     {
-        Keyboard kb = Keyboard.current;
+        Keyboard kb = Keys;
         if (kb == null) return false;
         switch (key)
         {

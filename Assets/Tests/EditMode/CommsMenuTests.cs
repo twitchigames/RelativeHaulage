@@ -32,6 +32,17 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void TheDesignerCanOnlyBeAskedForWhileItIsEnabled()
+        {
+            var m = Opened();
+            m.Press(4, Goods, Asks);
+            Assert.That(m.Press(2, Goods, Asks), Is.EqualTo(MenuAction.None));
+            m.DesignerEnabled = true;
+            Assert.That(m.Press(2, Goods, Asks), Is.EqualTo(MenuAction.SendDesigner));
+            Assert.That(m.Page, Is.EqualTo(MenuPage.People));
+        }
+
+        [Test]
         public void ZeroAndEscGoBackOneScreen_AndCloseFromTheFirst()
         {
             var m = Opened();
