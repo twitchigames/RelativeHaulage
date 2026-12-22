@@ -11,7 +11,7 @@ Assets/StreamingAssets/
   Missions/   mission types: an offer, what to do, the reward
   Comms/      options the player can ask the targeted station for over comms
   Hails/      messages sent to the player unasked, by a station or a ship
-  Standing/   what a faction's people call the player at each standing
+  Factions/   the default faction, which for now holds what a faction's people call the player at each standing
   Goods/, Economies/   (existing)
   Mods/<mod>/ any of the above
 ```
@@ -48,7 +48,7 @@ Standing with a faction is a percentage from 0% to 150%. Files write it with a `
 | 50% | Neutral. Every faction starts here. |
 | 150% | The top: kept for those the alliance would (symbolically) die for. |
 
-The bands have names, but they are semi-hidden: never shown as a rank, only as the way a faction's people refer to the player. `Standing/default.txt` lists them as `band: <standing>% <term>` lines, used from that standing up to the next band, with one term picked from the seed when a band has several. A file named for a faction's id replaces the default for that faction, once factions have files. Any text can use them through `{you}`.
+The bands have names, but they are semi-hidden: never shown as a rank, only as the way a faction's people refer to the player. `Factions/default.txt`, the default every faction starts from, lists them as `band: <standing>% <term>` lines, used from that standing up to the next band, with one term picked from the seed when a band has several. Once factions have files of their own, a faction's file can give its own `band:` lines, which replace the default's. Any text can use them through `{you}`.
 
 ## Common fields
 
@@ -209,4 +209,4 @@ Hail placeholders, as well as the common ones: `{speed}` (the ship's closing spe
 3. Can the player learn of new stations from news (`station-founded`), or only by radar on arrival?
 4. The default wait before a news ping when a news file gives no `delay-days`.
 5. Which broadcasters exist at the start besides The Solar Herald.
-6. The standing band edges and the terms of address in `Standing/default.txt` are a first draft.
+6. The standing band edges and the terms of address in `Factions/default.txt` are a first draft.
