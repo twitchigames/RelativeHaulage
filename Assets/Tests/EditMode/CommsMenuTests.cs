@@ -32,6 +32,23 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void FiveOpensTheHails_AndTheHailIconOpensThemDirectly()
+        {
+            var m = Opened();
+            m.Press(5, Goods, Asks);
+            Assert.That(m.Page, Is.EqualTo(MenuPage.Hails));
+            m.Press(0, Goods, Asks);
+            Assert.That(m.Page, Is.EqualTo(MenuPage.Root));
+
+            var closed = new CommsMenu();
+            closed.OpenHails();
+            Assert.That(closed.IsOpen, Is.True);
+            Assert.That(closed.Page, Is.EqualTo(MenuPage.Hails));
+            closed.Back();
+            Assert.That(closed.Page, Is.EqualTo(MenuPage.Root));
+        }
+
+        [Test]
         public void ZeroAndEscGoBackOneScreen_AndCloseFromTheFirst()
         {
             var m = Opened();

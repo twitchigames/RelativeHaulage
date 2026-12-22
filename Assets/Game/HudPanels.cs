@@ -74,6 +74,8 @@ public class HudPanels : MonoBehaviour
     // Target panel.
     private TargetIcon _icon;
     private Label _tgtName, _tgtSub, _tgtInfo1, _tgtInfo2;
+    // The hail icon in the target panel's corner: shown while hails are unread, and a click opens them in comms.
+    private Label _hailIcon;
 
     // The comms panel takes over the target panel's space while it is open.
     private const int CommsLineCount = 23;
@@ -300,6 +302,13 @@ public class HudPanels : MonoBehaviour
         c.Add(_tgtInfo1);
         c.Add(_tgtInfo2);
 
+        _hailIcon = HudStyle.MonoLabel("", 13f, HudStyle.Warn, TextAnchor.MiddleRight);
+        _hailIcon.style.position = Position.Absolute;
+        _hailIcon.style.top = 10f;
+        _hailIcon.style.right = 14f;
+        _hailIcon.style.display = DisplayStyle.None;
+        c.Add(_hailIcon);
+
         // The comms panel covers all of it, and is shown only while comms is open.
         _commsBox = new VisualElement();
         _commsBox.pickingMode = PickingMode.Ignore;
@@ -344,14 +353,37 @@ public class HudPanels : MonoBehaviour
         if (_hoverLine >= 0 && ShipInput.PressedMouse()) _comms.Click(_commsLines[_hoverLine].Choice);
     }
 
-    // Which clickable line the mouse is over, or -1. The mouse comes in screen pixels; the panel works in its own scaled units.
+    // The mouse in the panel's own scaled units. The mouse comes in screen pixels. False when there is no panel yet.
+    private bool MouseInPanel(out Vector2 p)
+    {
+        p = Vector2.zero;
+        VisualElement root = _doc != null ? _doc.rootVisualElement : null;
+        if (root == null || root.panel == null) return false;
+        Vector2 mouse = ShipInput.MouseScreenPosition();
+        p = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(mouse.x, Screen.height - mouse.y));
+        return true;
+    }
+
+    // The hail icon: the number of unread hails, brighter under the mouse. A click opens the hails in comms. The target never changes.
+    private void RefreshHailIcon()
+    {
+        int unread = _ship.Messages != null ? _ship.Messages.UnreadCount(HailWatcher.Category) : 0;
+        if (unread == 0) { _hailIcon.style.display = DisplayStyle.None; return; }
+        _hailIcon.style.display = DisplayStyle.Flex;
+        HudStyle.SetText(_hailIcon, "HAIL " + unread);
+        Vector2 p;
+        bool over = MouseInPanel(out p) && _hailIcon.worldBound.Contains(p);
+        _hailIcon.style.color = over ? HudStyle.Bright : HudStyle.Warn;
+        _hailIcon.style.backgroundColor = over ? HoverFill : Color.clear;
+        if (over && ShipInput.PressedMouse() && _comms != null) _comms.Menu.OpenHails();
+    }
+
+    // Which clickable line the mouse is over, or -1.
     private void FindHoveredLine()
     {
         _hoverLine = -1;
-        VisualElement root = _doc != null ? _doc.rootVisualElement : null;
-        if (root == null || root.panel == null) return;
-        Vector2 mouse = ShipInput.MouseScreenPosition();
-        Vector2 p = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(mouse.x, Screen.height - mouse.y));
+        Vector2 p;
+        if (!MouseInPanel(out p)) return;
         for (int i = 0; i < _commsLabels.Count && i < _commsLines.Count; i++)
         {
             if (_commsLines[i].Choice == CommsView.NoChoice) continue;
@@ -654,7 +686,8 @@ public class HudPanels : MonoBehaviour
         if (_comms == null) _comms = GetComponent<CommsView>();
         bool commsOpen = _comms != null && _comms.Menu.IsOpen;
         _commsBox.style.display = commsOpen ? DisplayStyle.Flex : DisplayStyle.None;
-        if (commsOpen) { RefreshComms(); return; }
+        if (commsOpen) { _hailIcon.style.display = DisplayStyle.None; RefreshComms(); return; }
+        RefreshHailIcon();
 
         _icon.Tick();
         if (!_ship.HasTarget)

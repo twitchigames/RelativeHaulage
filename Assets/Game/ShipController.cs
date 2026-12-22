@@ -221,6 +221,13 @@ public class ShipController : MonoBehaviour
         }
         foreach (string problem in GoodsCatalog.Problems) Debug.LogWarning("Goods data: " + problem);
 
+        // Hails and the terms factions call the player by are text files too. A bad value is reported and filled in, never dropped.
+        HailFiles = HailCatalog.LoadFolder(Application.streamingAssetsPath);
+        foreach (string problem in HailFiles.Problems) Debug.LogWarning("Hail data: " + problem);
+        var termProblems = new System.Collections.Generic.List<string>();
+        _addressTerms = AddressTerms.LoadFolder(Application.streamingAssetsPath, termProblems);
+        foreach (string problem in termProblems) Debug.LogWarning("Standing data: " + problem);
+
         Market.WorldSeed = universeSeed;
         Stations = StationCatalogue.CreateWithProceduralStations(Stars, settlementSpeedC, shipyardChance);
         _known.Clear();
@@ -249,6 +256,44 @@ public class ShipController : MonoBehaviour
     public FactionMap Factions { get; private set; }
     public StationOwnership Ownership { get; private set; }
     public FactionRelations Relations { get; private set; }
+
+    /// <summary>Every hail in the game, read from the Hails folders.</summary>
+    public HailCatalog HailFiles { get; private set; }
+    /// <summary>Every message that has reached the ship, newest first. Hails for now.</summary>
+    public MessageLog Messages { get; private set; }
+    private HailWatcher _hails;
+    private AddressTerms _addressTerms;
+
+    private int OwnerAt(int station, double galaxyYears) { return Ownership != null ? Ownership.OwnerOf(station, galaxyYears) : -1; }
+
+    private string FactionNameAt(int station, double galaxyYears)
+    {
+        int owner = OwnerAt(station, galaxyYears);
+        return owner >= 0 && Factions != null ? Factions[owner].Name : "";
+    }
+
+    // What the hail watcher needs to know about the world. All the hail logic is in Core; this only answers its questions.
+    private HailContext MakeHailContext()
+    {
+        return new HailContext
+        {
+            StationName = st => Stations[st].Name,
+            StarName = st => this.StarName(Stations[st].HostIndex),
+            EconomyId = st => Market.EconomyDefOf(st).Id,
+            FactionName = FactionNameAt,
+            Standing = (st, t) => StandingWith(OwnerAt(st, t)),
+            IsWarZone = (st, t) => Ownership != null && Ownership.IsWarZone(st, t),
+            AddressTerm = (st, t, seed) => _addressTerms != null
+                ? _addressTerms.For(StandingWith(OwnerAt(st, t)), seed, FactionNameAt(st, t))
+                : AddressTerms.FallbackTerm,
+            AdvertGood = (st, seed) =>
+            {
+                Good[] goods = Market.TradedGoods(st);
+                return goods.Length > 0 ? goods[(int)(seed % (uint)goods.Length)].Name.ToLowerInvariant() : "goods";
+            },
+            StandoffKm = tradeRangeKm * autopilotStandoffFraction
+        };
+    }
 
     /// <summary>
     /// The player's standing with a faction in per cent, including the temporary test value, kept between 0% and 150%. A
@@ -305,6 +350,8 @@ public class ShipController : MonoBehaviour
         Hold = new CargoHold(startingCredits, holdCapacity);
         Inventory = new StationInventory(holdCapacity, stationStockPerHold, stockHalfLifeYears, priceImpact);
         _known.Clear();
+        Messages = new MessageLog();
+        _hails = HailFiles != null ? new HailWatcher(HailFiles, Messages, MakeHailContext()) : null;
         Ship = new ShipState(new Vec3(startDistanceAu * Units.AuInLightYears, 0.0, 0.0), 0.0, Vec3.Zero);
         FaceEarthStation();
         Throttle = 0f;
@@ -616,6 +663,12 @@ public class ShipController : MonoBehaviour
         if (sec < 7200.0) return NumberFormat.Plain(sec / 60.0, 3) + " min";
         if (sec < 172800.0) return NumberFormat.Plain(sec / 3600.0, 3) + " hours";
         return NumberFormat.Plain(sec / 86400.0, 3) + " days";
+    }
+
+    // Hails are checked after the ship has moved this frame, so the watcher sees the whole path it took.
+    private void LateUpdate()
+    {
+        if (_hails != null && Ship != null && Stations != null) _hails.Update(Ship, Stations);
     }
 
     private void Update()

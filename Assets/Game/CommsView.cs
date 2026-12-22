@@ -16,7 +16,9 @@ public class CommsView : MonoBehaviour
     /// <summary>A line that cannot be clicked.</summary>
     public const int NoChoice = -1000;
     /// <summary>Clickable lines that are not a number: send the order, fill the maximum, and pick a field to type into.</summary>
-    public const int ChoiceSend = -2, ChoiceMax = -3, ChoiceQuantity = -4, ChoiceLimit = -5;
+    public const int ChoiceSend = -2, ChoiceMax = -3, ChoiceQuantity = -4, ChoiceLimit = -5, ChoiceOpenHails = -6;
+    /// <summary>A hail's sender line: ChoiceHailSender - n targets the sender of the n-th hail shown, newest first.</summary>
+    public const int ChoiceHailSender = -100;
 
     public struct Line
     {
@@ -29,6 +31,8 @@ public class CommsView : MonoBehaviour
 
     [Tooltip("Replies Shown: How many of the latest replies the panel keeps and shows under the menu.")]
     public int repliesShown = 3;
+    [Tooltip("Hail Wrap Chars: Hail text is broken into lines of at most this many characters to fit the panel.")]
+    public int hailWrapChars = 40;
 
     public CommsMenu Menu { get; private set; }
     public CommsLink Link { get; private set; }
@@ -39,6 +43,8 @@ public class CommsView : MonoBehaviour
     private readonly List<ReplyEntry> _log = new List<ReplyEntry>();   // newest first
     private string _note = "";
     private float _noteUntil;
+    // Hails that were unread when the hails page showed them, so they keep their NEW mark while the page stays open.
+    private readonly HashSet<Message> _freshHails = new HashSet<Message>();
 
     private void Awake()
     {
@@ -59,6 +65,7 @@ public class CommsView : MonoBehaviour
         if (_ship == null || _ship.Ship == null || _ship.Stations == null) return;
 
         if (ShipInput.Pressed(Ctl.Comms)) Menu.Toggle();
+        if (!Menu.IsOpen || Menu.Page != MenuPage.Hails) _freshHails.Clear();
         int talkingTo = TalkingTo;
         Menu.TradeEnabled = talkingTo >= 0 && DistanceKm(talkingTo) <= _ship.tradeRangeKm;
         if (Menu.IsOpen) ReadKeys();
@@ -69,6 +76,11 @@ public class CommsView : MonoBehaviour
     private void ReadKeys()
     {
         if (ShipInput.PressedMenuKey(MenuKey.Escape)) { Menu.Back(); return; }
+        if (Menu.Page == MenuPage.Hails)
+        {
+            if (ShipInput.PressedDigit() == 0) Menu.Back();
+            return;
+        }
         int st = TalkingTo;
         if (st < 0) return;
 
@@ -96,6 +108,8 @@ public class CommsView : MonoBehaviour
     {
         if (!Menu.IsOpen || choice == NoChoice) return;
         if (choice == 0) { Menu.Back(); return; }
+        if (choice == ChoiceOpenHails) { Menu.OpenHails(); return; }
+        if (choice <= ChoiceHailSender) { TargetHailSender(ChoiceHailSender - choice); return; }
         int st = TalkingTo;
         if (st < 0) return;
 
@@ -108,6 +122,17 @@ public class CommsView : MonoBehaviour
         }
         if (choice >= 1 && choice <= 9 && Menu.Page != MenuPage.Order) Choose(choice, st);
     }
+
+    // A hail never changes the target by itself: the player clicks the sender's name to target it.
+    private void TargetHailSender(int index)
+    {
+        if (_ship.Messages == null) return;
+        List<Message> hails = _ship.Messages.OfCategory(HailWatcher.Category);
+        if (index < 0 || index >= hails.Count || hails[index].Station < 0) return;
+        _ship.SetStationTarget(hails[index].Station);
+    }
+
+    private int UnreadHails { get { return _ship.Messages != null ? _ship.Messages.UnreadCount(HailWatcher.Category) : 0; } }
 
     // The latest ping that has reached the ship, which is the price the player last knew. Zero where none has.
     private MarketPing LatestPing(int st)
@@ -302,11 +327,14 @@ public class CommsView : MonoBehaviour
     /// <summary>The lines the panel draws, top to bottom. Cleared and refilled by the caller each frame.</summary>
     public void BuildLines(List<Line> o)
     {
+        if (Menu.Page == MenuPage.Hails) { BuildHails(o); return; }
+
         int st = TalkingTo;
         if (st < 0)
         {
             o.Add(new Line("NO STATION TARGETED", LineStyle.Warn));
             o.Add(new Line("TARGET A STATION TO TALK TO IT", LineStyle.Dim));
+            o.Add(new Line("HAILS" + HailsNewText(), LineStyle.Normal, ChoiceOpenHails));
             o.Add(new Line("C OR ESC TO CLOSE", LineStyle.Dim, 0));
             AddReplies(o);
             return;
@@ -327,6 +355,7 @@ public class CommsView : MonoBehaviour
                 if (Menu.TradeEnabled) o.Add(new Line("3  TRADE", LineStyle.Normal, 3));
                 else o.Add(new Line("3  TRADE", LineStyle.Disabled));
                 o.Add(new Line("4  PEOPLE AND SERVICES", LineStyle.Normal, 4));
+                o.Add(new Line("5  HAILS" + HailsNewText(), LineStyle.Normal, 5));
                 o.Add(new Line("C OR ESC TO CLOSE", LineStyle.Dim, 0));
                 if (!Menu.TradeEnabled)
                     o.Add(new Line("TRADE RANGE " + _ship.tradeRangeKm.ToString("N0") + " KM   NOW " + DistanceText(DistanceKm(st)), LineStyle.Warn));
@@ -377,6 +406,59 @@ public class CommsView : MonoBehaviour
 
         if (Time.unscaledTime < _noteUntil) o.Add(new Line(_note, LineStyle.Warn));
         AddReplies(o);
+    }
+
+    private string HailsNewText()
+    {
+        int n = UnreadHails;
+        return n > 0 ? "   " + n + " NEW" : "";
+    }
+
+    // The hails page: every hail that has reached the ship, newest first, from any station. The sender's name is clickable and
+    // targets it. Showing a hail here marks it read; it keeps its NEW mark until the page is left.
+    private void BuildHails(List<Line> o)
+    {
+        const int MaxLines = 21;
+        o.Add(new Line("HAILS", LineStyle.Bright));
+        List<Message> hails = _ship.Messages != null ? _ship.Messages.OfCategory(HailWatcher.Category) : new List<Message>();
+        if (hails.Count == 0) o.Add(new Line("NO HAILS RECEIVED", LineStyle.Dim));
+        else o.Add(new Line("CLICK A NAME TO TARGET IT", LineStyle.Dim));
+        o.Add(new Line("0 OR ESC  BACK", LineStyle.Dim, 0));
+
+        for (int i = 0; i < hails.Count && o.Count < MaxLines; i++)
+        {
+            Message m = hails[i];
+            if (m.Unread) { _freshHails.Add(m); m.Unread = false; }
+            bool fresh = _freshHails.Contains(m);
+            string date = GameCalendar.FormatDate(GameCalendar.FromYears(m.SenderClockYears, _ship.startYear));
+            o.Add(new Line("", LineStyle.Dim));
+            o.Add(new Line((fresh ? "NEW  " : "") + m.SenderName.ToUpperInvariant(), LineStyle.Bright, ChoiceHailSender - i));
+            o.Add(new Line(m.Kind.ToUpperInvariant() + "   SENT " + date, LineStyle.Dim));
+            foreach (string text in Wrap(m.Text, Mathf.Max(10, hailWrapChars)))
+            {
+                if (o.Count >= MaxLines) break;
+                o.Add(new Line(text, m.Kind == "warning" ? LineStyle.Warn : LineStyle.Normal));
+            }
+        }
+    }
+
+    // Breaks text into lines of at most a width, at spaces where it can. Newlines in the text start new lines.
+    private static List<string> Wrap(string text, int width)
+    {
+        var lines = new List<string>();
+        foreach (string para in (text ?? "").Split('\n'))
+        {
+            string rest = para.Trim();
+            while (rest.Length > width)
+            {
+                int cut = rest.LastIndexOf(' ', width);
+                if (cut <= 0) cut = width;
+                lines.Add(rest.Substring(0, cut).TrimEnd());
+                rest = rest.Substring(cut).TrimStart();
+            }
+            lines.Add(rest);
+        }
+        return lines;
     }
 
     private void AddReplies(List<Line> o)

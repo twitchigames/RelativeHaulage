@@ -185,11 +185,18 @@ Mission offers that arrive by hail are mission files with `offer-by: hail`, not 
 | `trigger` | no | Required. `in-range` (the sender sees the ship come within `range`) or `repeat` (sent every `every-days` to any ship in range). |
 | `range` | no | Required. A distance with its unit: `1 au`, `0.1 ly`. |
 | `every-days` | no | For `repeat`: days between sends on the sender's clock. |
-| `match` | yes | All must hold: `standing below <n>%`, `standing above <n>%`, `speed above <n> km/s` (the ship's closing speed), `war-zone`. |
+| `match` | yes | All must hold: `standing below <n>%` (at or below), `standing above <n>%` (over), `speed above <n> km/s` (the ship's closing speed), `war-zone`. Below and above split the scale with no gap, so `below 10%` is attack on sight and `above 10%` is everyone else. |
 | `cooldown-days` | no | Not sent to the same ship again for this many days of the sender's clock. Default: once per approach. |
 | `text` | yes | Required. The message. |
 
 An `in-range` hail is late twice over: the sender sees the ship by its light, so it notices the ship late, and the hail then takes the light lag to come back. Close to a station both delays are tiny. Far out they are not.
+
+### How hails are read and sent
+
+- `HailCatalog` (Core) reads `Hails/*.txt` from the base game and the mods, folds in parents and fills any missing or bad value.
+- `HailWatcher` (Core) runs every frame. It sends an `in-range` hail when the station sees the ship come within range, checks the whole path since the last frame so a fast ship cannot slip through, and holds the hail until its light reaches the ship. A `repeat` hail gives the latest send that has reached the ship, so a high time rate never floods the log. Of the hails one station would send of one kind at once, one is picked by `weight`.
+- `MessageLog` (Core) keeps every arrived message, dated on the sender's clock.
+- `CommsView` and `HudPanels` (Game) only draw: the hail icon, the hails page and the clickable sender names.
 
 ### Where hails show
 

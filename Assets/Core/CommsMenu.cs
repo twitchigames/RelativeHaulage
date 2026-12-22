@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace RelativisticTrader.Core
 {
     /// <summary>The screens of the comms menu.</summary>
-    public enum MenuPage { Root, People, Goods, Side, Order }
+    public enum MenuPage { Root, People, Goods, Side, Order, Hails }
 
     /// <summary>What a menu press asks the game to do. Sending a request is the game's job, because it needs the ship and the station.</summary>
     public enum MenuAction { None, SendStationInfo, SendPrices, SendDocking }
@@ -14,7 +14,8 @@ namespace RelativisticTrader.Core
     /// and draws the state; it never decides what a key means. Number keys only count while the menu is open. Zero, or Esc,
     /// goes back a screen.
     ///
-    /// Root: 1 docking permission, 2 current prices, 3 trade, 4 people and services.
+    /// Root: 1 docking permission, 2 current prices, 3 trade, 4 people and services, 5 hails.
+    /// Hails: the hails that have reached the ship, from any station. It works with no station targeted.
     /// People and services: 1 station info.
     /// Trade: a numbered list of the station's goods, then 1 buy or 2 sell, then the order: a quantity and, for a buy, a price limit.
     /// </summary>
@@ -69,6 +70,14 @@ namespace RelativisticTrader.Core
 
         public void Toggle() { if (IsOpen) Close(); else Open(); }
 
+        /// <summary>Open the menu straight on the hails, as the target panel's hail icon does.</summary>
+        public void OpenHails()
+        {
+            IsOpen = true;
+            ClearOrder();
+            Page = MenuPage.Hails;
+        }
+
         /// <summary>One screen back. From the first screen it closes the menu.</summary>
         public void Back()
         {
@@ -77,7 +86,8 @@ namespace RelativisticTrader.Core
                 case MenuPage.Order: Page = MenuPage.Side; break;
                 case MenuPage.Side: Page = MenuPage.Goods; break;
                 case MenuPage.Goods:
-                case MenuPage.People: Page = MenuPage.Root; break;
+                case MenuPage.People:
+                case MenuPage.Hails: Page = MenuPage.Root; break;
                 default: Close(); break;
             }
         }
@@ -98,6 +108,7 @@ namespace RelativisticTrader.Core
                     if (digit == 2) return MenuAction.SendPrices;
                     if (digit == 3) { if (_tradeEnabled) Page = MenuPage.Goods; }
                     else if (digit == 4) Page = MenuPage.People;
+                    else if (digit == 5) Page = MenuPage.Hails;
                     return MenuAction.None;
 
                 case MenuPage.People:
