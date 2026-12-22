@@ -106,27 +106,26 @@ namespace RelativisticTrader.Core
             dopplerFactor = 1.0;
             distance = 0.0;
 
-            Vec3 p = ship.Position;
             double t = ship.Time;
 
             // Solve te = t - |p - S(te)| for the emission time by iteration (converges fast: stars are slow).
             double te = (emissionTime <= t && emissionTime > t - 1.0e9) ? emissionTime : t;   // false for NaN too
-            Vec3 s = star.PositionAt(te);
-            double dist = (p - s).Length;
+            Vec3 fromShip = ship.VectorTo(star.Position, star.Velocity, te);   // from the ship to the star, kept fine for close work
+            double dist = fromShip.Length;
             for (int i = 0; i < 30; i++)
             {
                 double next = t - dist;
                 if (Math.Abs(next - te) < 1e-12) break;
                 te = next;
-                s = star.PositionAt(te);
-                dist = (p - s).Length;
+                fromShip = ship.VectorTo(star.Position, star.Velocity, te);
+                dist = fromShip.Length;
             }
             emissionTime = te;
 
             if (dist < MinDistance) return false;
 
             // The photon travels from the star to the ship, in the galaxy frame, with c = 1.
-            Vec3 toShip = (p - s) / dist;
+            Vec3 toShip = fromShip / -dist;
             Vec4 photonInShip = ship.ToShipFrame(new Vec4(1.0, toShip));
 
             Vec3 k = photonInShip.Space;

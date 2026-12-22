@@ -85,6 +85,10 @@ public static class StationModelLoader
         return loaded;
     }
 
+    // glTFast makes no mipmaps unless asked, so distant stations came out grainy. Mipmaps cost about a third more texture memory
+    // and, for jpeg and png textures, a little time when a model loads.
+    private static readonly ImportSettings TextureSettings = new ImportSettings { GenerateMipMaps = true, AnisotropicFilterLevel = 4 };
+
     private static async Task<bool> LoadInto(string path, Transform parent, LoadedStationModel loaded)
     {
         try
@@ -94,7 +98,7 @@ public static class StationModelLoader
 
             var import = new GltfImport();
             loaded.Owned.Add(import);
-            if (!await import.LoadFile(path))
+            if (!await import.LoadFile(path, null, TextureSettings))
             {
                 Debug.LogWarning("Station model " + path + " could not be loaded.");
                 return false;
