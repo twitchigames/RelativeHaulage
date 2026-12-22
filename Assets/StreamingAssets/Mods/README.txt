@@ -15,5 +15,5 @@ A mod folder can hold any of these folders, each of .txt files in the same forma
 
 The base game's own files are the examples to copy. Docs/ContactFiles.md in the project has the full standard.
 
-Not every folder is read by the game yet. Goods, Economies, Hails and Factions/default.txt are. News, Broadcasters,
+Not every folder is read by the game yet. Goods, Economies, Hails, News, Broadcasters and Factions/default.txt are.
 Missions and Comms are being built, and their files are read once their loaders are in.

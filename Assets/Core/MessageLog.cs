@@ -29,6 +29,20 @@ namespace RelativisticTrader.Core
         /// <summary>The ship's own clock when it arrived, in years.</summary>
         public double ReceivedShipYears;
         public bool Unread = true;
+
+        // ---- News ----
+
+        /// <summary>A news item's headline, with its placeholders filled in. Empty for other messages.</summary>
+        public string Title = "";
+        /// <summary>The broadcaster that sent a news item: its name, and its id.</summary>
+        public string Network = "";
+        public string NetworkId = "";
+        /// <summary>Galaxy time the event a news item reports happened. Hidden from the player; used to sort by event.</summary>
+        public double EventAt;
+        /// <summary>The sender's own clock when the event happened, in years from the start. This is the event date the player sees.</summary>
+        public double EventClockYears;
+        /// <summary>The broadcaster's call to action under big news, for a player who is not subscribed. Empty otherwise.</summary>
+        public string Promo = "";
     }
 
     /// <summary>

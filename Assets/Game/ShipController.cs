@@ -70,6 +70,8 @@ public class ShipController : MonoBehaviour
     [Range(0.01f, 0.5f)] public float contestedMargin = 0.12f;
     [Tooltip("Max Price Effect: The most a faction's standing can move prices, as a fraction, reached at 0% and at 150% standing. 0.03 is three per cent.")]
     [Range(0f, 0.2f)] public float maxPriceEffect = 0.03f;
+    [Tooltip("Test Subscribe All: A temporary test aid until subscriptions can be bought. When on, the player is subscribed to every news broadcaster and hears all news, not only big news.")]
+    public bool testSubscribeAll = false;
     [Tooltip("Test Relation: A temporary test aid, in percentage points, added to the standing with every faction until missions exist. Standing starts at 50% (neutral) and is kept between 0% and 150%. Try -45 (hostile) and +100 (the top) to see the price effect.")]
     public float testRelation = 0f;
 
@@ -228,6 +230,12 @@ public class ShipController : MonoBehaviour
         _addressTerms = AddressTerms.LoadFolder(Application.streamingAssetsPath, termProblems);
         foreach (string problem in termProblems) Debug.LogWarning("Faction data: " + problem);
 
+        // News comes from broadcasters, so they are read first and the news files are checked against them.
+        Broadcasters = BroadcasterCatalog.LoadFolder(Application.streamingAssetsPath);
+        foreach (string problem in Broadcasters.Problems) Debug.LogWarning("Broadcaster data: " + problem);
+        NewsFiles = NewsCatalog.LoadFolder(Application.streamingAssetsPath, Broadcasters);
+        foreach (string problem in NewsFiles.Problems) Debug.LogWarning("News data: " + problem);
+
         Market.WorldSeed = universeSeed;
         Stations = StationCatalogue.CreateWithProceduralStations(Stars, settlementSpeedC, shipyardChance);
         _known.Clear();
@@ -263,6 +271,30 @@ public class ShipController : MonoBehaviour
     public MessageLog Messages { get; private set; }
     private HailWatcher _hails;
     private AddressTerms _addressTerms;
+
+    /// <summary>Every news broadcaster and every news item, read from their folders.</summary>
+    public BroadcasterCatalog Broadcasters { get; private set; }
+    public NewsCatalog NewsFiles { get; private set; }
+    private NewsWatcher _news;
+
+    // What the news watcher needs to know about the world. All the news logic is in Core; this only answers its questions.
+    private NewsContext MakeNewsContext()
+    {
+        return new NewsContext
+        {
+            StationName = st => Stations[st].Name,
+            StarName = st => this.StarName(Stations[st].HostIndex),
+            EconomyId = st => Market.EconomyDefOf(st).Id,
+            FactionName = FactionNameAt,
+            IsFoundingOwner = (st, t) => Ownership == null || Ownership.OwnerOf(st, t) == Ownership.FoundingFaction(st),
+            IsSubscribed = id => testSubscribeAll,
+            FormatDate = years =>
+            {
+                CalendarDate d = GameCalendar.FromYears(years, startYear);
+                return d.Year.ToString("D4") + ":" + d.Month.ToString("D2") + ":" + d.Day.ToString("D2");
+            }
+        };
+    }
 
     private int OwnerAt(int station, double galaxyYears) { return Ownership != null ? Ownership.OwnerOf(station, galaxyYears) : -1; }
 
@@ -352,6 +384,7 @@ public class ShipController : MonoBehaviour
         _known.Clear();
         Messages = new MessageLog();
         _hails = HailFiles != null ? new HailWatcher(HailFiles, Messages, MakeHailContext()) : null;
+        _news = NewsFiles != null && Broadcasters != null ? new NewsWatcher(NewsFiles, Broadcasters, Messages, MakeNewsContext()) : null;
         Ship = new ShipState(new Vec3(startDistanceAu * Units.AuInLightYears, 0.0, 0.0), 0.0, Vec3.Zero);
         FaceEarthStation();
         Throttle = 0f;
@@ -665,10 +698,12 @@ public class ShipController : MonoBehaviour
         return NumberFormat.Plain(sec / 86400.0, 3) + " days";
     }
 
-    // Hails are checked after the ship has moved this frame, so the watcher sees the whole path it took.
+    // Hails and news are checked after the ship has moved this frame, so the watchers see the whole path it took.
     private void LateUpdate()
     {
-        if (_hails != null && Ship != null && Stations != null) _hails.Update(Ship, Stations);
+        if (Ship == null || Stations == null) return;
+        if (_hails != null) _hails.Update(Ship, Stations);
+        if (_news != null) _news.Update(Ship, Stations);
     }
 
     private void Update()

@@ -93,6 +93,16 @@ Broadcasters are the source of all news, and news is always true. Full worked ex
 | `body` | yes | Paragraphs. |
 | `effect` | yes | **(proposal)** A shock this news causes: `price <good> x<factor> fade-years <n>`. |
 
+### How news is read and sent
+
+- `BroadcasterCatalog` and `NewsCatalog` (Core) read the files. A news item that cannot be placed (no trigger, a bad date, an `after` that points at nothing or goes round in a circle) becomes a dated story at a seeded year, so it is never dropped.
+- `NewsWatcher` (Core) works out each item's event from the seed and the date: a `scheduled` item on its date on the sender's clock, an `after` item the set time after the item it follows, and never if that one never happens. The sending station is one that the `from` lines allow, picked from the item's id. The news ping leaves after the seeded `delay-days` wait and is heard when its light reaches the ship.
+- Normal news reaches subscribers only. Big news reaches everyone, with a promo line for a player who is not subscribed. `reach: system` news reaches a ship within 0.1 ly of the sender (a placeholder to tune).
+- A news file with no `delay-days` waits 1 to 30 days (a placeholder until the design settles it).
+- Only `scheduled` and `after` are built. The other triggers wait for the game to report the events they follow.
+- The News page of the ship readout (Tab) lists every item that has reached the ship, by arrival or by event date (click ORDER to switch). The sender's name targets the station. The News tab shows how many are unread.
+- Subscriptions cannot be bought yet. The inspector's Test Subscribe All stands in until they can.
+
 ### News triggers
 
 | Trigger | Fires when | Status |

@@ -152,6 +152,48 @@ namespace RelativisticTrader.Core
             }
         }
 
+        /// <summary>
+        /// Reads a date counted from the start of the game, as year:month:day ("20:0:0" is the Year Day of year 20) or a year
+        /// alone ("20"), in years.
+        /// </summary>
+        public static bool TryCalendarYears(string text, out double years)
+        {
+            years = 0.0;
+            string[] p = (text ?? "").Trim().Split(':');
+            long y; int m = 0, d = 0;
+            if (p.Length != 1 && p.Length != 3) return false;
+            if (!long.TryParse(p[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out y)) return false;
+            if (p.Length == 3 && (!int.TryParse(p[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out m)
+                               || !int.TryParse(p[2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out d))) return false;
+            return GameCalendar.ToYears(y, m, d, out years);
+        }
+
+        /// <summary>Reads a length of time such as "100 years" or "30 days", in years.</summary>
+        public static bool TryDurationYears(string text, out double years)
+        {
+            years = 0.0;
+            string[] parts = (text ?? "").Trim().ToLowerInvariant().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 2) return false;
+            double n;
+            if (!TryNumber(parts[0], out n) || n < 0.0) return false;
+            switch (parts[1])
+            {
+                case "year": case "years": years = n; return true;
+                case "day": case "days": years = n / 365.25; return true;
+                default: return false;
+            }
+        }
+
+        /// <summary>Reads a range such as "1-30" or a single number "5" (both ends the same).</summary>
+        public static bool TryRange(string text, out double min, out double max)
+        {
+            min = max = 0.0;
+            string t = (text ?? "").Trim();
+            int dash = t.IndexOf('-', 1);
+            if (dash < 0) { if (!TryNumber(t, out min)) return false; max = min; return true; }
+            return TryNumber(t.Substring(0, dash), out min) && TryNumber(t.Substring(dash + 1), out max) && max >= min;
+        }
+
         /// <summary>A number from 0 up to 1 made from a hash and a purpose, so a fallback value is the same every game.</summary>
         public static double Seeded(uint hash, int salt)
         {

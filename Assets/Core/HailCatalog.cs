@@ -23,22 +23,6 @@ namespace RelativisticTrader.Core
         public double Value;
     }
 
-    public enum SenderKind { Station, Ship, Any }
-
-    /// <summary>One "from:" line: who can send the hail.</summary>
-    public sealed class HailFrom
-    {
-        public SenderKind Sender = SenderKind.Station;
-        /// <summary>A star name, or empty for any star.</summary>
-        public string Star = "";
-        /// <summary>An economy id, or empty for any economy.</summary>
-        public string Economy = "";
-        /// <summary>A faction name, or empty for any faction.</summary>
-        public string Faction = "";
-        /// <summary>A kind of ship, or empty for any. Ships are not built, so nothing reads this yet.</summary>
-        public string ShipKind = "";
-    }
-
     /// <summary>A hail as read from its file, with every missing or bad value already filled in.</summary>
     public sealed class HailDef
     {
@@ -54,7 +38,7 @@ namespace RelativisticTrader.Core
         /// <summary>Days before the same sender sends it to the ship again. NaN means once per approach.</summary>
         public double CooldownDays = double.NaN;
         public readonly List<HailMatch> Matches = new List<HailMatch>();
-        public readonly List<HailFrom> From = new List<HailFrom>();
+        public readonly List<SenderFilter> From = new List<SenderFilter>();
         public readonly List<string> Text = new List<string>();
         /// <summary>A number made from the id, for seeded picks.</summary>
         public uint Hash;
@@ -107,54 +91,11 @@ namespace RelativisticTrader.Core
         public static HailCatalog Load(IList<KeyValuePair<string, string>> files)
         {
             var cat = new HailCatalog();
-            var raw = new Dictionary<string, ContactFile>();
-            foreach (KeyValuePair<string, string> f in files)
-            {
-                ContactFile c = ContactFile.Parse(f.Value, f.Key, cat._problems);
-                string id = c.Get("id").ToLowerInvariant();
-                if (id.Length == 0)
-                {
-                    id = c.FileId;
-                    cat._problems.Add(c.Path + ": no id, so the file name '" + id + "' is used.");
-                }
-                else if (id != c.FileId)
-                    cat._problems.Add(c.Path + ": id '" + id + "' does not match the file name (the id is used).");
-                foreach (string key in c.Keys)
-                    if (Array.IndexOf(KnownKeys, key) < 0) cat._problems.Add(c.Path + ": unknown key '" + key + "' (ignored).");
-                raw[id] = c;
-            }
-
-            var ids = new List<string>(raw.Keys);
-            ids.Sort(StringComparer.Ordinal);
-            foreach (string id in ids)
-            {
-                ContactFile merged = cat.Resolve(id, raw, new List<string>());
-                cat._hails.Add(cat.Build(id, merged));
-            }
-
+            foreach (KeyValuePair<string, ContactFile> kv in ContactLoader.Read(files, KnownKeys, true, cat._problems))
+                cat._hails.Add(cat.Build(kv.Key, kv.Value));
             foreach (HailDef h in cat._hails)
                 if (h.Sendable && h.RangeLy > cat.MaxRangeLy) cat.MaxRangeLy = h.RangeLy;
             return cat;
-        }
-
-        // The file with its parents folded in, nearest last. A missing or circular parent is reported and ignored.
-        private ContactFile Resolve(string id, Dictionary<string, ContactFile> raw, List<string> chain)
-        {
-            ContactFile c = raw[id];
-            string parent = c.Get("parent").ToLowerInvariant();
-            if (parent.Length == 0) return c;
-            if (!raw.ContainsKey(parent))
-            {
-                _problems.Add(c.Path + ": parent '" + parent + "' does not exist (ignored).");
-                return c;
-            }
-            if (parent == id || chain.Contains(parent))
-            {
-                _problems.Add(c.Path + ": parent '" + parent + "' leads back to itself (ignored).");
-                return c;
-            }
-            chain.Add(id);
-            return c.OnTopOf(Resolve(parent, raw, chain));
         }
 
         private HailDef Build(string id, ContactFile c)
@@ -189,7 +130,7 @@ namespace RelativisticTrader.Core
                 _problems.Add(where + ": unknown trigger '" + trigger + "', so in-range is used.");
             }
 
-            ReadFrom(h, c, where);
+            h.From.AddRange(ContactLoader.ReadFrom(c, where, _problems));
             ReadMatches(h, c, where);
             foreach (string t in c.All("text")) h.Text.Add(t);
 
@@ -231,56 +172,8 @@ namespace RelativisticTrader.Core
                 h.Text.Add(FallbackText(h.Kind));
                 _problems.Add(where + ": no text, so a standard " + h.Kind + " line is used.");
             }
-            foreach (string t in h.Text) CheckPlaceholders(t, where);
+            foreach (string t in h.Text) ContactLoader.CheckPlaceholders(t, Placeholders, where, _problems);
             return h;
-        }
-
-        private void ReadFrom(HailDef h, ContactFile c, string where)
-        {
-            foreach (string line in c.All("from"))
-            {
-                var from = new HailFrom();
-                string[] words = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                int i = 0;
-                if (words.Length > 0)
-                {
-                    string s = words[0].ToLowerInvariant();
-                    if (s == "station") { from.Sender = SenderKind.Station; i = 1; }
-                    else if (s == "ship") { from.Sender = SenderKind.Ship; i = 1; }
-                    else if (s == "any") { from.Sender = SenderKind.Any; i = 1; }
-                    else _problems.Add(where + ": from should start with station, ship or any, so station is used: " + line);
-                }
-                // Filters: a keyword, then every word up to the next keyword, so star names can have spaces.
-                string key = null;
-                var value = new List<string>();
-                for (; i <= words.Length; i++)
-                {
-                    string w = i < words.Length ? words[i] : null;
-                    string lw = w == null ? null : w.ToLowerInvariant();
-                    bool isKey = lw == "star" || lw == "economy" || lw == "faction" || lw == "ship-kind";
-                    if (w == null || isKey)
-                    {
-                        if (key != null) SetFilter(from, key, string.Join(" ", value.ToArray()), where, line);
-                        else if (value.Count > 0) _problems.Add(where + ": '" + string.Join(" ", value.ToArray()) + "' in from is not after star, economy, faction or ship-kind (ignored).");
-                        key = lw;
-                        value.Clear();
-                    }
-                    else value.Add(w);
-                }
-                h.From.Add(from);
-            }
-        }
-
-        private void SetFilter(HailFrom from, string key, string value, string where, string line)
-        {
-            if (value.Length == 0) { _problems.Add(where + ": '" + key + "' in from has no value (ignored): " + line); return; }
-            switch (key)
-            {
-                case "star": from.Star = value; break;
-                case "economy": from.Economy = value.ToLowerInvariant(); break;
-                case "faction": from.Faction = value; break;
-                case "ship-kind": from.ShipKind = value.ToLowerInvariant(); break;
-            }
         }
 
         private void ReadMatches(HailDef h, ContactFile c, string where)
@@ -297,20 +190,6 @@ namespace RelativisticTrader.Core
                     h.Matches.Add(new HailMatch { Kind = HailMatchKind.SpeedAbove, Value = v });
                 else
                     _problems.Add(where + ": match '" + line + "' is not understood (ignored). Use standing below/above N%, speed above N km/s, or war-zone.");
-            }
-        }
-
-        private void CheckPlaceholders(string text, string where)
-        {
-            int i = 0;
-            while ((i = text.IndexOf('{', i)) >= 0)
-            {
-                int j = text.IndexOf('}', i);
-                if (j < 0) break;
-                string name = text.Substring(i + 1, j - i - 1);
-                if (Array.IndexOf(Placeholders, name) < 0)
-                    _problems.Add(where + ": unknown placeholder {" + name + "} (left as written).");
-                i = j + 1;
             }
         }
 

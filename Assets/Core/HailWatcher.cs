@@ -239,16 +239,7 @@ namespace RelativisticTrader.Core
 
         private bool FromMatches(HailDef h, int st, double t)
         {
-            if (h.From.Count == 0) return true;
-            foreach (HailFrom f in h.From)
-            {
-                if (f.Sender == SenderKind.Ship) continue;   // other ships are not built yet
-                if (f.Star.Length > 0 && !string.Equals(f.Star, Context.StarName(st), StringComparison.OrdinalIgnoreCase)) continue;
-                if (f.Economy.Length > 0 && f.Economy != (Context.EconomyId(st) ?? "").ToLowerInvariant()) continue;
-                if (f.Faction.Length > 0 && !string.Equals(f.Faction, Context.FactionName(st, t), StringComparison.OrdinalIgnoreCase)) continue;
-                return true;
-            }
-            return false;
+            return SenderFilter.AnyMatches(h.From, st, t, Context.StarName, Context.EconomyId, Context.FactionName);
         }
 
         /// <summary>

@@ -761,10 +761,14 @@ public class HudPanels : MonoBehaviour
         if (click && overTab >= 0) { ro.Set((ReadoutPage)overTab); click = false; }
 
         ReadoutPage page = ro.Page;
-        bool isList = page == ReadoutPage.Pings || page == ReadoutPage.Trade;
+        bool isList = page == ReadoutPage.Pings || page == ReadoutPage.Trade || page == ReadoutPage.News;
 
+        // The News tab shows how many news items are unread, so new news is noticed on any page.
+        int unreadNews = _readout.UnreadNews;
+        HudStyle.SetText(_pageTabs[(int)ReadoutPage.News], unreadNews > 0 ? "NEWS " + unreadNews : "NEWS");
         for (int i = 0; i < _pageTabs.Count; i++)
-            _pageTabs[i].style.color = i == (int)page || i == overTab ? HudStyle.Bright : HudStyle.Dim;
+            _pageTabs[i].style.color = i == (int)ReadoutPage.News && unreadNews > 0 && i != (int)page ? HudStyle.Warn
+                                     : i == (int)page || i == overTab ? HudStyle.Bright : HudStyle.Dim;
         _shipPage.style.display = page == ReadoutPage.Ship ? DisplayStyle.Flex : DisplayStyle.None;
         _listPage.style.display = isList ? DisplayStyle.Flex : DisplayStyle.None;
         if (!isList) { HudStyle.SetText(_pageNote, "TAB"); return; }
@@ -790,7 +794,7 @@ public class HudPanels : MonoBehaviour
             }
             ShipReadoutView.Row row = _listRows[at];
             bool overMark = havePoint && row.MarkStation >= 0 && _listMark[i].worldBound.Contains(p);
-            bool overName = havePoint && row.NameStation >= 0 && _listName[i].worldBound.Contains(p);
+            bool overName = havePoint && (row.NameStation >= 0 || row.Action != 0) && _listName[i].worldBound.Contains(p);
 
             // A message row has no mark or name, so its text takes the whole width.
             DisplayStyle cells = row.MarkStation < 0 && string.IsNullOrEmpty(row.Name) ? DisplayStyle.None : DisplayStyle.Flex;
@@ -806,6 +810,7 @@ public class HudPanels : MonoBehaviour
             _listInfo[i].style.color = row.Warn ? HudStyle.Warn : (row.Dim ? HudStyle.Dim : HudStyle.Mid);
 
             if (click && overMark) { _readout.ClickMark(row.MarkStation); click = false; }
+            else if (click && overName && row.Action != 0) { _readout.ClickAction(row.Action); click = false; }
             else if (click && overName) { _readout.ClickName(row.NameStation); click = false; }
         }
 
