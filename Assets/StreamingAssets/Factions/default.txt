@@ -1,11 +1,14 @@
-# Terms of address: what a faction's people call the player, by standing. DRAFT: nothing reads standing files yet.
+# The default faction: what every faction starts from. DRAFT: nothing reads faction files yet except the terms of address.
 # See Docs/ContactFiles.md.
 #
-# These are never shown as a rank or a label. They only turn up in what the faction's people say, through the {you}
-# placeholder in replies, hails, offers and news, so the player can work out where they stand by how they are spoken to.
+# For now it holds only the terms of address: what a faction's people call the player, by standing. These are never shown
+# as a rank or a label. They only turn up in what the faction's people say, through the {you} placeholder in replies,
+# hails, offers and news, so the player can work out where they stand by how they are spoken to.
 #
-# id      default is used by every faction. A file named for a faction's id replaces it for that faction (once factions
-#         have files of their own).
+# Once factions have files of their own, a faction's file can give its own band lines, which replace these for that faction.
+# A generated faction (made when the pool of premade factions runs out) uses this file as it is.
+#
+# id      default
 # name    a short name for lists and debug output
 # band    a standing in per cent, then one term. The term is used from that standing up to the next band. A band can
 #         have several lines, and one is picked from the seed. Text can use {faction}.
@@ -13,7 +16,7 @@
 # The band edges and the words below are a first draft to change.
 
 id: default
-name: Default terms of address
+name: Default faction
 
 # Attack on sight (10% and below).
 band: 0% raider

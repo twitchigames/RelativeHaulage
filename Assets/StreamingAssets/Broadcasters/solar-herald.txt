@@ -1,16 +1,34 @@
 # A news broadcaster. DRAFT: nothing reads broadcaster files yet. See Docs/ContactFiles.md.
 #
-# Broadcasters are the source of all news. Each one has an AI embedded in every station. It collects news where it
-# happens, packages it and fires it out as a news ping as fast as it can. The player hears a broadcaster's news only
-# while subscribed to it.
-#
-# id     must match the file name; news files name it in their "network:" line
-# name   what the player sees
-# promo  a call to action shown under big news for a player who is not subscribed; one line is picked from the seed
-# What else a broadcaster has (subscription cost, which clock the subscription runs on, what it covers) is open.
+# Broadcasters are the source of all news, and news is always true. Each broadcaster has an AI embedded in every station.
+# It collects news where it happens, packages it and fires it out as a news ping as fast as it can. The player hears a
+# broadcaster's normal news only while subscribed. Big news reaches everyone, with one of the promo lines under it.
+# This example uses every key, so each line has a note above it saying what it does.
 
+# The id must match the file name. News files name it in their "network:" line.
 id: solar-herald
+
+# What the player sees.
 name: The Solar Herald
+
+# The news it covers: one trigger per line, or "all". A news file can only use a broadcaster whose domain covers its trigger.
+domain: scheduled
+domain: after
+domain: station-founded
+domain: border-change
+domain: price-shock
+
+# Where it comes from. Its subscriptions run on this star's clock, and its coverage is strongest here. Never biased.
+home: Sol
+
+# The year it starts broadcasting, on its home star's clock. 0 is the start of the game.
+founded: 0
+
+# A subscription: this many credits for this many decades of the broadcaster's clock.
+price: 500
+term-decades: 1
+
+# A call to action shown under big news for a player who is not subscribed. One line is picked from the seed for each item.
 promo: This news brought to you by {network}. Subscribe for more great news like this.
 promo: Heard it here first? Hear it all first. Subscribe to {network} at any station.
 promo: {network}: the galaxy's news at the speed of light. Ask any station about a subscription.

@@ -11,7 +11,7 @@ Assets/StreamingAssets/
   Missions/   mission types: an offer, what to do, the reward
   Comms/      options the player can ask the targeted station for over comms
   Hails/      messages sent to the player unasked, by a station or a ship
-  Standing/   what a faction's people call the player at each standing
+  Factions/   the default faction, which for now holds what a faction's people call the player at each standing
   Goods/, Economies/   (existing)
   Mods/<mod>/ any of the above
 ```
@@ -48,7 +48,7 @@ Standing with a faction is a percentage from 0% to 150%. Files write it with a `
 | 50% | Neutral. Every faction starts here. |
 | 150% | The top: kept for those the alliance would (symbolically) die for. |
 
-The bands have names, but they are semi-hidden: never shown as a rank, only as the way a faction's people refer to the player. `Standing/default.txt` lists them as `band: <standing>% <term>` lines, used from that standing up to the next band, with one term picked from the seed when a band has several. A file named for a faction's id replaces the default for that faction, once factions have files. Any text can use them through `{you}`.
+The bands have names, but they are semi-hidden: never shown as a rank, only as the way a faction's people refer to the player. `Factions/default.txt`, the default every faction starts from, lists them as `band: <standing>% <term>` lines, used from that standing up to the next band, with one term picked from the seed when a band has several. Once factions have files of their own, a faction's file can give its own `band:` lines, which replace the default's. Any text can use them through `{you}`.
 
 ## Common fields
 
@@ -62,12 +62,17 @@ Placeholders in text: `{you}` (what the sender's faction calls the player at the
 
 ## Broadcasters
 
+Broadcasters are the source of all news, and news is always true. Full worked example: `Broadcasters/solar-herald.txt`.
+
 | Key | Repeat | Meaning |
 |---|---|---|
 | `id`, `name` | no | Required. |
+| `domain` | yes | The news it covers: one news trigger per line, or `all`. A news file names a broadcaster in `network`, and that broadcaster's domain must cover the news file's trigger. If it does not, the problem is reported and the item is kept. |
+| `home` | no | Its home star. Its subscriptions run on this star's clock, and its coverage is strongest here. It never makes the news biased. |
+| `founded` | no | The year it starts broadcasting, on its home star's clock. Default 0, the start of the game. |
+| `price` | no | Credits for one subscription. |
+| `term-decades` | no | How long one subscription lasts, in decades of the broadcaster's clock. |
 | `promo` | yes | A call to action shown under big news for a player who is not subscribed, such as `This news brought to you by {network}. Subscribe for more.` One line is picked from the seed for each item. |
-
-Everything else about a broadcaster is open (see the end).
 
 ## News
 
@@ -80,7 +85,7 @@ Everything else about a broadcaster is open (see the end).
 | `at` | no | For `scheduled`: the date on the sender's clock, as `year:month:day`. |
 | `after` | no | For `after`: the id of another news item, then an optional wait, such as `after: sol-helios-lattice 100 years`. |
 | `match` | yes | Narrows the trigger: `good <id>`, `direction up/down`, `economy <id>`, `faction <id>`, `faction founding` (the station's owner is still its founder). |
-| `delay-days` | no | **(proposal)** The range for the random wait between the event and the news ping, on the sender's clock: `delay-days 1-30`. |
+| `delay-days` | no | The range for the random wait between the event and the news ping, on the sender's clock: `delay-days 1-30`. Each news file sets its own. |
 | `network` | no | Required. The id of the broadcaster that sends it. Only its subscribers hear it, unless it is big news. |
 | `reach` | no | `system` or `galaxy`. Default `galaxy`. |
 | `importance` | no | `big` or `normal`. Big news lands in every player's news box, subscribed or not, with one of the broadcaster's `promo` lines under it. Normal news reaches subscribers only. What counts as big is open. Default `normal`. |
@@ -209,6 +214,6 @@ Hail placeholders, as well as the common ones: `{speed}` (the ship's closing spe
 1. What counts as big news.
 2. Does news cause price shocks, or only report them?
 3. Can the player learn of new stations from news (`station-founded`), or only by radar on arrival?
-4. How long the random wait before a news ping can be, and whether each news file sets its own range or one range covers all news.
-5. Broadcasters: what a subscription costs, which clock it runs on, what each one covers, and which broadcasters exist.
-6. The standing band edges and the terms of address in `Standing/default.txt` are a first draft.
+4. The default wait before a news ping when a news file gives no `delay-days`.
+5. Which broadcasters exist at the start besides The Solar Herald.
+6. The standing band edges and the terms of address in `Factions/default.txt` are a first draft.

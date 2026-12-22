@@ -10,7 +10,7 @@
 # after              for after: another news item's id, then an optional wait, such as "100 years"
 # match              narrows the trigger, all lines must match: good <id>, direction up|down, economy <id>, faction <id>
 # importance         (proposal) big or normal
-# delay-days         (proposal) range for the random wait between the event and the news ping, on the sender's clock
+# delay-days         range for the random wait between the event and the news ping, on the sender's clock
 # reach              system or galaxy: only the sender's own system, or the whole galaxy
 # headline           one line
 # body               one paragraph per line
