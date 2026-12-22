@@ -236,6 +236,10 @@ public class ShipController : MonoBehaviour
         NewsFiles = NewsCatalog.LoadFolder(Application.streamingAssetsPath, Broadcasters);
         foreach (string problem in NewsFiles.Problems) Debug.LogWarning("News data: " + problem);
 
+        // The comms menu's lines. If none can be read, the built-in menu is used, so comms always works.
+        CommsFiles = CommsCatalog.LoadFolder(Application.streamingAssetsPath);
+        foreach (string problem in CommsFiles.Problems) Debug.LogWarning("Comms data: " + problem);
+
         Market.WorldSeed = universeSeed;
         Stations = StationCatalogue.CreateWithProceduralStations(Stars, settlementSpeedC, shipyardChance);
         _known.Clear();
@@ -271,6 +275,23 @@ public class ShipController : MonoBehaviour
     public MessageLog Messages { get; private set; }
     private HailWatcher _hails;
     private AddressTerms _addressTerms;
+
+    /// <summary>The lines of the comms menu, read from the Comms folders.</summary>
+    public CommsCatalog CommsFiles { get; private set; }
+
+    /// <summary>The faction that owns a station at a galaxy time, or -1.</summary>
+    public int OwnerOf(int station, double galaxyYears) { return OwnerAt(station, galaxyYears); }
+
+    /// <summary>What a station's faction calls the player at a galaxy time: the {you} placeholder.</summary>
+    public string AddressTermFor(int station, double galaxyYears)
+    {
+        int owner = OwnerAt(station, galaxyYears);
+        uint seed = Market.Hash((uint)(station * 2654435761u) ^ (uint)(long)System.Math.Floor(galaxyYears * 365.25));
+        return _addressTerms != null ? _addressTerms.For(StandingWith(owner), seed, FactionNameAt(station, galaxyYears)) : AddressTerms.FallbackTerm;
+    }
+
+    /// <summary>The name of the faction that owns a station at a galaxy time, or empty.</summary>
+    public string FactionNameOf(int station, double galaxyYears) { return FactionNameAt(station, galaxyYears); }
 
     /// <summary>Every news broadcaster and every news item, read from their folders.</summary>
     public BroadcasterCatalog Broadcasters { get; private set; }

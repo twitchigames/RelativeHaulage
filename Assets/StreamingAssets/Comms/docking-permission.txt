@@ -1,4 +1,4 @@
-# A comms option. DRAFT: nothing reads comms files yet; today this option is built into the code (CommsMenu, CommsReplies).
+# A comms option.
 # See station-info.txt for every key explained, and Docs/ContactFiles.md for the standard.
 #
 # Asks the targeted station for permission to land. There is nothing to land on yet, so the station always says no.

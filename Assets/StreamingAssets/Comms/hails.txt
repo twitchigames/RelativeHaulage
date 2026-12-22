@@ -1,0 +1,9 @@
+# A comms option. See station-info.txt for every key explained, and Docs/ContactFiles.md for the standard.
+#
+# Opens the hails that have reached the ship, from any station. The target panel's hail icon opens the same page.
+
+id: hails
+name: Hails
+menu: root
+order: 5
+action: hails

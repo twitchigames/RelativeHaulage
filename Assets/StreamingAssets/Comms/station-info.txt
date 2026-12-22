@@ -1,5 +1,4 @@
 # A comms option: one line in the comms menu, something the player can ask the targeted station for.
-# DRAFT: nothing reads comms files yet; today this option is built into the code (CommsMenu, CommsReplies).
 # Docs/ContactFiles.md has the full standard. Every request and its reply have the light lag both ways, and the ship keeps flying.
 # This example uses every optional key, so each line has a note above it saying what it does.
 
@@ -9,7 +8,7 @@ id: station-info
 # The words on the menu line.
 name: Station info
 
-# Which stations offer it: station, then optional filters in any order: star <name>, economy <id>, faction <id>.
+# Which stations offer it: station, then optional filters in any order: star <name>, economy <id>, faction <name>.
 # Leave out for every station.
 from: station
 
@@ -20,12 +19,14 @@ menu: people-and-services
 order: 1
 
 # What the game does when it is picked:
-#   reply     send the request and show the reply text below (the default)
-#   prices    the current prices request
-#   trade     the trade screens
-#   docking   the landing permission request
-#   submenu   open a menu that other comms files put themselves in
-action: reply
+#   reply          send the request and show the reply text below (the default)
+#   station-info   the station info request: its star, economy and owner, under the reply text below
+#   prices         the current prices request
+#   trade          the trade screens
+#   docking        the landing permission request, answered with the reply text
+#   submenu        open a menu that other comms files put themselves in
+#   hails          the hails that have reached the ship
+action: station-info
 
 # Credits taken when the request is sent. Default 0.
 charge: 0

@@ -167,12 +167,18 @@ Each comms file is one line in the comms menu. The menu is built from these file
 | `from` | yes | Which stations offer it. Leave out for every station. |
 | `menu` | no | `root` (the first screen) or the id of a `submenu` option. Default `root`. |
 | `order` | no | Its place in that menu, which is also its number key. |
-| `action` | no | What picking it does: `reply` (send the request, show the reply text), `prices`, `trade`, `docking`, `submenu`. Default `reply`. The other actions are built into the game; a file picks one and sets its words and numbers. |
+| `action` | no | What picking it does: `reply` (send the request, show the reply text), `station-info` (who and what the station is, under the reply text), `prices`, `trade`, `docking` (answered with the reply text), `submenu`, `hails`. Default `reply`. The other actions are built into the game; a file picks one and sets its words and numbers. |
 | `charge` | no | Credits taken when the request is sent. Default 0. |
 | `needs-range` | no | `true` if the ship must be within the autopilot standoff, like trade. Out of range the line is greyed out. Default `false`. |
 | `needs-standing` | no | Least standing with the station's faction before the line shows, such as `25%`. Default `0%`. |
-| `reply` | yes | The station's answer, for `reply` and `docking`. |
+| `reply` | yes | The station's answer, for `reply`, `docking` and `station-info`. Text can use `{from}`, `{star}`, `{faction}` and `{you}`. |
 | `refuse-<reason>` | no | For `trade`: what the station says when it cannot fill an order. Reasons: `not-sold`, `no-stock`, `over-limit`, `not-bought`, `no-room`. |
+
+How the menu is read:
+
+- `CommsCatalog` (Core) reads the files. A line in a menu that is not a submenu goes on the first screen. A line with no order, or an order already taken, goes to the next free place. A menu holds nine lines, one per number key.
+- If no comms file can be read at all, a built-in copy of the base game's menu is used, so comms always works.
+- `CommsMenu` (Core) builds the first screen and the submenus from the lines. A line shows only at stations its `from` lines allow and with enough standing. A line that needs range is greyed out while the ship is too far away.
 
 ## Hails
 

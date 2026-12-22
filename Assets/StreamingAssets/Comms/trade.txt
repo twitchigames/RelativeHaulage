@@ -1,4 +1,4 @@
-# A comms option. DRAFT: nothing reads comms files yet; today this option is built into the code (CommsMenu, CommsReplies).
+# A comms option.
 # See station-info.txt for every key explained, and Docs/ContactFiles.md for the standard.
 #
 # Opens the trade screens: the station's goods, buy or sell, then an order. The order is a request with the light lag.
