@@ -58,8 +58,37 @@ namespace RelativisticTrader.Core
     {
         public const string Folder = "News";
 
-        /// <summary>The wait before a news ping when a file gives none, in days. A placeholder until the design settles it.</summary>
+        /// <summary>The wait before a news ping for the triggers with no wait of their own, in days. A placeholder to tune.</summary>
         public const double DefaultDelayMinDays = 1.0, DefaultDelayMaxDays = 30.0;
+
+        /// <summary>
+        /// The wait between an event and its news ping, in days of the sender's clock, when a news file gives no delay-days. It
+        /// depends on the trigger: events the broadcaster's AI sees at once are quick, others take time to check and package, and
+        /// the rest keep <see cref="DefaultDelayMinDays"/> to <see cref="DefaultDelayMaxDays"/>. All placeholders to tune.
+        /// </summary>
+        public static void DefaultDelayDays(NewsTrigger trigger, out double minDays, out double maxDays)
+        {
+            switch (trigger)
+            {
+                case NewsTrigger.PriceShock:
+                case NewsTrigger.MissionCompleted:
+                case NewsTrigger.Supernova:
+                    minDays = 0.1; maxDays = 3.0; break;
+                case NewsTrigger.StationLost:
+                case NewsTrigger.BorderChange:
+                case NewsTrigger.WarZone:
+                case NewsTrigger.WarZoneEnded:
+                case NewsTrigger.ColonyShipDeparted:
+                case NewsTrigger.ColonyShipArrived:
+                    minDays = 1.0; maxDays = 14.0; break;
+                case NewsTrigger.StationFounded:
+                case NewsTrigger.FactionBorn:
+                case NewsTrigger.FactionDied:
+                    minDays = 7.0; maxDays = 60.0; break;
+                default:
+                    minDays = DefaultDelayMinDays; maxDays = DefaultDelayMaxDays; break;
+            }
+        }
 
         /// <summary>The triggers as files write them, in the order of <see cref="NewsTrigger"/>.</summary>
         public static readonly string[] TriggerNames =
@@ -188,6 +217,12 @@ namespace RelativisticTrader.Core
                     _problems.Add(where + ": delay-days '" + c.Get("delay-days") + "' is not a range such as 1-30, so "
                                   + n.DelayMinDays.ToString("F0", CultureInfo.InvariantCulture) + "-" + n.DelayMaxDays.ToString("F0", CultureInfo.InvariantCulture) + " is used.");
                 }
+            }
+            else
+            {
+                double lo, hi;
+                DefaultDelayDays(n.Trigger, out lo, out hi);
+                n.DelayMinDays = lo; n.DelayMaxDays = hi;
             }
 
             // ---- What the player reads ----

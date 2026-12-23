@@ -85,7 +85,7 @@ Broadcasters are the source of all news, and news is always true. Full worked ex
 | `at` | no | For `scheduled`: the date on the sender's clock, as `year:month:day`. |
 | `after` | no | For `after`: the id of another news item, then an optional wait, such as `after: sol-helios-lattice 100 years`. |
 | `match` | yes | Narrows the trigger: `good <id>`, `direction up/down`, `economy <id>`, `faction <id>`, `faction founding` (the station's owner is still its founder). |
-| `delay-days` | no | The range for the random wait between the event and the news ping, on the sender's clock: `delay-days 1-30`. Each news file sets its own. |
+| `delay-days` | no | The range for the random wait between the event and the news ping, on the sender's clock: `delay-days 1-30`. Leave it out and the wait comes from the trigger (see below). |
 | `network` | no | Required. The id of the broadcaster that sends it. Only its subscribers hear it, unless it is big news. |
 | `reach` | no | `system` or `galaxy`. Default `galaxy`. |
 | `importance` | no | `big` or `normal`. Big news lands in every player's news box, subscribed or not, with one of the broadcaster's `promo` lines under it. Normal news reaches subscribers only. What counts as big is open. Default `normal`. |
@@ -98,7 +98,14 @@ Broadcasters are the source of all news, and news is always true. Full worked ex
 - `BroadcasterCatalog` and `NewsCatalog` (Core) read the files. A news item that cannot be placed (no trigger, a bad date, an `after` that points at nothing or goes round in a circle) becomes a dated story at a seeded year, so it is never dropped.
 - `NewsWatcher` (Core) works out each item's event from the seed and the date: a `scheduled` item on its date on the sender's clock, an `after` item the set time after the item it follows, and never if that one never happens. The sending station is one that the `from` lines allow, picked from the item's id. The news ping leaves after the seeded `delay-days` wait and is heard when its light reaches the ship.
 - Normal news reaches subscribers only. Big news reaches everyone, with a promo line for a player who is not subscribed. `reach: system` news reaches a ship within 0.1 ly of the sender (a placeholder to tune).
-- A news file with no `delay-days` waits 1 to 30 days (a placeholder until the design settles it).
+- A news file with no `delay-days` waits a time that depends on its trigger, picked from the seed (all placeholders to tune):
+
+  | Trigger | Wait in days |
+  |---|---|
+  | `price-shock`, `mission-completed`, `supernova` | 0.1 to 3 (the AI sees these at once) |
+  | `station-lost`, `border-change`, `war-zone`, `war-zone-ended`, `colony-ship-departed`, `colony-ship-arrived` | 1 to 14 |
+  | `station-founded`, `faction-born`, `faction-died` | 7 to 60 (slow to check and package) |
+  | `scheduled`, `after` | 1 to 30 |
 - Only `scheduled` and `after` are built. The other triggers wait for the game to report the events they follow.
 - The News page of the ship readout (Tab) lists every item that has reached the ship, by arrival or by event date (click ORDER to switch). The sender's name targets the station. The News tab shows how many are unread.
 - Subscriptions cannot be bought yet. The inspector's Test Subscribe All stands in until they can.
@@ -233,6 +240,5 @@ Hail placeholders, as well as the common ones: `{speed}` (the ship's closing spe
 
 1. What counts as big news.
 2. Can the player learn of new stations from news (`station-founded`), or only by radar on arrival?
-3. The default wait before a news ping when a news file gives no `delay-days`.
-4. Which broadcasters exist at the start besides The Solar Herald.
-5. The standing band edges and the terms of address in `Factions/default.txt` are a first draft.
+3. Which broadcasters exist at the start besides The Solar Herald.
+4. The standing band edges and the terms of address in `Factions/default.txt` are a first draft.
