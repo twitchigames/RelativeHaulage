@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 
 namespace RelativisticTrader.Core.Tests
@@ -350,6 +351,13 @@ namespace RelativisticTrader.Core.Tests
 
         // ---- Prices ----
 
+        // Every file of a folder of the base game, so that a new economy or good is never left out here.
+        private static string[] BaseGameFiles(string folder)
+        {
+            return System.IO.Directory.GetFiles(System.IO.Path.Combine(GoodsTestSetup.DataRoot, folder), "*.txt").OrderBy(path => path, System.StringComparer.Ordinal)
+                .Select(System.IO.File.ReadAllText).ToArray();
+        }
+
         [Test]
         public void AGoodsPriceDoesNotMoveWhenAnotherGoodIsAdded()
         {
@@ -358,13 +366,9 @@ namespace RelativisticTrader.Core.Tests
             Good foodAfter = default(Good);
             double after = 0.0;
             var extra = "id: zinc\nprice: 33\naffinity: trade 1.0";
-            var files = new List<string>();
-            foreach (string id in new[] { "food", "isotopes", "machinery", "electronics" }) files.Add(System.IO.File.ReadAllText(System.IO.Path.Combine(GoodsTestSetup.DataRoot, "Goods/" + id + ".txt")));
-            files.Add(extra);
-            var econ = new List<string>();
-            foreach (string id in new[] { "farm", "industrial", "mining", "trade" }) econ.Add(System.IO.File.ReadAllText(System.IO.Path.Combine(GoodsTestSetup.DataRoot, "Economies/" + id + ".txt")));
+            string[] economies = BaseGameFiles("Economies"), goods = BaseGameFiles("Goods").Append(extra).ToArray();
 
-            TestGoods.WithCatalogue(econ.ToArray(), files.ToArray(), () =>
+            TestGoods.WithCatalogue(economies, goods, () =>
             {
                 foodAfter = GoodsCatalog.Find("food");
                 after = Market.PriceAt(7, foodAfter, 2.0);
