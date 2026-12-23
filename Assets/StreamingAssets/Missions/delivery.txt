@@ -1,0 +1,35 @@
+# A mission type: a template the game fills in from the seed when a sender makes an offer.
+# DRAFT: nothing reads mission files yet. Docs/ContactFiles.md has the full standard, and keys marked (proposal) there are waiting
+# for a design decision. Missions/perishable-courier.txt is the fully explained example.
+# id, name, parent, from   as for news
+# weight           how likely it is picked against other missions that fit, default 1
+# offer-by         comms (listed in the station's comms menu) or hail (sent unasked), one line each
+# needs-standing   the least standing with the giver's faction before it is offered, such as 10% (standing runs 0% to 150%)
+# offer            the offer text, one paragraph per line
+# objective        one line each, all must be done: deliver <qty> <good>, carry <qty> <good>, fetch <qty> <good>, visit
+# target           here, station, station economy <id>, star, then optionally "within <n> ly"
+# deadline-days    days to complete; leave out for no deadline
+# deadline-clock   giver (default) or ship
+# deposit          credits held on accepting, returned on success, lost on failure
+# reward           one line each: credits <n> or <min>-<max>, standing <n>%, standing <faction> <n>%, good <qty> <good>, influence
+# penalty          the same words as reward, for failing or giving up
+# accept-reply     what the sender says once it hears the player accept
+# done-reply       what the sender says once the mission is done
+# Every reply, and the reward itself, reaches the player with the light lag.
+#
+# A mining station wants food brought from somewhere else.
+id: delivery
+name: Food delivery
+offer-by: comms
+from: station economy mining
+weight: 1
+offer: {from} is short of food. Bring {qty} units of {good} within {deadline} and we will pay {credits} credits on delivery.
+objective: deliver 20 food
+target: here
+deadline-days: 300
+deadline-clock: giver
+reward: credits 300-600
+reward: standing 2%
+penalty: standing -1%
+accept-reply: Understood. We will expect your cargo by {deadline}.
+done-reply: Cargo received. {credits} credits are on their way to you.

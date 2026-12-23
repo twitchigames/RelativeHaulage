@@ -1,0 +1,10 @@
+# A mission type. DRAFT: see delivery.txt for the keys and Docs/ContactFiles.md for the standard.
+# Shows parent: it starts as a copy of delivery and changes only what it states.
+id: delivery-urgent
+name: Urgent food delivery
+parent: delivery
+weight: 0.3
+offer: {from} needs food urgently. Bring {qty} units of {good} within {deadline} for {credits} credits.
+deadline-days: 100
+reward: credits 800-1200
+reward: standing 4%

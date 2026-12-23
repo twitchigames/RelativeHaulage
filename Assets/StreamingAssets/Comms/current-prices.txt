@@ -1,0 +1,12 @@
+# A comms option.
+# See station-info.txt for every key explained, and Docs/ContactFiles.md for the standard.
+#
+# Asks the station for its prices right now, for a fee. The monthly price pings stay free.
+
+id: current-prices
+name: Current prices
+menu: root
+order: 2
+action: prices
+charge: 5
+needs-range: false

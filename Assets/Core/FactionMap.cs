@@ -278,39 +278,67 @@ namespace RelativisticTrader.Core
     }
 
     /// <summary>
-    /// How the player stands with each faction. Starts at zero for all of them and has no fixed limit. It has a small effect on
-    /// prices: good standing makes buying a little cheaper and selling a little better.
+    /// How the player stands with each faction, as a percentage from 0% to 150%:
+    ///   0% to 10%   attack on sight (10% and below)
+    ///   50%         neutral, where every faction starts
+    ///   150%        the most there is, for those the faction would (symbolically) die for
+    /// Standing has a small effect on prices: above neutral, buying is a little cheaper and selling a little better, and
+    /// below neutral the other way round. The effect grows in a straight line from neutral to each end of the scale.
     /// </summary>
     public sealed class FactionRelations
     {
+        /// <summary>The lowest standing there is, in per cent.</summary>
+        public const double Min = 0.0;
+        /// <summary>The highest standing there is, in per cent.</summary>
+        public const double Max = 150.0;
+        /// <summary>Neutral standing, in per cent. Every faction starts here.</summary>
+        public const double Neutral = 50.0;
+        /// <summary>At or below this standing, in per cent, the faction attacks on sight.</summary>
+        public const double HostileAt = 10.0;
+
         private readonly Dictionary<int, double> _value = new Dictionary<int, double>();
 
-        /// <summary>The most prices can move at any standing, as a fraction (0.03 is three per cent).</summary>
+        /// <summary>The most prices can move, at either end of the scale, as a fraction (0.03 is three per cent).</summary>
         public double MaxPriceEffect;
-        /// <summary>How much standing it takes to get most of that effect.</summary>
-        public double Scale;
 
-        public FactionRelations(double maxPriceEffect = 0.03, double scale = 10.0)
+        public FactionRelations(double maxPriceEffect = 0.03)
         {
             MaxPriceEffect = maxPriceEffect;
-            Scale = scale;
         }
 
+        /// <summary>A standing kept inside the scale.</summary>
+        public static double Clamp(double standing)
+        {
+            return Math.Max(Min, Math.Min(Max, standing));
+        }
+
+        /// <summary>The standing with a faction, in per cent. Neutral until something changes it.</summary>
         public double Get(int faction)
         {
             double v;
-            return _value.TryGetValue(faction, out v) ? v : 0.0;
+            return _value.TryGetValue(faction, out v) ? v : Neutral;
         }
 
-        public void Add(int faction, double amount)
+        /// <summary>Moves the standing with a faction by some percentage points, kept inside the scale.</summary>
+        public void Add(int faction, double points)
         {
-            _value[faction] = Get(faction) + amount;
+            _value[faction] = Clamp(Get(faction) + points);
         }
 
-        /// <summary>The price effect for a standing, from -MaxPriceEffect to +MaxPriceEffect.</summary>
+        /// <summary>Whether a faction at this standing attacks the player on sight.</summary>
+        public static bool IsHostile(double standing)
+        {
+            return Clamp(standing) <= HostileAt;
+        }
+
+        /// <summary>
+        /// The price effect for a standing, from -MaxPriceEffect at 0% through zero at neutral to +MaxPriceEffect at 150%.
+        /// </summary>
         public double PriceEffect(double standing)
         {
-            return MaxPriceEffect * Math.Tanh(standing / Scale);
+            double s = Clamp(standing);
+            if (s >= Neutral) return MaxPriceEffect * (s - Neutral) / (Max - Neutral);
+            return -MaxPriceEffect * (Neutral - s) / (Neutral - Min);
         }
 
         /// <summary>What the player pays, as a multiple of the normal price, at a standing.</summary>

@@ -4,18 +4,21 @@ using System.Collections.Generic;
 namespace RelativisticTrader.Core
 {
     /// <summary>The screens of the comms menu.</summary>
-    public enum MenuPage { Root, People, Goods, Side, Order, Autopilot }
+    public enum MenuPage { Root, Submenu, Goods, Side, Order, Autopilot }
 
     /// <summary>What a menu press asks the game to do. Sending a request is the game's job, because it needs the ship and the station.</summary>
-    public enum MenuAction { None, SendStationInfo, SendPrices, SendDocking, AutopilotFly, AutopilotStop, AutopilotOff }
+    public enum MenuAction { None, SendStationInfo, SendPrices, SendDocking, SendReply, AutopilotFly, AutopilotStop, AutopilotOff }
 
     /// <summary>
     /// The comms menu as a plain state machine: which screen is showing and what the player has typed. The game reads the number keys
     /// and draws the state; it never decides what a key means. Number keys only count while the menu is open. Zero, or Esc,
     /// goes back a screen.
     ///
+    /// The first screen and any submenus are built from the comms files (<see cref="CommsCatalog"/>): each line's order is its
+    /// number key and its action says what the key does. The base game's files give:
     /// Root: 1 docking permission, 2 current prices, 3 trade, 4 people and services.
     /// People and services: 1 station info.
+    /// Everything here is about the station being talked to. Hails have their own screen in the target panel.
     /// Trade: a numbered list of the station's goods, then 1 buy or 2 sell, then the order: a quantity and, for a buy, a price limit.
     /// Autopilot, opened by its own key and not from the root: 1 fly to the target, 2 stop relative to the target, 3 switch the autopilot
     /// off. It is about the ship and not a station, so it needs no station, and a choice closes the menu.
@@ -38,7 +41,48 @@ namespace RelativisticTrader.Core
         /// <summary>True when typing goes to the price limit, false when it goes to the quantity.</summary>
         public bool EditingLimit { get; private set; }
 
-        public CommsMenu() { Quantity = ""; Limit = ""; }
+        public CommsMenu() : this(null) { }
+
+        public CommsMenu(CommsCatalog catalog)
+        {
+            Quantity = "";
+            Limit = "";
+            Catalog = catalog;
+            MenuId = CommsCatalog.RootMenu;
+        }
+
+        private CommsCatalog _catalog;
+
+        /// <summary>The comms lines the menu is built from. Null means the built-in menu.</summary>
+        public CommsCatalog Catalog
+        {
+            get { return _catalog; }
+            set { _catalog = value ?? CommsCatalog.BuiltIn(); }
+        }
+
+        /// <summary>Which lines show for the station being talked to, such as by its economy or the player's standing. All by default.</summary>
+        public Func<CommsDef, bool> IsShown = d => true;
+
+        /// <summary>The menu showing on the first screen or a submenu: "root", or a submenu line's id.</summary>
+        public string MenuId { get; private set; }
+
+        /// <summary>The line picked for the last action, so the game knows its charge and words.</summary>
+        public CommsDef Chosen { get; private set; }
+
+        /// <summary>The lines of the menu showing, in order, that show for this station.</summary>
+        public List<CommsDef> VisibleLines()
+        {
+            var list = new List<CommsDef>();
+            string menu = Page == MenuPage.Submenu ? MenuId : CommsCatalog.RootMenu;
+            foreach (CommsDef d in _catalog.Menu(menu)) if (IsShown(d)) list.Add(d);
+            return list;
+        }
+
+        /// <summary>The submenu line being shown, or null on the first screen.</summary>
+        public CommsDef CurrentSubmenu { get { return Page == MenuPage.Submenu ? _catalog.Find(MenuId) : null; } }
+
+        // The menu the trade line was picked from, so Back from the goods list returns there.
+        private string _tradeMenu = CommsCatalog.RootMenu;
 
         private bool _tradeEnabled = true;
 
@@ -54,7 +98,7 @@ namespace RelativisticTrader.Core
                 _tradeEnabled = value;
                 if (!value && (Page == MenuPage.Goods || Page == MenuPage.Side || Page == MenuPage.Order))
                 {
-                    Page = MenuPage.Root;
+                    ShowMenu(CommsCatalog.RootMenu);
                     ClearOrder();
                 }
             }
@@ -64,6 +108,7 @@ namespace RelativisticTrader.Core
         {
             IsOpen = true;
             Page = MenuPage.Root;
+            MenuId = CommsCatalog.RootMenu;
             ClearOrder();
         }
 
@@ -98,8 +143,13 @@ namespace RelativisticTrader.Core
             {
                 case MenuPage.Order: Page = MenuPage.Side; break;
                 case MenuPage.Side: Page = MenuPage.Goods; break;
-                case MenuPage.Goods:
-                case MenuPage.People: Page = MenuPage.Root; break;
+                case MenuPage.Goods: ShowMenu(_tradeMenu); break;
+                case MenuPage.Submenu:
+                {
+                    CommsDef sub = _catalog.Find(MenuId);
+                    ShowMenu(sub != null ? sub.Menu : CommsCatalog.RootMenu);
+                    break;
+                }
                 default: Close(); break;
             }
         }
@@ -121,14 +171,8 @@ namespace RelativisticTrader.Core
                     return digit == 1 ? MenuAction.AutopilotFly : (digit == 2 ? MenuAction.AutopilotStop : MenuAction.AutopilotOff);
 
                 case MenuPage.Root:
-                    if (digit == 1) return MenuAction.SendDocking;
-                    if (digit == 2) return MenuAction.SendPrices;
-                    if (digit == 3) { if (_tradeEnabled) Page = MenuPage.Goods; }
-                    else if (digit == 4) Page = MenuPage.People;
-                    return MenuAction.None;
-
-                case MenuPage.People:
-                    return digit == 1 ? MenuAction.SendStationInfo : MenuAction.None;
+                case MenuPage.Submenu:
+                    return PressLine(digit);
 
                 case MenuPage.Goods:
                     if (goods != null && digit <= goods.Count)
@@ -156,6 +200,33 @@ namespace RelativisticTrader.Core
         }
 
         private double _suggested;
+
+        private void ShowMenu(string menuId)
+        {
+            MenuId = string.IsNullOrEmpty(menuId) ? CommsCatalog.RootMenu : menuId;
+            Page = MenuId == CommsCatalog.RootMenu ? MenuPage.Root : MenuPage.Submenu;
+        }
+
+        // A number key on the first screen or a submenu: the line with that order, if it shows, does what its action says. A line
+        // that needs range does nothing while the ship is out of range.
+        private MenuAction PressLine(int digit)
+        {
+            CommsDef line = null;
+            foreach (CommsDef d in VisibleLines()) if (d.Order == digit) { line = d; break; }
+            if (line == null) return MenuAction.None;
+            if (line.NeedsRange && !_tradeEnabled) return MenuAction.None;
+            Chosen = line;
+            switch (line.Action)
+            {
+                case CommsAction.Docking: return MenuAction.SendDocking;
+                case CommsAction.Prices: return MenuAction.SendPrices;
+                case CommsAction.StationInfo: return MenuAction.SendStationInfo;
+                case CommsAction.Reply: return MenuAction.SendReply;
+                case CommsAction.Trade: _tradeMenu = MenuId; Page = MenuPage.Goods; return MenuAction.None;
+                case CommsAction.Submenu: ShowMenu(line.Id); return MenuAction.None;
+            }
+            return MenuAction.None;
+        }
 
         /// <summary>Type a digit into the field being edited on the order screen. A lone zero is replaced, and a field holds at most nine digits.</summary>
         public void TypeDigit(int digit)
@@ -212,7 +283,7 @@ namespace RelativisticTrader.Core
         /// <summary>Back to the first screen after an order has been sent.</summary>
         public void CompleteOrder()
         {
-            Page = MenuPage.Root;
+            ShowMenu(CommsCatalog.RootMenu);
             ClearOrder();
         }
 
