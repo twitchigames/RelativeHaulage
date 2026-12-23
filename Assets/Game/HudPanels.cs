@@ -74,10 +74,16 @@ public class HudPanels : MonoBehaviour
     // Target panel.
     private TargetIcon _icon;
     private Label _tgtName, _tgtSub, _tgtInfo1, _tgtInfo2;
+    // The hail icon in the target panel's corner: shown while hails are unread, and a click opens the hails screen.
+    private Label _hailIcon;
+    // The hails screen covers the target panel like comms does, but is separate from it.
+    private HailsScreen _hailsScreen;
+    private VisualElement _hailsBox;
+    private readonly List<Label> _hailsLabels = new List<Label>();
+    private readonly List<CommsView.Line> _hailsLines = new List<CommsView.Line>();
 
     // The comms panel takes over the target panel's space while it is open.
     private const int CommsLineCount = 23;
-    private int _hoverLine = -1;
     private static readonly Color HoverFill = new Color(0.07f, 0.23f, 0.15f, 1f);   // a plain Color, as the style fields take one
     private CommsView _comms;
     private VisualElement _commsBox;
@@ -300,63 +306,116 @@ public class HudPanels : MonoBehaviour
         c.Add(_tgtInfo1);
         c.Add(_tgtInfo2);
 
-        // The comms panel covers all of it, and is shown only while comms is open.
-        _commsBox = new VisualElement();
-        _commsBox.pickingMode = PickingMode.Ignore;
-        _commsBox.style.position = Position.Absolute;
-        _commsBox.style.left = 0f; _commsBox.style.top = 0f; _commsBox.style.right = 0f; _commsBox.style.bottom = 0f;
-        _commsBox.style.backgroundColor = HudStyle.ScreenFill;
-        _commsBox.style.display = DisplayStyle.None;
-        Pad(_commsBox, 12f, 16f, 12f, 16f);
-        _commsBox.Add(HudStyle.TitleLabel("COMMS"));
-        _commsBox.Add(HudStyle.Hairline(6f, 8f));
+        _hailIcon = HudStyle.MonoLabel("", 13f, HudStyle.Warn, TextAnchor.MiddleRight);
+        _hailIcon.style.position = Position.Absolute;
+        _hailIcon.style.top = 10f;
+        _hailIcon.style.right = 14f;
+        _hailIcon.style.display = DisplayStyle.None;
+        c.Add(_hailIcon);
+
+        // The comms panel and the hails screen each cover all of it, and are shown only while open.
+        _commsBox = LineBox("COMMS", _commsLabels);
+        c.Add(_commsBox);
+        _hailsBox = LineBox("HAILS", _hailsLabels);
+        c.Add(_hailsBox);
+    }
+
+    // A screen of clickable text lines that covers the target panel, hidden until shown.
+    private VisualElement LineBox(string title, List<Label> labels)
+    {
+        var box = new VisualElement();
+        box.pickingMode = PickingMode.Ignore;
+        box.style.position = Position.Absolute;
+        box.style.left = 0f; box.style.top = 0f; box.style.right = 0f; box.style.bottom = 0f;
+        box.style.backgroundColor = HudStyle.ScreenFill;
+        box.style.display = DisplayStyle.None;
+        Pad(box, 12f, 16f, 12f, 16f);
+        box.Add(HudStyle.TitleLabel(title));
+        box.Add(HudStyle.Hairline(6f, 8f));
         for (int i = 0; i < CommsLineCount; i++)
         {
             Label l = HudStyle.MonoLabel("", 15f, HudStyle.Mid, TextAnchor.MiddleLeft);
             l.style.height = 20f;
             l.style.flexShrink = 0f;
-            _commsBox.Add(l);
-            _commsLabels.Add(l);
+            box.Add(l);
+            labels.Add(l);
         }
-        c.Add(_commsBox);
+        return box;
     }
 
     private void RefreshComms()
     {
         _commsLines.Clear();
         _comms.BuildLines(_commsLines);
-        FindHoveredLine();
-        for (int i = 0; i < _commsLabels.Count; i++)
-        {
-            if (i >= _commsLines.Count) { HudStyle.SetText(_commsLabels[i], ""); _commsLabels[i].style.backgroundColor = Color.clear; continue; }
-            CommsView.Line line = _commsLines[i];
-            HudStyle.SetText(_commsLabels[i], line.Text);
-            _commsLabels[i].style.color = i == _hoverLine ? HudStyle.Bright
-                                        : line.Style == CommsView.LineStyle.Bright ? HudStyle.Bright
-                                        : line.Style == CommsView.LineStyle.Dim ? HudStyle.Dim
-                                        : line.Style == CommsView.LineStyle.Warn ? HudStyle.Warn
-                                        : line.Style == CommsView.LineStyle.Disabled ? HudStyle.Rim
-                                        : HudStyle.Mid;
-            _commsLabels[i].style.backgroundColor = i == _hoverLine ? HoverFill : Color.clear;
-        }
-
+        int hover = DrawLines(_commsLabels, _commsLines);
         // A click on a line does what its number key would do. Lines are placed from the lines just built, so they match what was clicked.
-        if (_hoverLine >= 0 && ShipInput.PressedMouse()) _comms.Click(_commsLines[_hoverLine].Choice);
+        if (hover >= 0 && ShipInput.PressedMouse()) _comms.Click(_commsLines[hover].Choice);
     }
 
-    // Which clickable line the mouse is over, or -1. The mouse comes in screen pixels; the panel works in its own scaled units.
-    private void FindHoveredLine()
+    private void RefreshHails()
     {
-        _hoverLine = -1;
-        VisualElement root = _doc != null ? _doc.rootVisualElement : null;
-        if (root == null || root.panel == null) return;
-        Vector2 mouse = ShipInput.MouseScreenPosition();
-        Vector2 p = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(mouse.x, Screen.height - mouse.y));
-        for (int i = 0; i < _commsLabels.Count && i < _commsLines.Count; i++)
+        _hailsLines.Clear();
+        _hailsScreen.BuildLines(_hailsLines);
+        int hover = DrawLines(_hailsLabels, _hailsLines);
+        if (hover >= 0 && ShipInput.PressedMouse()) _hailsScreen.Click(_hailsLines[hover].Choice);
+    }
+
+    // Writes lines into a screen's labels, highlighting the clickable line under the mouse, and says which one that is (or -1).
+    private int DrawLines(List<Label> labels, List<CommsView.Line> lines)
+    {
+        int hover = FindHoveredLine(labels, lines);
+        for (int i = 0; i < labels.Count; i++)
         {
-            if (_commsLines[i].Choice == CommsView.NoChoice) continue;
-            if (_commsLabels[i].worldBound.Contains(p)) { _hoverLine = i; return; }
+            if (i >= lines.Count) { HudStyle.SetText(labels[i], ""); labels[i].style.backgroundColor = Color.clear; continue; }
+            CommsView.Line line = lines[i];
+            HudStyle.SetText(labels[i], line.Text);
+            labels[i].style.color = i == hover ? HudStyle.Bright
+                                  : line.Style == CommsView.LineStyle.Bright ? HudStyle.Bright
+                                  : line.Style == CommsView.LineStyle.Dim ? HudStyle.Dim
+                                  : line.Style == CommsView.LineStyle.Warn ? HudStyle.Warn
+                                  : line.Style == CommsView.LineStyle.Disabled ? HudStyle.Rim
+                                  : HudStyle.Mid;
+            labels[i].style.backgroundColor = i == hover ? HoverFill : Color.clear;
         }
+        return hover;
+    }
+
+    // The mouse in the panel's own scaled units. The mouse comes in screen pixels. False when there is no panel yet.
+    private bool MouseInPanel(out Vector2 p)
+    {
+        p = Vector2.zero;
+        VisualElement root = _doc != null ? _doc.rootVisualElement : null;
+        if (root == null || root.panel == null) return false;
+        Vector2 mouse = ShipInput.MouseScreenPosition();
+        p = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(mouse.x, Screen.height - mouse.y));
+        return true;
+    }
+
+    // The hail icon: the number of unread hails, brighter under the mouse. A click opens the hails screen. The target never changes.
+    private void RefreshHailIcon()
+    {
+        int unread = _ship.Messages != null ? _ship.Messages.UnreadCount(HailWatcher.Category) : 0;
+        if (unread == 0) { _hailIcon.style.display = DisplayStyle.None; return; }
+        _hailIcon.style.display = DisplayStyle.Flex;
+        HudStyle.SetText(_hailIcon, "HAIL " + unread);
+        Vector2 p;
+        bool over = MouseInPanel(out p) && _hailIcon.worldBound.Contains(p);
+        _hailIcon.style.color = over ? HudStyle.Bright : HudStyle.Warn;
+        _hailIcon.style.backgroundColor = over ? HoverFill : Color.clear;
+        if (over && ShipInput.PressedMouse()) _hailsScreen.Open();
+    }
+
+    // Which clickable line the mouse is over, or -1.
+    private int FindHoveredLine(List<Label> labels, List<CommsView.Line> lines)
+    {
+        Vector2 p;
+        if (!MouseInPanel(out p)) return -1;
+        for (int i = 0; i < labels.Count && i < lines.Count; i++)
+        {
+            if (lines[i].Choice == CommsView.NoChoice) continue;
+            if (labels[i].worldBound.Contains(p)) return i;
+        }
+        return -1;
     }
 
     private void BuildBattery(CasedPanel f)
@@ -653,8 +712,13 @@ public class HudPanels : MonoBehaviour
     {
         if (_comms == null) _comms = GetComponent<CommsView>();
         bool commsOpen = _comms != null && _comms.Menu.IsOpen;
+        if (_hailsScreen == null) _hailsScreen = new HailsScreen(_ship);
+        _hailsScreen.ReadInput(commsOpen);
         _commsBox.style.display = commsOpen ? DisplayStyle.Flex : DisplayStyle.None;
-        if (commsOpen) { RefreshComms(); return; }
+        _hailsBox.style.display = _hailsScreen.IsOpen ? DisplayStyle.Flex : DisplayStyle.None;
+        if (commsOpen) { _hailIcon.style.display = DisplayStyle.None; RefreshComms(); return; }
+        if (_hailsScreen.IsOpen) { _hailIcon.style.display = DisplayStyle.None; RefreshHails(); return; }
+        RefreshHailIcon();
 
         _icon.Tick();
         if (!_ship.HasTarget)
@@ -728,10 +792,14 @@ public class HudPanels : MonoBehaviour
         if (click && overTab >= 0) { ro.Set((ReadoutPage)overTab); click = false; }
 
         ReadoutPage page = ro.Page;
-        bool isList = page == ReadoutPage.Pings || page == ReadoutPage.Trade;
+        bool isList = page == ReadoutPage.Pings || page == ReadoutPage.Trade || page == ReadoutPage.News;
 
+        // The News tab shows how many news items are unread, so new news is noticed on any page.
+        int unreadNews = _readout.UnreadNews;
+        HudStyle.SetText(_pageTabs[(int)ReadoutPage.News], unreadNews > 0 ? "NEWS " + unreadNews : "NEWS");
         for (int i = 0; i < _pageTabs.Count; i++)
-            _pageTabs[i].style.color = i == (int)page || i == overTab ? HudStyle.Bright : HudStyle.Dim;
+            _pageTabs[i].style.color = i == (int)ReadoutPage.News && unreadNews > 0 && i != (int)page ? HudStyle.Warn
+                                     : i == (int)page || i == overTab ? HudStyle.Bright : HudStyle.Dim;
         _shipPage.style.display = page == ReadoutPage.Ship ? DisplayStyle.Flex : DisplayStyle.None;
         _listPage.style.display = isList ? DisplayStyle.Flex : DisplayStyle.None;
         if (!isList) { HudStyle.SetText(_pageNote, "TAB"); return; }
@@ -757,7 +825,7 @@ public class HudPanels : MonoBehaviour
             }
             ShipReadoutView.Row row = _listRows[at];
             bool overMark = havePoint && row.MarkStation >= 0 && _listMark[i].worldBound.Contains(p);
-            bool overName = havePoint && row.NameStation >= 0 && _listName[i].worldBound.Contains(p);
+            bool overName = havePoint && (row.NameStation >= 0 || row.Action != 0) && _listName[i].worldBound.Contains(p);
 
             // A message row has no mark or name, so its text takes the whole width.
             DisplayStyle cells = row.MarkStation < 0 && string.IsNullOrEmpty(row.Name) ? DisplayStyle.None : DisplayStyle.Flex;
@@ -773,6 +841,7 @@ public class HudPanels : MonoBehaviour
             _listInfo[i].style.color = row.Warn ? HudStyle.Warn : (row.Dim ? HudStyle.Dim : HudStyle.Mid);
 
             if (click && overMark) { _readout.ClickMark(row.MarkStation); click = false; }
+            else if (click && overName && row.Action != 0) { _readout.ClickAction(row.Action); click = false; }
             else if (click && overName) { _readout.ClickName(row.NameStation); click = false; }
         }
 

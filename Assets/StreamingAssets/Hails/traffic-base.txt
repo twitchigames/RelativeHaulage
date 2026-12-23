@@ -1,0 +1,9 @@
+# A hail. DRAFT: see traffic-control.txt for every key explained, and Docs/ContactFiles.md for the standard.
+# A base that other traffic hails start from with "parent: traffic-base". It is never sent on its own (it has no trigger).
+
+id: traffic-base
+name: Traffic control base
+kind: traffic
+from: station
+range: 1 au
+cooldown-days: 1

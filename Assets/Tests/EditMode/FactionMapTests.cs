@@ -129,17 +129,48 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
-        public void Relations_StartAtZero_AndHaveASmallBoundedEffect()
+        public void Relations_StartNeutral_WithNoPriceEffect()
         {
-            var r = new FactionRelations(0.03, 10.0);
+            var r = new FactionRelations(0.03);
+            Assert.That(r.Get(4), Is.EqualTo(FactionRelations.Neutral));
+            Assert.That(r.Get(4), Is.EqualTo(50.0));
+            Assert.That(r.BuyFactor(r.Get(4)), Is.EqualTo(1.0));
+            Assert.That(r.SellFactor(r.Get(4)), Is.EqualTo(1.0));
+        }
+
+        [Test]
+        public void Relations_StayBetweenZeroAndOneHundredAndFiftyPerCent()
+        {
+            var r = new FactionRelations(0.03);
+            r.Add(4, 500.0);
+            Assert.That(r.Get(4), Is.EqualTo(150.0));
+            r.Add(4, -1000.0);
             Assert.That(r.Get(4), Is.EqualTo(0.0));
-            Assert.That(r.BuyFactor(0.0), Is.EqualTo(1.0));
-            r.Add(4, 15.0);
-            Assert.That(r.Get(4), Is.EqualTo(15.0));
-            Assert.That(r.BuyFactor(r.Get(4)), Is.LessThan(1.0));
-            Assert.That(r.SellFactor(r.Get(4)), Is.GreaterThan(1.0));
-            Assert.That(r.BuyFactor(1e9), Is.GreaterThanOrEqualTo(0.97 - 1e-9));
-            Assert.That(r.BuyFactor(-1e9), Is.LessThanOrEqualTo(1.03 + 1e-9));
+            r.Add(4, 25.0);
+            Assert.That(r.Get(4), Is.EqualTo(25.0));
+        }
+
+        [Test]
+        public void Relations_AttackOnSightAtTenPerCentAndBelow()
+        {
+            Assert.That(FactionRelations.IsHostile(0.0), Is.True);
+            Assert.That(FactionRelations.IsHostile(10.0), Is.True);
+            Assert.That(FactionRelations.IsHostile(10.5), Is.False);
+            Assert.That(FactionRelations.IsHostile(FactionRelations.Neutral), Is.False);
+        }
+
+        [Test]
+        public void Relations_PriceEffectRunsFromNeutralToEachEnd()
+        {
+            var r = new FactionRelations(0.03);
+            Assert.That(r.BuyFactor(150.0), Is.EqualTo(0.97).Within(1e-12));
+            Assert.That(r.SellFactor(150.0), Is.EqualTo(1.03).Within(1e-12));
+            Assert.That(r.BuyFactor(0.0), Is.EqualTo(1.03).Within(1e-12));
+            Assert.That(r.SellFactor(0.0), Is.EqualTo(0.97).Within(1e-12));
+            Assert.That(r.BuyFactor(100.0), Is.EqualTo(0.985).Within(1e-12));   // halfway up: half the effect
+            Assert.That(r.BuyFactor(25.0), Is.EqualTo(1.015).Within(1e-12));    // halfway down: half the effect
+            Assert.That(r.BuyFactor(1e9), Is.EqualTo(0.97).Within(1e-12));      // beyond the scale counts as its end
+            Assert.That(r.BuyFactor(-1e9), Is.EqualTo(1.03).Within(1e-12));
         }
 
         [Test]

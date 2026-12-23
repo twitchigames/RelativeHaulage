@@ -1,0 +1,11 @@
+# A news item. DRAFT: nothing reads news files yet. See price-shock.txt for the keys and Docs/ContactFiles.md for the standard.
+# The player never learns of a border change instantly: it goes out as a news ping, at light speed from the station.
+# {faction} is the new owner, as of when the station sent the news.
+id: border-change
+name: Border change
+from: station
+trigger: border-change
+network: solar-herald
+reach: galaxy
+headline: {from} now answers to {faction}
+body: As of {event-date}, {from} in the {star} system is under the control of {faction}.

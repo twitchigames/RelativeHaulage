@@ -1,0 +1,11 @@
+# A hail. DRAFT: see traffic-control.txt for every key explained, and Docs/ContactFiles.md for the standard.
+# A navigation beacon: a station repeats its name and position on a schedule, for any ship in range.
+
+id: nav-beacon
+name: Navigation beacon
+kind: beacon
+from: station
+trigger: repeat
+every-days: 1
+range: 0.1 ly
+text: {from}, {star} system. Station open to traffic.
