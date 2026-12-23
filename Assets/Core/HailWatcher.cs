@@ -259,6 +259,8 @@ namespace RelativisticTrader.Core
                     case HailMatchKind.StandingAbove: if (!(Context.Standing(st, when) > m.Value)) return false; break;
                     case HailMatchKind.SpeedAbove: if (!(speedKmS > m.Value)) return false; break;
                     case HailMatchKind.WarZone: if (!Context.IsWarZone(st, when)) return false; break;
+                    // Years run on galaxy time. The station's own clock differs from it by hours, which is close enough, as for beacons.
+                    case HailMatchKind.Years: if (!(when >= m.Value && when < m.Until)) return false; break;
                 }
             }
             return true;

@@ -194,6 +194,17 @@ namespace RelativisticTrader.Core
             return TryNumber(t.Substring(0, dash), out min) && TryNumber(t.Substring(dash + 1), out max) && max >= min;
         }
 
+        /// <summary>
+        /// Reads a span of calendar years counted from the start of the game, such as "110-150": from the Year Day of year 110 until
+        /// the Year Day of year 150, which is not part of it.
+        /// </summary>
+        public static bool TryYears(string text, out double from, out double until)
+        {
+            from = until = 0.0;
+            string[] ends = (text ?? "").Split('-');
+            return ends.Length == 2 && TryCalendarYears(ends[0], out from) && TryCalendarYears(ends[1], out until) && until > from;
+        }
+
         /// <summary>A number from 0 up to 1 made from a hash and a purpose, so a fallback value is the same every game.</summary>
         public static double Seeded(uint hash, int salt)
         {

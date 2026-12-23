@@ -29,6 +29,18 @@ namespace RelativisticTrader.Core.Tests
             "cooldown-days: 1\n" +
             "text: {from} traffic control. Slow down, {you}.\n";
 
+        [TestCase("years 110-150", 0)]
+        [TestCase("years 110 - 150", 0)]
+        [TestCase("years 110", 1)]
+        [TestCase("years 150-110", 1)]
+        [TestCase("years soon", 1)]
+        public void ASpanOfYearsNeedsAStartAndALaterEnd(string match, int problems)
+        {
+            HailCatalog cat = Load(File("old", "id: old\nname: Old\ntrigger: in-range\nrange: 1 au\ntext: hello\nmatch: " + match + "\n"));
+            Assert.That(cat.Problems.Count, Is.EqualTo(problems));
+            Assert.That(cat.Find("old").Matches.Count, Is.EqualTo(1 - problems));
+        }
+
         [Test]
         public void ReadsEveryKey()
         {

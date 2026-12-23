@@ -130,5 +130,103 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(m.Press(2, Goods, Asks), Is.EqualTo(MenuAction.None));
             Assert.That(m.Press(1, Goods, Asks), Is.EqualTo(MenuAction.SendDocking));
         }
+
+        // ---- Other words for a line ----
+
+        private const string Info = "id: info\nname: Info\naction: station-info\nreply: plain\n";
+        private static string Answer(string id, string keys) { return "id: " + id + "\nname: " + id + "\nanswers: info\nreply: " + id + "\n" + keys; }
+        private static string WordsAt(CommsCatalog cat, double years, double standing = 50.0, int station = 1)
+        {
+            return cat.ReplyTo(cat.Find("info"), station, years, d => standing >= d.NeedsStanding)[0];
+        }
+
+        [Test]
+        public void AnAnswerIsNotALineOfTheMenu()
+        {
+            CommsCatalog cat = Load(Info, Answer("early", "order: 1\n"));
+            Assert.That(cat.Problems, Is.Empty);
+            Assert.That(cat.All.Count, Is.EqualTo(1));
+            Assert.That(cat.Answers.Count, Is.EqualTo(1));
+            Assert.That(cat.Find("info").Order, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AnAnswerIsGivenOnlyInItsYears()
+        {
+            CommsCatalog cat = Load(Info, Answer("early", "years: 110-150\n"), Answer("later", "years: 150-200\n"));
+            Assert.That(WordsAt(cat, 109.9), Is.EqualTo("plain"));
+            Assert.That(WordsAt(cat, 110.0), Is.EqualTo("early"));
+            Assert.That(WordsAt(cat, 149.9), Is.EqualTo("early"));
+            Assert.That(WordsAt(cat, 150.0), Is.EqualTo("later"));
+            Assert.That(WordsAt(cat, 200.0), Is.EqualTo("plain"));
+        }
+
+        [Test]
+        public void TheYearsOfAnAnswerAreTheYearsTheClocksShow()
+        {
+            double start;
+            GameCalendar.ToYears(110, 0, 0, out start);
+            CommsCatalog cat = Load(Info, Answer("early", "years: 110-150\n"));
+            Assert.That(WordsAt(cat, start), Is.EqualTo("early"));
+            Assert.That(WordsAt(cat, start - 1e-6), Is.EqualTo("plain"));
+        }
+
+        [Test]
+        public void AnAnswerIsGivenOnlyAtItsOwnStations()
+        {
+            CommsCatalog cat = Load(Info, Answer("ran", "from: station star Ran\n"));
+            string star = "Ran";
+            System.Func<CommsDef, bool> fits = d => SenderFilter.AnyMatches(d.From, 0, 10.0, st => star, st => "trade", (st, t) => "");
+            Assert.That(cat.ReplyTo(cat.Find("info"), 0, 10.0, fits)[0], Is.EqualTo("ran"));
+            star = "Sol";
+            Assert.That(cat.ReplyTo(cat.Find("info"), 0, 10.0, fits)[0], Is.EqualTo("plain"));
+        }
+
+        [Test]
+        public void TheAnswerForTheHighestStandingWins()
+        {
+            CommsCatalog cat = Load(Info, Answer("anyone", ""), Answer("friend", "needs-standing: 75%\n"));
+            Assert.That(WordsAt(cat, 10.0, 50.0), Is.EqualTo("anyone"));
+            Assert.That(WordsAt(cat, 10.0, 80.0), Is.EqualTo("friend"));
+        }
+
+        [Test]
+        public void OfSeveralFittingAnswersTheStationAndTheDayPickOne()
+        {
+            const double Day = 1.0 / HailWatcher.DaysPerYear;
+            CommsCatalog cat = Load(Info, Answer("one", ""), Answer("two", ""), Answer("three", ""));
+            CommsCatalog otherOrder = Load(Answer("three", ""), Answer("one", ""), Info, Answer("two", ""));
+            var overDays = new HashSet<string>();
+            var overStations = new HashSet<string>();
+            for (int k = 0; k < 60; k++)
+            {
+                string words = WordsAt(cat, (k + 0.1) * Day);
+                overDays.Add(words);
+                overStations.Add(WordsAt(cat, 10.0, 50.0, k));
+                Assert.That(WordsAt(cat, (k + 0.9) * Day), Is.EqualTo(words), "later the same day");
+                Assert.That(WordsAt(otherOrder, (k + 0.1) * Day), Is.EqualTo(words), "files read in another order");
+            }
+            Assert.That(overDays.Count, Is.EqualTo(3));
+            Assert.That(overStations.Count, Is.EqualTo(3));
+        }
+
+        [TestCase("nothing")]
+        [TestCase("prices")]
+        [TestCase("b")]
+        public void AnAnswerToALineThatDoesNotSpeakStaysInTheMenu(string answers)
+        {
+            CommsCatalog cat = Load("id: prices\nname: Prices\naction: prices\n", "id: b\nname: B\nreply: hello\nanswers: " + answers + "\n");
+            Assert.That(cat.Problems.Count, Is.EqualTo(1));
+            Assert.That(cat.Answers, Is.Empty);
+            Assert.That(cat.Find("b").Reply[0], Is.EqualTo("hello"));
+        }
+
+        [Test]
+        public void BadYearsAreReportedAndMeanEveryYear()
+        {
+            CommsCatalog cat = Load(Info, Answer("early", "years: 150-110\n"));
+            Assert.That(cat.Problems.Count, Is.EqualTo(1));
+            Assert.That(WordsAt(cat, 5.0), Is.EqualTo("early"));
+        }
     }
 }

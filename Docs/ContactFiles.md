@@ -160,7 +160,7 @@ How a mission runs:
 
 ## Comms
 
-Each comms file is one line in the comms menu. The menu is built from these files, so the base game's options (landing permission, current prices, trade, people and services, station info) are ordinary files that a mod can change, replace or add to. Full worked example: `Comms/station-info.txt`.
+Each comms file is one line in the comms menu, except files with `answers`, which give other words for a line. The menu is built from these files, so the base game's options (landing permission, current prices, trade, people and services, station info) are ordinary files that a mod can change, replace or add to. Full worked example: `Comms/station-info.txt`.
 
 | Key | Repeat | Meaning |
 |---|---|---|
@@ -172,6 +172,8 @@ Each comms file is one line in the comms menu. The menu is built from these file
 | `needs-range` | no | `true` if the ship must be within the autopilot standoff, like trade. Out of range the line is greyed out. Default `false`. |
 | `needs-standing` | no | Least standing with the station's faction before the line shows, such as `25%`. Default `0%`. |
 | `reply` | yes | The station's answer, for `reply`, `docking` and `station-info`. Text can use `{from}`, `{star}`, `{faction}` and `{you}`. |
+| `answers` | no | The id of another line. This file is then not a line of the menu: it gives other words for that line's reply, at the stations its `from` lines allow. Works for lines with the action `reply`, `station-info` or `docking`. |
+| `years` | no | With `answers` only: the years in which these words are used, by the station's clock, such as `110-150` (from the start of year 110 until the start of year 150). Whole years counted from the start of the game, like news dates, so 110 is the year the clocks show as 2110. Default: always. |
 | `refuse-<reason>` | no | For `trade`: what the station says when it cannot fill an order. Reasons: `not-sold`, `no-stock`, `over-limit`, `not-bought`, `no-room`. |
 
 How the menu is read:
@@ -179,6 +181,8 @@ How the menu is read:
 - `CommsCatalog` (Core) reads the files. A line in a menu that is not a submenu goes on the first screen. A line with no order, or an order already taken, goes to the next free place. A menu holds nine lines, one per number key.
 - If no comms file can be read at all, a built-in copy of the base game's menu is used, so comms always works.
 - `CommsMenu` (Core) builds the first screen and the submenus from the lines. A line shows only at stations its `from` lines allow and with enough standing. A line that needs range is greyed out while the ship is too far away.
+- An `answers` file changes only what a station says, never the menu. The station picks its words by the year in which the request reaches it, its `from` lines and the player's standing. If several files fit, those with the highest `needs-standing` win, and one of them is picked by station and day, so asking again the same day gives the same words.
+- If `answers` names a line that does not exist, or one that has no reply of its own, the file is reported and becomes an ordinary line of the menu, because nothing is ever dropped.
 
 ## Hails
 
@@ -206,7 +210,7 @@ Mission offers that arrive by hail are mission files with `offer-by: hail`, not 
 | `trigger` | no | Required. `in-range` (the sender sees the ship come within `range`) or `repeat` (sent every `every-days` to any ship in range). |
 | `range` | no | Required. A distance with its unit: `1 au`, `0.1 ly`. |
 | `every-days` | no | For `repeat`: days between sends on the sender's clock. |
-| `match` | yes | All must hold: `standing below <n>%` (at or below), `standing above <n>%` (over), `speed above <n> km/s` (the ship's closing speed), `war-zone`. Below and above split the scale with no gap, so `below 10%` is attack on sight and `above 10%` is everyone else. |
+| `match` | yes | All must hold: `standing below <n>%` (at or below), `standing above <n>%` (over), `speed above <n> km/s` (the ship's closing speed), `war-zone`, `years <n>-<m>` (from the start of year n until the start of year m, counted from the start of the game, so 110 is the year the clocks show as 2110). Below and above split the scale with no gap, so `below 10%` is attack on sight and `above 10%` is everyone else. |
 | `cooldown-days` | no | Not sent to the same ship again for this many days of the sender's clock. Default: once per approach. |
 | `text` | yes | Required. The message. |
 

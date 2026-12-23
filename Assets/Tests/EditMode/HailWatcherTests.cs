@@ -58,6 +58,39 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(log[0].Unread, Is.True);
         }
 
+        [TestCase(109.9, 0)]
+        [TestCase(110.0, 2)]
+        [TestCase(149.9, 2)]
+        [TestCase(150.1, 0)]
+        public void AHailForCertainYearsIsSentOnlyThen(double years, int hails)   // both stations are there by then, and both send it
+        {
+            var log = new MessageLog();
+            var w = new HailWatcher(Catalog(Hello + "match: years 110-150\n"), log);
+            w.Update(ShipAt(0.0001, years), Stations());
+            Assert.That(log.Count + w.Pending, Is.EqualTo(hails));
+        }
+
+        [TestCase(109.990, 0)]
+        [TestCase(109.995, 2)]   // the ship is there before the year begins, but its light arrives after that
+        public void TheYearOfAHailIsTheOneInWhichTheStationSeesTheShip(double years, int hails)
+        {
+            var log = new MessageLog();
+            var w = new HailWatcher(Catalog(Hello + "match: years 110-150\n"), log);
+            w.Update(ShipAt(0.005, years), Stations());
+            Assert.That(log.Count + w.Pending, Is.EqualTo(hails));
+        }
+
+        [TestCase(109.5, 0)]
+        [TestCase(120.0, 2)]
+        [TestCase(150.5, 0)]
+        public void ABeaconForCertainYearsIsHeardOnlyThen(double years, int hails)
+        {
+            var log = new MessageLog();
+            var w = new HailWatcher(Catalog("trigger: repeat\nevery-days: 10\nrange: 0.01 ly\ntext: beep\nmatch: years 110-150\n"), log);
+            w.Update(ShipAt(0.0001, years), Stations());
+            Assert.That(log.Count + w.Pending, Is.EqualTo(hails));
+        }
+
         [Test]
         public void AFastShipCannotSlipThroughARangeBetweenTwoUpdates()
         {

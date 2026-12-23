@@ -37,6 +37,13 @@ namespace RelativisticTrader.Core
         /// <summary>The least standing, in per cent, with the station's faction before the line shows.</summary>
         public double NeedsStanding;
         public readonly List<string> Reply = new List<string>();
+        /// <summary>
+        /// The id of the line this file gives other words for, or empty for an ordinary line of the menu. Such a file is not in the
+        /// menu itself: the station picks its words when it answers, by who it is, the year and the player's standing.
+        /// </summary>
+        public string Answers = "";
+        /// <summary>For an answer: the years, on the station's clock, in which it is given. The end is not part of the span.</summary>
+        public double FromYear, UntilYear = double.PositiveInfinity;
         /// <summary>For trade: what the station says when it cannot fill an order, by reason. Text can use {good}.</summary>
         public readonly Dictionary<string, string> Refuse = new Dictionary<string, string>();
     }
@@ -72,14 +79,18 @@ namespace RelativisticTrader.Core
         private static readonly string[] KnownKeys =
         {
             "id", "name", "parent", "from", "menu", "order", "action", "charge", "needs-range", "needs-standing", "reply",
+            "answers", "years",
             "refuse-not-sold", "refuse-no-stock", "refuse-over-limit", "refuse-not-bought", "refuse-no-room"
         };
 
         private readonly List<CommsDef> _all = new List<CommsDef>();
+        private readonly List<CommsDef> _answers = new List<CommsDef>();
         private readonly List<string> _problems = new List<string>();
 
         /// <summary>Every line, in order of menu and then order.</summary>
         public IList<CommsDef> All { get { return _all; } }
+        /// <summary>Every file that only gives other words for a line, in order of id.</summary>
+        public IList<CommsDef> Answers { get { return _answers; } }
         public IList<string> Problems { get { return _problems; } }
 
         /// <summary>True when no file could be read and the built-in menu is in use.</summary>
@@ -122,6 +133,7 @@ namespace RelativisticTrader.Core
             var cat = new CommsCatalog();
             foreach (KeyValuePair<string, ContactFile> kv in ContactLoader.Read(files, KnownKeys, true, cat._problems))
                 cat._all.Add(cat.Build(kv.Key, kv.Value));
+            cat.TakeOutAnswers();
             cat.Arrange();
             return cat;
         }
@@ -178,6 +190,15 @@ namespace RelativisticTrader.Core
                 else _problems.Add(where + ": needs-standing '" + c.Get("needs-standing") + "' is not a percentage, so 0% is used.");
             }
 
+            d.Answers = c.Get("answers").Trim().ToLowerInvariant();
+            if (c.Has("years") && !ContactFile.TryYears(c.Get("years"), out d.FromYear, out d.UntilYear))
+            {
+                d.FromYear = 0.0;
+                d.UntilYear = double.PositiveInfinity;
+                _problems.Add(where + ": years '" + c.Get("years") + "' is not a span such as 110-150, so every year is used.");
+            }
+            if (c.Has("years") && d.Answers.Length == 0) _problems.Add(where + ": years only works in a file with answers, so it is ignored.");
+
             foreach (string r in c.All("reply")) d.Reply.Add(r);
             if ((d.Action == CommsAction.Reply || d.Action == CommsAction.Docking) && d.Reply.Count == 0)
             {
@@ -193,6 +214,45 @@ namespace RelativisticTrader.Core
             foreach (string r in d.Reply) ContactLoader.CheckPlaceholders(r, Placeholders, where, _problems);
             foreach (string r in d.Refuse.Values) ContactLoader.CheckPlaceholders(r, new[] { "good" }, where, _problems);
             return d;
+        }
+
+        // An answer leaves the menu for its own list. One that answers a line that does not exist, or a line that says nothing of its
+        // own, stays an ordinary line, so nothing is dropped.
+        private void TakeOutAnswers()
+        {
+            foreach (CommsDef d in _all.FindAll(x => x.Answers.Length > 0))
+            {
+                CommsDef line = Find(d.Answers);
+                bool speaks = line != null && line.Answers.Length == 0
+                    && (line.Action == CommsAction.Reply || line.Action == CommsAction.StationInfo || line.Action == CommsAction.Docking);
+                if (speaks) { _all.Remove(d); _answers.Add(d); }
+                else
+                {
+                    _problems.Add("Comms file '" + d.Id + "' answers '" + d.Answers + "', which is not a line with a reply, so it is a line of the menu itself.");
+                    d.Answers = "";
+                }
+            }
+            _answers.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+        }
+
+        /// <summary>
+        /// The words a station answers a line with. An answers file wins over the line's own reply when the station is one it is for
+        /// (<paramref name="fits"/> checks its from lines and standing) and the year is right. Of several, those that ask for the
+        /// highest standing win, and one of them is picked by station and day, so asking again the same day gives the same words.
+        /// </summary>
+        public IList<string> ReplyTo(CommsDef line, int station, double stationYears, Func<CommsDef, bool> fits)
+        {
+            var best = new List<CommsDef>();
+            foreach (CommsDef a in _answers)
+            {
+                if (a.Answers != line.Id || stationYears < a.FromYear || stationYears >= a.UntilYear || !fits(a)) continue;
+                if (best.Count > 0 && a.NeedsStanding < best[0].NeedsStanding) continue;
+                if (best.Count > 0 && a.NeedsStanding > best[0].NeedsStanding) best.Clear();
+                best.Add(a);
+            }
+            if (best.Count == 0) return line.Reply;
+            uint day = (uint)(long)Math.Floor(stationYears * HailWatcher.DaysPerYear);
+            return best[(int)(Market.Hash(Market.Hash((uint)station) ^ day) % (uint)best.Count)].Reply;
         }
 
         // Lines whose menu does not exist go to the first screen. Lines with no order, or an order already taken, go to the next

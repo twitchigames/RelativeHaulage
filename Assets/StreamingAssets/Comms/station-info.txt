@@ -1,6 +1,7 @@
 # A comms option: one line in the comms menu, something the player can ask the targeted station for.
 # Docs/ContactFiles.md has the full standard. Every request and its reply have the light lag both ways, and the ship keeps flying.
-# This example uses every optional key, so each line has a note above it saying what it does.
+# This example uses every optional key of a menu line, so each has a note above it saying what it does. A file can also give
+# other words for a line that is already there, for some stations and years: see "answers" and "years" in Docs/ContactFiles.md.
 
 # The id must match the file name.
 id: station-info

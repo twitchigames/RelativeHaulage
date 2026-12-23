@@ -57,8 +57,12 @@ public class CommsView : MonoBehaviour
     private bool Shown(CommsDef d)
     {
         int st = TalkingTo;
-        if (st < 0 || _ship.Ship == null) return true;
-        double t = _ship.Ship.Time;
+        return st < 0 || _ship.Ship == null || Fits(d, st, _ship.Ship.Time);
+    }
+
+    // Whether a comms file is for this station at a galaxy time, and the player's standing there is enough for it.
+    private bool Fits(CommsDef d, int st, double t)
+    {
         if (!SenderFilter.AnyMatches(d.From, st, t, s => _ship.StarName(_ship.Stations[s].HostIndex),
                                      s => Market.EconomyDefOf(s).Id, _ship.FactionNameOf)) return false;
         return d.NeedsStanding <= 0.0 || _ship.StandingWith(_ship.OwnerOf(st, t)) >= d.NeedsStanding;
@@ -74,7 +78,16 @@ public class CommsView : MonoBehaviour
             .Replace("{you}", _ship.AddressTermFor(st, heardAt));
     }
 
-    private CommsDef LineOf(CommsRequest r) { return Menu.Catalog.Find(r.OptionId); }
+    // The words for a request, with their placeholders filled, as the station stood when it heard it. Empty for a line that is gone.
+    private List<string> ReplyTo(CommsRequest r, double stationYears)
+    {
+        var lines = new List<string>();
+        CommsDef line = Menu.Catalog.Find(r.OptionId);
+        if (line == null) return lines;
+        foreach (string text in Menu.Catalog.ReplyTo(line, r.Station, stationYears, d => Fits(d, r.Station, r.ReceivedAt)))
+            lines.Add(FillReply(text, r.Station, r.ReceivedAt));
+        return lines;
+    }
 
     /// <summary>The station being talked to: the targeted one, or -1 when none is.</summary>
     private int TalkingTo { get { return _ship != null && _ship.TargetIsStation ? _ship.TargetStationIndex : -1; } }
@@ -273,8 +286,7 @@ public class CommsView : MonoBehaviour
                 int owner = _ship.Ownership != null ? _ship.Ownership.OwnerOf(st, Math.Max(r.ReceivedAt, station.FoundedYears)) : -1;
                 CommsReply info = CommsReplies.StationInfo(r, stationYears, station.Name, _ship.StarName(station.HostIndex), station.Shipyard, owner);
                 entry.Title = "STATION INFO   " + date;
-                CommsDef infoLine = LineOf(r);
-                if (infoLine != null) foreach (string text in infoLine.Reply) entry.Lines.Add(FillReply(text, st, r.ReceivedAt).ToUpperInvariant());
+                foreach (string text in ReplyTo(r, stationYears)) entry.Lines.Add(text.ToUpperInvariant());
                 entry.Lines.Add(info.StationName.ToUpperInvariant());
                 entry.Lines.Add("STAR     " + info.HostName.ToUpperInvariant());
                 entry.Lines.Add("ECONOMY  " + GoodsCatalog.Economies[info.Economy].Name.ToUpperInvariant() + (info.Shipyard ? "   SHIPYARD" : ""));
@@ -292,8 +304,8 @@ public class CommsView : MonoBehaviour
             }
             case CommsKind.DockingPermission:
             {
-                CommsDef dockLine = LineOf(r);
-                string note = dockLine != null && dockLine.Reply.Count > 0 ? FillReply(string.Join(" ", dockLine.Reply.ToArray()), st, r.ReceivedAt) : null;
+                List<string> words = ReplyTo(r, stationYears);
+                string note = words.Count > 0 ? string.Join(" ", words.ToArray()) : null;
                 CommsReply dock = CommsReplies.DockingPermission(r, stationYears, note);
                 entry.Title = "DOCKING   " + date;
                 entry.Lines.Add((dock.Granted ? "GRANTED" : "REFUSED") + "   " + dock.Note.ToUpperInvariant());
@@ -301,9 +313,9 @@ public class CommsView : MonoBehaviour
             }
             case CommsKind.Reply:
             {
-                CommsDef line = LineOf(r);
+                CommsDef line = Menu.Catalog.Find(r.OptionId);
                 entry.Title = (line != null ? line.Name.ToUpperInvariant() : "REPLY") + "   " + date;
-                if (line != null) foreach (string text in line.Reply) entry.Lines.Add(FillReply(text, st, r.ReceivedAt).ToUpperInvariant());
+                foreach (string text in ReplyTo(r, stationYears)) entry.Lines.Add(text.ToUpperInvariant());
                 break;
             }
             default:

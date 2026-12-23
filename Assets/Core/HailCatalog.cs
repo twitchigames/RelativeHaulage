@@ -14,13 +14,15 @@ namespace RelativisticTrader.Core
         Repeat
     }
 
-    public enum HailMatchKind { StandingBelow, StandingAbove, SpeedAbove, WarZone }
+    public enum HailMatchKind { StandingBelow, StandingAbove, SpeedAbove, WarZone, Years }
 
-    /// <summary>One "match:" line. Value is a standing in per cent or a speed in km/s.</summary>
+    /// <summary>One "match:" line. Value is a standing in per cent, a speed in km/s, or the first year of a span of years.</summary>
     public struct HailMatch
     {
         public HailMatchKind Kind;
         public double Value;
+        /// <summary>For Years: the year the span ends. The end itself is not part of it, so 110-150 and 150-200 never overlap.</summary>
+        public double Until;
     }
 
     /// <summary>A hail as read from its file, with every missing or bad value already filled in.</summary>
@@ -181,15 +183,17 @@ namespace RelativisticTrader.Core
             foreach (string line in c.All("match"))
             {
                 string[] w = line.ToLowerInvariant().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                double v;
+                double v, until;
                 if (w.Length == 1 && w[0] == "war-zone")
                     h.Matches.Add(new HailMatch { Kind = HailMatchKind.WarZone });
                 else if (w.Length == 3 && w[0] == "standing" && (w[1] == "below" || w[1] == "above") && ContactFile.TryPercent(w[2], out v))
                     h.Matches.Add(new HailMatch { Kind = w[1] == "below" ? HailMatchKind.StandingBelow : HailMatchKind.StandingAbove, Value = v });
                 else if (w.Length == 4 && w[0] == "speed" && w[1] == "above" && w[3] == "km/s" && ContactFile.TryNumber(w[2], out v))
                     h.Matches.Add(new HailMatch { Kind = HailMatchKind.SpeedAbove, Value = v });
+                else if (w.Length >= 2 && w[0] == "years" && ContactFile.TryYears(string.Join("", w, 1, w.Length - 1), out v, out until))
+                    h.Matches.Add(new HailMatch { Kind = HailMatchKind.Years, Value = v, Until = until });
                 else
-                    _problems.Add(where + ": match '" + line + "' is not understood (ignored). Use standing below/above N%, speed above N km/s, or war-zone.");
+                    _problems.Add(where + ": match '" + line + "' is not understood (ignored). Use standing below/above N%, speed above N km/s, years N-M, or war-zone.");
             }
         }
 
