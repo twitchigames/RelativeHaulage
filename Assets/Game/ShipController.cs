@@ -275,6 +275,7 @@ public class ShipController : MonoBehaviour
     public MessageLog Messages { get; private set; }
     private HailWatcher _hails;
     private AddressTerms _addressTerms;
+    private PingNotices _pingNotices;
 
     /// <summary>The lines of the comms menu, read from the Comms folders.</summary>
     public CommsCatalog CommsFiles { get; private set; }
@@ -406,6 +407,7 @@ public class ShipController : MonoBehaviour
         Messages = new MessageLog();
         _hails = HailFiles != null ? new HailWatcher(HailFiles, Messages, MakeHailContext()) : null;
         _news = NewsFiles != null && Broadcasters != null ? new NewsWatcher(NewsFiles, Broadcasters, Messages, MakeNewsContext()) : null;
+        _pingNotices = new PingNotices(Messages) { StationName = st => Stations[st].Name };
         Ship = new ShipState(new Vec3(startDistanceAu * Units.AuInLightYears, 0.0, 0.0), 0.0, Vec3.Zero);
         FaceEarthStation();
         Throttle = 0f;
@@ -725,6 +727,7 @@ public class ShipController : MonoBehaviour
         if (Ship == null || Stations == null) return;
         if (_hails != null) _hails.Update(Ship, Stations);
         if (_news != null) _news.Update(Ship, Stations);
+        if (_pingNotices != null) _pingNotices.Update(Ship, Stations, KnownStations);
     }
 
     private void Update()

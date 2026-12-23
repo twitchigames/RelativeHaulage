@@ -225,6 +225,8 @@ Every hail shows on its own hails screen in the target panel. A small icon in th
 
 A `repeat` hail (a beacon) is a hail only the first time a station's signal arrives. After that it updates silently: the same entry takes the newer date, with no new hail and no unread mark.
 
+Price pings work the same way. The first price ping from each station on the player's list shows on the hails screen as a `price ping` (`PingNotices` in Core). Every later ping is a silent update on the Pings page.
+
 Hail placeholders, as well as the common ones: `{speed}` (the ship's closing speed), `{standoff}` (the autopilot standoff distance), and `{good}` in an advert (a good the station sells, picked from the seed).
 
 ## Open decisions

@@ -279,3 +279,41 @@ namespace RelativisticTrader.Core.Tests
         }
     }
 }
+
+namespace RelativisticTrader.Core.Tests
+{
+    public class PingNoticesTests
+    {
+        private static StationCatalogue Stations()
+        {
+            return new StationCatalogue(StationTests.SampleStars(false), new System.Collections.Generic.List<Station>
+            {
+                new Station("Home", 0, new Vec3(Units.AuInLightYears, 0.0, 0.0)),
+                new Station("Other", 0, new Vec3(2.0 * Units.AuInLightYears, 0.0, 0.0)),
+            });
+        }
+
+        [Test]
+        public void TheFirstPriceFromAListedStationGetsAMessage_LaterOnesAreSilent()
+        {
+            var log = new MessageLog();
+            var notices = new PingNotices(log) { StationName = i => i == 0 ? "Home" : "Other" };
+            StationCatalogue st = Stations();
+            var known = new[] { 0 };
+            Vec3 far = new Vec3(Units.AuInLightYears + 0.5, 0.0, 0.0);   // half a light-year from both stations
+
+            notices.Update(new ShipState(far, 0.4), st, known);   // the first ping, sent at year 0, is still on its way
+            Assert.That(log.Count, Is.EqualTo(0));
+            notices.Update(new ShipState(far, 0.6), st, known);
+            Assert.That(log.Count, Is.EqualTo(1));
+            Assert.That(log[0].Kind, Is.EqualTo(PingNotices.Kind));
+            Assert.That(log[0].Category, Is.EqualTo(HailWatcher.Category));
+            Assert.That(log[0].SenderName, Is.EqualTo("Home"));
+            Assert.That(log[0].Station, Is.EqualTo(0));
+
+            notices.Update(new ShipState(far, 3.0), st, known);   // many more pings since: no more messages
+            Assert.That(log.Count, Is.EqualTo(1));
+            Assert.That(notices.Announced(1), Is.False);           // a station not on the list is never announced
+        }
+    }
+}
