@@ -164,7 +164,7 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
-        public void ABeaconGivesTheLatestSendThatHasArrived_WithoutFlooding()
+        public void ABeaconIsAHailOnlyTheFirstTime_ThenUpdatesSilently()
         {
             var log = new MessageLog();
             var w = new HailWatcher(Catalog("kind: beacon\ntrigger: repeat\nevery-days: 1\nrange: 0.01 ly\ntext: beacon\n"), log);
@@ -172,14 +172,21 @@ namespace RelativisticTrader.Core.Tests
             w.Update(ShipAt(0.001, 10.0), st);
             Assert.That(log.Count, Is.EqualTo(1));            // the latest send that has reached the ship, at once
             Assert.That(log[0].Kind, Is.EqualTo("beacon"));
+            Assert.That(log[0].Unread, Is.True);
+            double firstSent = log[0].SentAt;
+            log.MarkAllRead();
+
             w.Update(ShipAt(0.001, 10.0 + 0.2 * Day), st);
-            Assert.That(log.Count, Is.EqualTo(1));            // nothing new yet
+            Assert.That(log[0].SentAt, Is.EqualTo(firstSent));   // nothing new yet
+            int v = log.Version;
             w.Update(ShipAt(0.001, 10.0 + 1.5 * Day), st);
-            Assert.That(log.Count, Is.EqualTo(2));
-            w.Update(ShipAt(0.001, 11.0), st);                // a year at high time rate gives one message, not hundreds
-            Assert.That(log.Count, Is.EqualTo(3));
-            w.Update(ShipAt(0.05, 12.0), st);                 // out of range: nothing
-            Assert.That(log.Count, Is.EqualTo(3));
+            Assert.That(log.Count, Is.EqualTo(1));            // still one message: the next send only updates it
+            Assert.That(log[0].SentAt, Is.GreaterThan(firstSent));
+            Assert.That(log[0].Unread, Is.False);             // and does not ask to be read again
+            Assert.That(log.Version, Is.GreaterThan(v));       // but views know to redraw
+            w.Update(ShipAt(0.001, 11.0), st);                // a year at high time rate: still one message
+            Assert.That(log.Count, Is.EqualTo(1));
+            Assert.That(log.UnreadCount(), Is.EqualTo(0));
         }
 
         [Test]

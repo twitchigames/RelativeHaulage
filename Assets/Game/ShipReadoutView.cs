@@ -205,7 +205,9 @@ public sealed class ShipReadoutView
             rows.Add(new Row { Info = m.Title, MarkStation = -1, NameStation = -1, Warn = m.Kind == "big" });
             foreach (string line in Wrap(m.Text, NewsWrapChars))
                 if (line.Length > 0) rows.Add(new Row { Info = line, MarkStation = -1, NameStation = -1 });
-            if (m.Promo.Length > 0) rows.Add(new Row { Info = m.Promo, MarkStation = -1, NameStation = -1, Dim = true });
+            if (m.Promo.Length > 0)
+                foreach (string line in Wrap(m.Promo, NewsWrapChars))
+                    if (line.Length > 0) rows.Add(new Row { Info = line, MarkStation = -1, NameStation = -1, Dim = true });
         }
     }
 

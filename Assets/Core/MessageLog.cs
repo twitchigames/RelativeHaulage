@@ -76,6 +76,9 @@ namespace RelativisticTrader.Core
             Version++;
         }
 
+        /// <summary>Say that a message already in the log has changed, such as a beacon's newer date, so views redraw.</summary>
+        public void Touch() { Version++; }
+
         public int UnreadCount(string category = null)
         {
             int n = 0;

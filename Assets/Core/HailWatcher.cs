@@ -34,7 +34,7 @@ namespace RelativisticTrader.Core
     /// An in-range hail is late twice over. The station sees the ship come within range only when the ship's light reaches it,
     /// and then its hail takes the light lag to come back. A repeating hail (a beacon) works like a price ping: the ship gets the
     /// latest send whose light has reached it, worked out when asked, so nothing is simulated in between and a high time rate
-    /// cannot flood the log. The watcher checks the whole path the ship took since the last update, so a fast ship cannot slip
+    /// cannot flood the log. Only the first send from each station is a new hail; later ones update it silently. The watcher checks the whole path the ship took since the last update, so a fast ship cannot slip
     /// through a range between two frames.
     ///
     /// Nothing here stops time or the ship. Arrived hails go into the <see cref="MessageLog"/>.
@@ -72,6 +72,8 @@ namespace RelativisticTrader.Core
         private readonly HashSet<long> _doneThisApproach = new HashSet<long>();
         private readonly Dictionary<long, double> _lastSentAt = new Dictionary<long, double>();
         private readonly Dictionary<long, long> _lastBeacon = new Dictionary<long, long>();
+        // The message each repeating hail made the first time a station's signal arrived. Later sends update it silently.
+        private readonly Dictionary<long, Message> _beaconMessages = new Dictionary<long, Message>();
         private readonly List<PendingHail> _pending = new List<PendingHail>();
         private readonly List<int> _near = new List<int>();
         private readonly List<Candidate> _candidates = new List<Candidate>();
@@ -99,6 +101,7 @@ namespace RelativisticTrader.Core
             _doneThisApproach.Clear();
             _lastSentAt.Clear();
             _lastBeacon.Clear();
+            _beaconMessages.Clear();
             _pending.Clear();
             _hasLast = false;
         }
@@ -310,7 +313,24 @@ namespace RelativisticTrader.Core
                 {
                     m.ReceivedAt = ship.Time;
                     m.ReceivedShipYears = ship.ProperTime;
-                    _log.Add(m);
+                    // A repeating hail (a beacon) is a hail only the first time a station's signal arrives. After that it is a
+                    // silent update: the same message takes the newer date and text, and is not marked unread again.
+                    long key = Key(pick.Station, pick.HailIndex);
+                    Message first;
+                    if (pick.Hail.Trigger == HailTrigger.Repeat && _beaconMessages.TryGetValue(key, out first))
+                    {
+                        first.SentAt = m.SentAt;
+                        first.SenderClockYears = m.SenderClockYears;
+                        first.ReceivedAt = m.ReceivedAt;
+                        first.ReceivedShipYears = m.ReceivedShipYears;
+                        first.Text = m.Text;
+                        _log.Touch();
+                    }
+                    else
+                    {
+                        if (pick.Hail.Trigger == HailTrigger.Repeat) _beaconMessages[key] = m;
+                        _log.Add(m);
+                    }
                 }
                 else _pending.Add(new PendingHail { Message = m, Origin = pick.Origin });
             }
