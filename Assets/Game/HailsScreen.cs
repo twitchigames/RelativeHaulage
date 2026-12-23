@@ -70,30 +70,11 @@ public sealed class HailsScreen
             o.Add(new CommsView.Line("", CommsView.LineStyle.Dim));
             o.Add(new CommsView.Line((_fresh.Contains(m) ? "NEW  " : "") + m.SenderName.ToUpperInvariant(), CommsView.LineStyle.Bright, ChoiceSender - i));
             o.Add(new CommsView.Line(m.Kind.ToUpperInvariant() + "   SENT " + date, CommsView.LineStyle.Dim));
-            foreach (string text in Wrap(m.Text, WrapChars))
+            foreach (string text in TextWrap.Lines(m.Text, WrapChars))
             {
                 if (o.Count >= MaxLines) break;
                 o.Add(new CommsView.Line(text, m.Kind == "warning" ? CommsView.LineStyle.Warn : CommsView.LineStyle.Normal));
             }
         }
-    }
-
-    // Breaks text into lines of at most a width, at spaces where it can. Newlines in the text start new lines.
-    private static List<string> Wrap(string text, int width)
-    {
-        var lines = new List<string>();
-        foreach (string para in (text ?? "").Split('\n'))
-        {
-            string rest = para.Trim();
-            while (rest.Length > width)
-            {
-                int cut = rest.LastIndexOf(' ', width);
-                if (cut <= 0) cut = width;
-                lines.Add(rest.Substring(0, cut).TrimEnd());
-                rest = rest.Substring(cut).TrimStart();
-            }
-            lines.Add(rest);
-        }
-        return lines;
     }
 }

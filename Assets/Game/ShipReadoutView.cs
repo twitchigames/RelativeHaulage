@@ -203,31 +203,12 @@ public sealed class ShipReadoutView
                 MarkStation = -1, NameStation = m.Station, Dim = true
             });
             rows.Add(new Row { Info = m.Title, MarkStation = -1, NameStation = -1, Warn = m.Kind == "big" });
-            foreach (string line in Wrap(m.Text, NewsWrapChars))
+            foreach (string line in TextWrap.Lines(m.Text, NewsWrapChars))
                 if (line.Length > 0) rows.Add(new Row { Info = line, MarkStation = -1, NameStation = -1 });
             if (m.Promo.Length > 0)
-                foreach (string line in Wrap(m.Promo, NewsWrapChars))
+                foreach (string line in TextWrap.Lines(m.Promo, NewsWrapChars))
                     if (line.Length > 0) rows.Add(new Row { Info = line, MarkStation = -1, NameStation = -1, Dim = true });
         }
-    }
-
-    // Breaks text into lines of at most a width, at spaces where it can. Newlines in the text start new lines.
-    private static List<string> Wrap(string text, int width)
-    {
-        var lines = new List<string>();
-        foreach (string para in (text ?? "").Split('\n'))
-        {
-            string rest = para.Trim();
-            while (rest.Length > width)
-            {
-                int cut = rest.LastIndexOf(' ', width);
-                if (cut <= 0) cut = width;
-                lines.Add(rest.Substring(0, cut).TrimEnd());
-                rest = rest.Substring(cut).TrimStart();
-            }
-            lines.Add(rest);
-        }
-        return lines;
     }
 
     /// <summary>A click on a row's name cell when it has an action rather than a station.</summary>
