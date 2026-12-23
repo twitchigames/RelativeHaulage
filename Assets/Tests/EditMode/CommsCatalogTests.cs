@@ -91,6 +91,14 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void ADesignerLineWithoutAReplyGetsAStandardOne()
+        {
+            CommsCatalog cat = Load("id: d\nname: Designer\norder: 1\naction: designer\n");
+            Assert.That(cat.Problems.Count, Is.EqualTo(1));
+            Assert.That(cat.Find("d").Reply.Count, Is.EqualTo(1));
+        }
+
+        [Test]
         public void AMisspelledDesignerActionIsReportedAndOpensNothing()
         {
             CommsCatalog cat = Load("id: yard\nname: Yard\norder: 1\naction: desinger\nreply: Welcome.\n");

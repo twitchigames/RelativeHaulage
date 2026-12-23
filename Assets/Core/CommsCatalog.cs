@@ -185,9 +185,10 @@ namespace RelativisticTrader.Core
             }
 
             foreach (string r in c.All("reply")) d.Reply.Add(r);
-            if ((d.Action == CommsAction.Reply || d.Action == CommsAction.Docking) && d.Reply.Count == 0)
+            if ((d.Action == CommsAction.Reply || d.Action == CommsAction.Docking || d.Action == CommsAction.Designer) && d.Reply.Count == 0)
             {
-                d.Reply.Add(d.Action == CommsAction.Docking ? "Docking is not available yet." : "This is {from}. We hear you.");
+                d.Reply.Add(d.Action == CommsAction.Docking ? "Docking is not available yet."
+                          : d.Action == CommsAction.Designer ? "The designer is open to you." : "This is {from}. We hear you.");
                 _problems.Add(where + ": no reply, so a standard one is used.");
             }
             foreach (string reason in RefuseReasons)
