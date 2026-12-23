@@ -113,7 +113,9 @@ public class StationModelPreview : MonoBehaviour
 
     private void Update()
     {
-        if (_loaded != null && _loaded.Root != null) _loaded.Root.transform.Rotate(Vector3.up, spin * Time.deltaTime, Space.Self);
+        if (_loaded == null || _loaded.Root == null) return;
+        _loaded.Root.transform.Rotate(Vector3.up, spin * Time.deltaTime, Space.Self);
+        _loaded.Spin.Turn(Time.deltaTime, Time.deltaTime);
     }
 
     private void OnDestroy()

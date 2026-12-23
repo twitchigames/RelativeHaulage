@@ -17,6 +17,8 @@ public sealed class LoadedStationModel : IDisposable
     public LODGroup Group;
     public int Levels;
     public int Triangles;
+    /// <summary>The rings, wheels and drills that turn by themselves.</summary>
+    public readonly StationModelSpin Spin = new StationModelSpin();
     internal readonly List<GltfImport> Imports = new List<GltfImport>();
 
     public void Dispose()
@@ -55,6 +57,7 @@ public static class StationModelLoader
             Renderer[] renderers = ok ? level.GetComponentsInChildren<Renderer>() : new Renderer[0];
             if (renderers.Length == 0) { UnityEngine.Object.Destroy(level); continue; }
             levels.Add(renderers);
+            loaded.Spin.AddLevel(level.transform);
             foreach (Renderer r in renderers)
             {
                 MeshFilter f = r.GetComponent<MeshFilter>();

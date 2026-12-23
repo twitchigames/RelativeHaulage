@@ -219,6 +219,7 @@ public sealed class StationModelView
         t.localScale = Vector3.one * scale;
         t.rotation = turn;
         t.position = _camera.transform.TransformPoint(view * placed) - turn * (e.LocalCentre * scale);
+        e.Loaded.Spin.Turn(_ship.ShipSecondsPerSecond * Time.deltaTime, Time.deltaTime);
 
         // The light runs from the star the station orbits, so the shadows fall away from it and stay where they are on the
         // station however the ship turns. It follows the station's orientation.
