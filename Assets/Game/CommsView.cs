@@ -33,6 +33,9 @@ public class CommsView : MonoBehaviour
     public CommsMenu Menu { get; private set; }
     public CommsLink Link { get; private set; }
 
+    /// <summary>How many letters fit on a line of the panel: 15 pixel letters in the right column at its default width (HudMetrics).</summary>
+    public const int LineChars = 38;
+
     private struct ReplyEntry { public int Station; public string StationName; public string Title; public List<string> Lines; public bool Failed; }
 
     private ShipController _ship;
@@ -325,8 +328,17 @@ public class CommsView : MonoBehaviour
             }
         }
 
+        entry.Lines = Wrapped(entry.Lines);
         _log.Insert(0, entry);
         while (_log.Count > Mathf.Max(1, repliesShown)) _log.RemoveAt(_log.Count - 1);
+    }
+
+    // A reply from a comms file can be a whole paragraph, and the panel cuts off what does not fit on a line.
+    private static List<string> Wrapped(List<string> texts)
+    {
+        var lines = new List<string>();
+        foreach (string text in texts) lines.AddRange(TextWrap.Lines(text, LineChars));
+        return lines;
     }
 
     // ---------------- what the panel shows ----------------

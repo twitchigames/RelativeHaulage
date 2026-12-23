@@ -16,7 +16,6 @@ public sealed class HailsScreen
     public const int ChoiceClose = 0;
 
     private const int MaxLines = 21;
-    private const int WrapChars = 40;
 
     private readonly ShipController _ship;
     // Hails that were unread when the screen showed them, so they keep their NEW mark while it stays open.
@@ -70,7 +69,7 @@ public sealed class HailsScreen
             o.Add(new CommsView.Line("", CommsView.LineStyle.Dim));
             o.Add(new CommsView.Line((_fresh.Contains(m) ? "NEW  " : "") + m.SenderName.ToUpperInvariant(), CommsView.LineStyle.Bright, ChoiceSender - i));
             o.Add(new CommsView.Line(m.Kind.ToUpperInvariant() + "   SENT " + date, CommsView.LineStyle.Dim));
-            foreach (string text in TextWrap.Lines(m.Text, WrapChars))
+            foreach (string text in TextWrap.Lines(m.Text, CommsView.LineChars))
             {
                 if (o.Count >= MaxLines) break;
                 o.Add(new CommsView.Line(text, m.Kind == "warning" ? CommsView.LineStyle.Warn : CommsView.LineStyle.Normal));
