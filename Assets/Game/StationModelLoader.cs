@@ -69,7 +69,8 @@ public static class StationModelLoader
         for (int i = 0; i < lods.Length; i++)
         {
             float height = i < switchHeights.Length && i < lods.Length - 1 ? switchHeights[i] : 0f;   // the last level is shown right down to nothing
-            lods[i] = new LOD(Mathf.Clamp01(height), levels[i]);
+            // Unity divides these heights by the quality level's LOD bias, which is 2 on PC, so without this every level would last until half the height.
+            lods[i] = new LOD(Mathf.Clamp01(height * QualitySettings.lodBias), levels[i]);
         }
         loaded.Group = loaded.Root.AddComponent<LODGroup>();
         loaded.Group.SetLODs(lods);
