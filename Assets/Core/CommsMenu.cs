@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace RelativisticTrader.Core
 {
     /// <summary>The screens of the comms menu.</summary>
-    public enum MenuPage { Root, Submenu, Goods, Side, Order, Hails }
+    public enum MenuPage { Root, Submenu, Goods, Side, Order }
 
     /// <summary>What a menu press asks the game to do. Sending a request is the game's job, because it needs the ship and the station.</summary>
     public enum MenuAction { None, SendStationInfo, SendPrices, SendDocking, SendReply }
@@ -16,9 +16,9 @@ namespace RelativisticTrader.Core
     ///
     /// The first screen and any submenus are built from the comms files (<see cref="CommsCatalog"/>): each line's order is its
     /// number key and its action says what the key does. The base game's files give:
-    /// Root: 1 docking permission, 2 current prices, 3 trade, 4 people and services, 5 hails.
+    /// Root: 1 docking permission, 2 current prices, 3 trade, 4 people and services.
     /// People and services: 1 station info.
-    /// Hails: the hails that have reached the ship, from any station. It works with no station targeted.
+    /// Everything here is about the station being talked to. Hails have their own screen in the target panel.
     /// Trade: a numbered list of the station's goods, then 1 buy or 2 sell, then the order: a quantity and, for a buy, a price limit.
     /// </summary>
     public sealed class CommsMenu
@@ -114,14 +114,6 @@ namespace RelativisticTrader.Core
 
         public void Toggle() { if (IsOpen) Close(); else Open(); }
 
-        /// <summary>Open the menu straight on the hails, as the target panel's hail icon does.</summary>
-        public void OpenHails()
-        {
-            IsOpen = true;
-            ClearOrder();
-            Page = MenuPage.Hails;
-        }
-
         /// <summary>One screen back. From the first screen it closes the menu.</summary>
         public void Back()
         {
@@ -136,7 +128,6 @@ namespace RelativisticTrader.Core
                     ShowMenu(sub != null ? sub.Menu : CommsCatalog.RootMenu);
                     break;
                 }
-                case MenuPage.Hails: ShowMenu(CommsCatalog.RootMenu); break;
                 default: Close(); break;
             }
         }
@@ -206,7 +197,6 @@ namespace RelativisticTrader.Core
                 case CommsAction.Reply: return MenuAction.SendReply;
                 case CommsAction.Trade: _tradeMenu = MenuId; Page = MenuPage.Goods; return MenuAction.None;
                 case CommsAction.Submenu: ShowMenu(line.Id); return MenuAction.None;
-                case CommsAction.Hails: Page = MenuPage.Hails; return MenuAction.None;
             }
             return MenuAction.None;
         }

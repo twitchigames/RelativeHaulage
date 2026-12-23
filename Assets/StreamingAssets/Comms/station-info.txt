@@ -25,7 +25,6 @@ order: 1
 #   trade          the trade screens
 #   docking        the landing permission request, answered with the reply text
 #   submenu        open a menu that other comms files put themselves in
-#   hails          the hails that have reached the ship
 action: station-info
 
 # Credits taken when the request is sent. Default 0.

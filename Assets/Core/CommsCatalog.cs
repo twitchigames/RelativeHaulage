@@ -18,9 +18,7 @@ namespace RelativisticTrader.Core
         /// <summary>The landing permission request.</summary>
         Docking,
         /// <summary>Open a menu that other comms lines put themselves in.</summary>
-        Submenu,
-        /// <summary>The hails that have reached the ship.</summary>
-        Hails
+        Submenu
     }
 
     /// <summary>One line of the comms menu, as read from its file, with every missing or bad value already filled in.</summary>
@@ -69,7 +67,7 @@ namespace RelativisticTrader.Core
         };
 
         public static readonly string[] Placeholders = { "from", "star", "faction", "you" };
-        private static readonly string[] ActionNames = { "reply", "station-info", "prices", "trade", "docking", "submenu", "hails" };
+        private static readonly string[] ActionNames = { "reply", "station-info", "prices", "trade", "docking", "submenu" };
 
         private static readonly string[] KnownKeys =
         {
@@ -139,7 +137,6 @@ namespace RelativisticTrader.Core
             foreach (KeyValuePair<string, string> kv in DefaultRefuse) trade.Refuse[kv.Key] = kv.Value;
             cat._all.Add(trade);
             cat._all.Add(new CommsDef { Id = "people-and-services", Name = "People and services", Order = 4, Action = CommsAction.Submenu });
-            cat._all.Add(new CommsDef { Id = "hails", Name = "Hails", Order = 5, Action = CommsAction.Hails });
             cat._all.Add(new CommsDef { Id = "station-info", Name = "Station info", Menu = "people-and-services", Order = 1, Action = CommsAction.StationInfo });
             return cat;
         }

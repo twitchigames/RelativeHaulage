@@ -167,7 +167,7 @@ Each comms file is one line in the comms menu. The menu is built from these file
 | `from` | yes | Which stations offer it. Leave out for every station. |
 | `menu` | no | `root` (the first screen) or the id of a `submenu` option. Default `root`. |
 | `order` | no | Its place in that menu, which is also its number key. |
-| `action` | no | What picking it does: `reply` (send the request, show the reply text), `station-info` (who and what the station is, under the reply text), `prices`, `trade`, `docking` (answered with the reply text), `submenu`, `hails`. Default `reply`. The other actions are built into the game; a file picks one and sets its words and numbers. |
+| `action` | no | What picking it does: `reply` (send the request, show the reply text), `station-info` (who and what the station is, under the reply text), `prices`, `trade`, `docking` (answered with the reply text), `submenu`. Default `reply`. The other actions are built into the game; a file picks one and sets its words and numbers. |
 | `charge` | no | Credits taken when the request is sent. Default 0. |
 | `needs-range` | no | `true` if the ship must be within the autopilot standoff, like trade. Out of range the line is greyed out. Default `false`. |
 | `needs-standing` | no | Least standing with the station's faction before the line shows, such as `25%`. Default `0%`. |
@@ -215,13 +215,15 @@ An `in-range` hail is late twice over: the sender sees the ship by its light, so
 ### How hails are read and sent
 
 - `HailCatalog` (Core) reads `Hails/*.txt` from the base game and the mods, folds in parents and fills any missing or bad value.
-- `HailWatcher` (Core) runs every frame. It sends an `in-range` hail when the station sees the ship come within range, checks the whole path since the last frame so a fast ship cannot slip through, and holds the hail until its light reaches the ship. A `repeat` hail gives the latest send that has reached the ship, so a high time rate never floods the log. Of the hails one station would send of one kind at once, one is picked by `weight`.
+- `HailWatcher` (Core) runs every frame. It sends an `in-range` hail when the station sees the ship come within range, checks the whole path since the last frame so a fast ship cannot slip through, and holds the hail until its light reaches the ship. A `repeat` hail gives the latest send that has reached the ship, so a high time rate never floods the log, and only the first from each station is a new hail. Of the hails one station would send of one kind at once, one is picked by `weight`.
 - `MessageLog` (Core) keeps every arrived message, dated on the sender's clock.
-- `CommsView` and `HudPanels` (Game) only draw: the hail icon, the hails page and the clickable sender names.
+- `HailsScreen` and `HudPanels` (Game) only draw: the hail icon, the hails screen and the clickable sender names.
 
 ### Where hails show
 
-Every hail shows in the target panel. A small icon in the panel's corner marks unread hails and opens them when clicked, and the comms menu lists them too. A hail never changes the target: the sender's name is clickable, and clicking it targets the sender.
+Every hail shows on its own hails screen in the target panel. A small icon in the panel's corner marks unread hails and opens the screen when clicked. The hails screen is separate from comms, which is only about the station being talked to; Esc closes it, and opening comms closes it too. A hail never changes the target: the sender's name is clickable, and clicking it targets the sender.
+
+A `repeat` hail (a beacon) is a hail only the first time a station's signal arrives. After that it updates silently: the same entry takes the newer date, with no new hail and no unread mark.
 
 Hail placeholders, as well as the common ones: `{speed}` (the ship's closing speed), `{standoff}` (the autopilot standoff distance), and `{good}` in an advert (a good the station sells, picked from the seed).
 

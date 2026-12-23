@@ -74,12 +74,16 @@ public class HudPanels : MonoBehaviour
     // Target panel.
     private TargetIcon _icon;
     private Label _tgtName, _tgtSub, _tgtInfo1, _tgtInfo2;
-    // The hail icon in the target panel's corner: shown while hails are unread, and a click opens them in comms.
+    // The hail icon in the target panel's corner: shown while hails are unread, and a click opens the hails screen.
     private Label _hailIcon;
+    // The hails screen covers the target panel like comms does, but is separate from it.
+    private HailsScreen _hailsScreen;
+    private VisualElement _hailsBox;
+    private readonly List<Label> _hailsLabels = new List<Label>();
+    private readonly List<CommsView.Line> _hailsLines = new List<CommsView.Line>();
 
     // The comms panel takes over the target panel's space while it is open.
     private const int CommsLineCount = 23;
-    private int _hoverLine = -1;
     private static readonly Color HoverFill = new Color(0.07f, 0.23f, 0.15f, 1f);   // a plain Color, as the style fields take one
     private CommsView _comms;
     private VisualElement _commsBox;
@@ -309,48 +313,71 @@ public class HudPanels : MonoBehaviour
         _hailIcon.style.display = DisplayStyle.None;
         c.Add(_hailIcon);
 
-        // The comms panel covers all of it, and is shown only while comms is open.
-        _commsBox = new VisualElement();
-        _commsBox.pickingMode = PickingMode.Ignore;
-        _commsBox.style.position = Position.Absolute;
-        _commsBox.style.left = 0f; _commsBox.style.top = 0f; _commsBox.style.right = 0f; _commsBox.style.bottom = 0f;
-        _commsBox.style.backgroundColor = HudStyle.ScreenFill;
-        _commsBox.style.display = DisplayStyle.None;
-        Pad(_commsBox, 12f, 16f, 12f, 16f);
-        _commsBox.Add(HudStyle.TitleLabel("COMMS"));
-        _commsBox.Add(HudStyle.Hairline(6f, 8f));
+        // The comms panel and the hails screen each cover all of it, and are shown only while open.
+        _commsBox = LineBox("COMMS", _commsLabels);
+        c.Add(_commsBox);
+        _hailsBox = LineBox("HAILS", _hailsLabels);
+        c.Add(_hailsBox);
+    }
+
+    // A screen of clickable text lines that covers the target panel, hidden until shown.
+    private VisualElement LineBox(string title, List<Label> labels)
+    {
+        var box = new VisualElement();
+        box.pickingMode = PickingMode.Ignore;
+        box.style.position = Position.Absolute;
+        box.style.left = 0f; box.style.top = 0f; box.style.right = 0f; box.style.bottom = 0f;
+        box.style.backgroundColor = HudStyle.ScreenFill;
+        box.style.display = DisplayStyle.None;
+        Pad(box, 12f, 16f, 12f, 16f);
+        box.Add(HudStyle.TitleLabel(title));
+        box.Add(HudStyle.Hairline(6f, 8f));
         for (int i = 0; i < CommsLineCount; i++)
         {
             Label l = HudStyle.MonoLabel("", 15f, HudStyle.Mid, TextAnchor.MiddleLeft);
             l.style.height = 20f;
             l.style.flexShrink = 0f;
-            _commsBox.Add(l);
-            _commsLabels.Add(l);
+            box.Add(l);
+            labels.Add(l);
         }
-        c.Add(_commsBox);
+        return box;
     }
 
     private void RefreshComms()
     {
         _commsLines.Clear();
         _comms.BuildLines(_commsLines);
-        FindHoveredLine();
-        for (int i = 0; i < _commsLabels.Count; i++)
-        {
-            if (i >= _commsLines.Count) { HudStyle.SetText(_commsLabels[i], ""); _commsLabels[i].style.backgroundColor = Color.clear; continue; }
-            CommsView.Line line = _commsLines[i];
-            HudStyle.SetText(_commsLabels[i], line.Text);
-            _commsLabels[i].style.color = i == _hoverLine ? HudStyle.Bright
-                                        : line.Style == CommsView.LineStyle.Bright ? HudStyle.Bright
-                                        : line.Style == CommsView.LineStyle.Dim ? HudStyle.Dim
-                                        : line.Style == CommsView.LineStyle.Warn ? HudStyle.Warn
-                                        : line.Style == CommsView.LineStyle.Disabled ? HudStyle.Rim
-                                        : HudStyle.Mid;
-            _commsLabels[i].style.backgroundColor = i == _hoverLine ? HoverFill : Color.clear;
-        }
-
+        int hover = DrawLines(_commsLabels, _commsLines);
         // A click on a line does what its number key would do. Lines are placed from the lines just built, so they match what was clicked.
-        if (_hoverLine >= 0 && ShipInput.PressedMouse()) _comms.Click(_commsLines[_hoverLine].Choice);
+        if (hover >= 0 && ShipInput.PressedMouse()) _comms.Click(_commsLines[hover].Choice);
+    }
+
+    private void RefreshHails()
+    {
+        _hailsLines.Clear();
+        _hailsScreen.BuildLines(_hailsLines);
+        int hover = DrawLines(_hailsLabels, _hailsLines);
+        if (hover >= 0 && ShipInput.PressedMouse()) _hailsScreen.Click(_hailsLines[hover].Choice);
+    }
+
+    // Writes lines into a screen's labels, highlighting the clickable line under the mouse, and says which one that is (or -1).
+    private int DrawLines(List<Label> labels, List<CommsView.Line> lines)
+    {
+        int hover = FindHoveredLine(labels, lines);
+        for (int i = 0; i < labels.Count; i++)
+        {
+            if (i >= lines.Count) { HudStyle.SetText(labels[i], ""); labels[i].style.backgroundColor = Color.clear; continue; }
+            CommsView.Line line = lines[i];
+            HudStyle.SetText(labels[i], line.Text);
+            labels[i].style.color = i == hover ? HudStyle.Bright
+                                  : line.Style == CommsView.LineStyle.Bright ? HudStyle.Bright
+                                  : line.Style == CommsView.LineStyle.Dim ? HudStyle.Dim
+                                  : line.Style == CommsView.LineStyle.Warn ? HudStyle.Warn
+                                  : line.Style == CommsView.LineStyle.Disabled ? HudStyle.Rim
+                                  : HudStyle.Mid;
+            labels[i].style.backgroundColor = i == hover ? HoverFill : Color.clear;
+        }
+        return hover;
     }
 
     // The mouse in the panel's own scaled units. The mouse comes in screen pixels. False when there is no panel yet.
@@ -364,7 +391,7 @@ public class HudPanels : MonoBehaviour
         return true;
     }
 
-    // The hail icon: the number of unread hails, brighter under the mouse. A click opens the hails in comms. The target never changes.
+    // The hail icon: the number of unread hails, brighter under the mouse. A click opens the hails screen. The target never changes.
     private void RefreshHailIcon()
     {
         int unread = _ship.Messages != null ? _ship.Messages.UnreadCount(HailWatcher.Category) : 0;
@@ -375,20 +402,20 @@ public class HudPanels : MonoBehaviour
         bool over = MouseInPanel(out p) && _hailIcon.worldBound.Contains(p);
         _hailIcon.style.color = over ? HudStyle.Bright : HudStyle.Warn;
         _hailIcon.style.backgroundColor = over ? HoverFill : Color.clear;
-        if (over && ShipInput.PressedMouse() && _comms != null) _comms.Menu.OpenHails();
+        if (over && ShipInput.PressedMouse()) _hailsScreen.Open();
     }
 
     // Which clickable line the mouse is over, or -1.
-    private void FindHoveredLine()
+    private int FindHoveredLine(List<Label> labels, List<CommsView.Line> lines)
     {
-        _hoverLine = -1;
         Vector2 p;
-        if (!MouseInPanel(out p)) return;
-        for (int i = 0; i < _commsLabels.Count && i < _commsLines.Count; i++)
+        if (!MouseInPanel(out p)) return -1;
+        for (int i = 0; i < labels.Count && i < lines.Count; i++)
         {
-            if (_commsLines[i].Choice == CommsView.NoChoice) continue;
-            if (_commsLabels[i].worldBound.Contains(p)) { _hoverLine = i; return; }
+            if (lines[i].Choice == CommsView.NoChoice) continue;
+            if (labels[i].worldBound.Contains(p)) return i;
         }
+        return -1;
     }
 
     private void BuildBattery(CasedPanel f)
@@ -685,8 +712,12 @@ public class HudPanels : MonoBehaviour
     {
         if (_comms == null) _comms = GetComponent<CommsView>();
         bool commsOpen = _comms != null && _comms.Menu.IsOpen;
+        if (_hailsScreen == null) _hailsScreen = new HailsScreen(_ship);
+        _hailsScreen.ReadInput(commsOpen);
         _commsBox.style.display = commsOpen ? DisplayStyle.Flex : DisplayStyle.None;
+        _hailsBox.style.display = _hailsScreen.IsOpen ? DisplayStyle.Flex : DisplayStyle.None;
         if (commsOpen) { _hailIcon.style.display = DisplayStyle.None; RefreshComms(); return; }
+        if (_hailsScreen.IsOpen) { _hailIcon.style.display = DisplayStyle.None; RefreshHails(); return; }
         RefreshHailIcon();
 
         _icon.Tick();
