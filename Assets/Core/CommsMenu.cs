@@ -17,7 +17,7 @@ namespace RelativisticTrader.Core
     /// The first screen and any submenus are built from the comms files (<see cref="CommsCatalog"/>): each line's order is its
     /// number key and its action says what the key does. The base game's files give:
     /// Root: 1 docking permission, 2 current prices, 3 trade, 4 people and services.
-    /// People and services: 1 station info, 2 the designer of a shipyard.
+    /// People and services: 1 station info, 2 shipyard designer (only at a shipyard).
     /// Everything here is about the station being talked to. Hails have their own screen in the target panel.
     /// Trade: a numbered list of the station's goods, then 1 buy or 2 sell, then the order: a quantity and, for a buy, a price limit.
     /// </summary>
@@ -102,13 +102,6 @@ namespace RelativisticTrader.Core
             }
         }
 
-        /// <summary>Whether the designer can be asked for. The game sets it: the station has to be a shipyard within range.</summary>
-        public bool DesignerEnabled { get; set; }
-
-        /// <summary>The menu and the number key of the designer.</summary>
-        public const string DesignerMenu = "people-and-services";
-        public const int DesignerDigit = 2;
-
         public void Open()
         {
             IsOpen = true;
@@ -191,11 +184,6 @@ namespace RelativisticTrader.Core
         // that needs range does nothing while the ship is out of range.
         private MenuAction PressLine(int digit)
         {
-            if (DesignerEnabled && digit == DesignerDigit && Page == MenuPage.Submenu && MenuId == DesignerMenu)
-            {
-                Chosen = null;
-                return MenuAction.SendDesigner;
-            }
             CommsDef line = null;
             foreach (CommsDef d in VisibleLines()) if (d.Order == digit) { line = d; break; }
             if (line == null) return MenuAction.None;
@@ -207,6 +195,7 @@ namespace RelativisticTrader.Core
                 case CommsAction.Prices: return MenuAction.SendPrices;
                 case CommsAction.StationInfo: return MenuAction.SendStationInfo;
                 case CommsAction.Reply: return MenuAction.SendReply;
+                case CommsAction.Designer: return MenuAction.SendDesigner;
                 case CommsAction.Trade: _tradeMenu = MenuId; Page = MenuPage.Goods; return MenuAction.None;
                 case CommsAction.Submenu: ShowMenu(line.Id); return MenuAction.None;
             }

@@ -24,6 +24,7 @@ order: 1
 #   prices         the current prices request
 #   trade          the trade screens
 #   docking        the landing permission request, answered with the reply text
+#   designer       ask for the station's designer, which opens over the flight when the reply text below arrives
 #   submenu        open a menu that other comms files put themselves in
 action: station-info
 

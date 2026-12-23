@@ -89,7 +89,6 @@ public class CommsView : MonoBehaviour
         if (ShipInput.Pressed(Ctl.Comms)) Menu.Toggle();
         int talkingTo = TalkingTo;
         Menu.TradeEnabled = talkingTo >= 0 && DistanceKm(talkingTo) <= _ship.tradeRangeKm;
-        Menu.DesignerEnabled = Menu.TradeEnabled && _ship.Stations[talkingTo].Shipyard;
         if (Menu.IsOpen) ReadKeys();
 
         foreach (CommsRequest r in Link.CollectReplies(_ship.Ship)) Settle(r);
@@ -304,19 +303,13 @@ public class CommsView : MonoBehaviour
                 entry.Lines.Add((dock.Granted ? "GRANTED" : "REFUSED") + "   " + dock.Note.ToUpperInvariant());
                 break;
             }
-            case CommsKind.Designer:
-            {
-                CommsReply designer = CommsReplies.Designer(r, stationYears, station.Shipyard);
-                entry.Title = "SHIPYARD   " + date;
-                entry.Lines.Add(designer.Note.ToUpperInvariant());
-                if (designer.Granted) _designer.Open();
-                break;
-            }
             case CommsKind.Reply:
+            case CommsKind.Designer:
             {
                 CommsDef line = LineOf(r);
                 entry.Title = (line != null ? line.Name.ToUpperInvariant() : "REPLY") + "   " + date;
                 if (line != null) foreach (string text in line.Reply) entry.Lines.Add(FillReply(text, st, r.ReceivedAt).ToUpperInvariant());
+                if (r.Kind == CommsKind.Designer) _designer.Open();
                 break;
             }
             default:
@@ -390,12 +383,6 @@ public class CommsView : MonoBehaviour
                     bool usable = !line.NeedsRange || Menu.TradeEnabled;
                     if (!usable) someOutOfRange = true;
                     o.Add(usable ? new Line(text, LineStyle.Normal, line.Order) : new Line(text, LineStyle.Disabled));
-                }
-                if (Menu.MenuId == CommsMenu.DesignerMenu && _ship.Stations[st].Shipyard)
-                {
-                    string text = CommsMenu.DesignerDigit + "  SHIPYARD DESIGNER";
-                    o.Add(Menu.DesignerEnabled ? new Line(text, LineStyle.Normal, CommsMenu.DesignerDigit) : new Line(text, LineStyle.Disabled));
-                    if (!Menu.DesignerEnabled) someOutOfRange = true;
                 }
                 o.Add(sub != null ? new Line("0 OR ESC  BACK", LineStyle.Dim, 0) : new Line("C OR ESC TO CLOSE", LineStyle.Dim, 0));
                 if (someOutOfRange)

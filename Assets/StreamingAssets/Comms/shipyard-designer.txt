@@ -1,0 +1,14 @@
+# A comms option.
+# See station-info.txt for every key explained, and Docs/ContactFiles.md for the standard.
+#
+# Asks a shipyard for its designer, to build and paint a station or a ship. The ship keeps flying while it is open.
+# Only stations with the shipyard economy have one.
+
+id: shipyard-designer
+name: Shipyard designer
+from: station economy shipyard
+menu: people-and-services
+order: 2
+action: designer
+needs-range: true
+reply: The designer is open to you.

@@ -86,16 +86,6 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(reply.Economy, Is.EqualTo(Market.EconomyOf(2)));
         }
 
-        [TestCase(true)]
-        [TestCase(false)]
-        public void OnlyAShipyardOpensItsDesigner(bool shipyard)
-        {
-            CommsRequest r = Send(CommsKind.Designer, 0, new Vec3(1.0, 0.0, 0.0));
-            CommsReply reply = CommsReplies.Designer(r, 1.0, shipyard);
-            Assert.That(reply.Kind, Is.EqualTo(CommsKind.Designer));
-            Assert.That(reply.Granted, Is.EqualTo(shipyard));
-        }
-
         [Test]
         public void DockingIsRefusedForNowBecauseItIsNotBuilt()
         {

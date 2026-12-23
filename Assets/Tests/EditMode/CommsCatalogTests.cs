@@ -48,6 +48,58 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(cat.Find("trade").NeedsRange, Is.True);
         }
 
+        private const int EarthStation = 0, JovianShipyard = 2;
+
+        // Whether a line's from lines allow a station, by its economy alone.
+        private static bool IsOfferedAt(CommsDef line, int station)
+        {
+            return SenderFilter.AnyMatches(line.From, station, 0.0, s => "", s => Market.EconomyDefOf(s).Id, (s, t) => "");
+        }
+
+        private static CommsMenu PeopleAndServicesAt(CommsCatalog catalog, int station)
+        {
+            var m = new CommsMenu(catalog) { IsShown = line => IsOfferedAt(line, station) };
+            m.Open();
+            m.Press(4, Goods, Asks);
+            Assert.That(m.MenuId, Is.EqualTo("people-and-services"));
+            return m;
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OnlyShipyardsOfferTheirDesigner(bool builtIn)
+        {
+            CommsCatalog cat = builtIn ? CommsCatalog.BuiltIn() : CommsCatalog.LoadFolder(GoodsTestSetup.DataRoot);
+            CommsDef designer = cat.FirstWith(CommsAction.Designer);
+            for (int s = 0; s < 2000; s++) Assert.That(IsOfferedAt(designer, s), Is.EqualTo(Market.IsShipyard(s)), "station " + s);
+
+            Assert.That(PeopleAndServicesAt(cat, JovianShipyard).Press(2, Goods, Asks), Is.EqualTo(MenuAction.SendDesigner));
+            CommsMenu elsewhere = PeopleAndServicesAt(cat, EarthStation);
+            Assert.That(elsewhere.Press(2, Goods, Asks), Is.EqualTo(MenuAction.None));
+            Assert.That(elsewhere.Press(1, Goods, Asks), Is.EqualTo(MenuAction.SendStationInfo));
+        }
+
+        [Test]
+        public void WithoutItsFileThereIsNoDesigner()
+        {
+            List<KeyValuePair<string, string>> files = ContactFile.ReadBaseAndMods(GoodsTestSetup.DataRoot, CommsCatalog.Folder);
+            Assert.That(files.RemoveAll(f => f.Key.EndsWith("shipyard-designer.txt")), Is.EqualTo(1));
+            CommsCatalog cat = CommsCatalog.Load(files);
+            Assert.That(cat.Problems, Is.Empty);
+            Assert.That(cat.FirstWith(CommsAction.Designer), Is.Null);
+            Assert.That(PeopleAndServicesAt(cat, JovianShipyard).Press(2, Goods, Asks), Is.EqualTo(MenuAction.None));
+        }
+
+        [Test]
+        public void AMisspelledDesignerActionIsReportedAndOpensNothing()
+        {
+            CommsCatalog cat = Load("id: yard\nname: Yard\norder: 1\naction: desinger\nreply: Welcome.\n");
+            Assert.That(cat.Problems.Count, Is.EqualTo(1));
+            var m = new CommsMenu(cat);
+            m.Open();
+            Assert.That(m.Press(1, Goods, Asks), Is.EqualTo(MenuAction.SendReply));
+        }
+
         [Test]
         public void ATakenOrMissingOrderGoesToTheNextFreePlace()
         {

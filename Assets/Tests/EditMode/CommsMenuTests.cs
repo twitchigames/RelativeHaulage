@@ -33,13 +33,15 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
-        public void TheDesignerCanOnlyBeAskedForWhileItIsEnabled()
+        public void TheDesignerCanOnlyBeAskedForWithinRange()
         {
             var m = Opened();
             m.Press(4, Goods, Asks);
+            m.TradeEnabled = false;
             Assert.That(m.Press(2, Goods, Asks), Is.EqualTo(MenuAction.None));
-            m.DesignerEnabled = true;
+            m.TradeEnabled = true;
             Assert.That(m.Press(2, Goods, Asks), Is.EqualTo(MenuAction.SendDesigner));
+            Assert.That(m.Chosen.Id, Is.EqualTo("shipyard-designer"));
             Assert.That(m.Page, Is.EqualTo(MenuPage.Submenu));
         }
 

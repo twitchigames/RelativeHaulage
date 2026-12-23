@@ -160,18 +160,18 @@ How a mission runs:
 
 ## Comms
 
-Each comms file is one line in the comms menu. The menu is built from these files, so the base game's options (landing permission, current prices, trade, people and services, station info) are ordinary files that a mod can change, replace or add to. Full worked example: `Comms/station-info.txt`.
+Each comms file is one line in the comms menu. The menu is built from these files, so the base game's options (landing permission, current prices, trade, people and services, station info, shipyard designer) are ordinary files that a mod can change, replace or add to. Full worked example: `Comms/station-info.txt`.
 
 | Key | Repeat | Meaning |
 |---|---|---|
 | `from` | yes | Which stations offer it. Leave out for every station. |
 | `menu` | no | `root` (the first screen) or the id of a `submenu` option. Default `root`. |
 | `order` | no | Its place in that menu, which is also its number key. |
-| `action` | no | What picking it does: `reply` (send the request, show the reply text), `station-info` (who and what the station is, under the reply text), `prices`, `trade`, `docking` (answered with the reply text), `submenu`. Default `reply`. The other actions are built into the game; a file picks one and sets its words and numbers. |
+| `action` | no | What picking it does: `reply` (send the request, show the reply text), `station-info` (who and what the station is, under the reply text), `prices`, `trade`, `docking` (answered with the reply text), `designer` (the designer opens over the flight when the reply text arrives), `submenu`. Default `reply`. The other actions are built into the game; a file picks one and sets its words and numbers. |
 | `charge` | no | Credits taken when the request is sent. Default 0. |
 | `needs-range` | no | `true` if the ship must be within the autopilot standoff, like trade. Out of range the line is greyed out. Default `false`. |
 | `needs-standing` | no | Least standing with the station's faction before the line shows, such as `25%`. Default `0%`. |
-| `reply` | yes | The station's answer, for `reply`, `docking` and `station-info`. Text can use `{from}`, `{star}`, `{faction}` and `{you}`. |
+| `reply` | yes | The station's answer, for `reply`, `docking`, `station-info` and `designer`. Text can use `{from}`, `{star}`, `{faction}` and `{you}`. |
 | `refuse-<reason>` | no | For `trade`: what the station says when it cannot fill an order. Reasons: `not-sold`, `no-stock`, `over-limit`, `not-bought`, `no-room`. |
 
 How the menu is read:

@@ -48,7 +48,7 @@ namespace RelativisticTrader.Core
         /// <summary>What was paid or received per unit, before the quality of a sale.</summary>
         public double UnitPrice;
 
-        // DockingPermission and Designer
+        // DockingPermission
         public bool Granted;
         public string Note;
     }
@@ -154,16 +154,6 @@ namespace RelativisticTrader.Core
             reply.Reason = reason ?? "";
             if (!reply.Success) reply.UnitPrice = 0.0;
             return reply;
-        }
-
-        /// <summary>A shipyard lets the player use its designer. Other stations have none.</summary>
-        public static CommsReply Designer(CommsRequest request, double stationYears, bool shipyard)
-        {
-            return new CommsReply
-            {
-                Kind = CommsKind.Designer, Station = request.Station, StationYears = stationYears,
-                Granted = shipyard, Note = shipyard ? "The designer is open to you." : "Only a shipyard has a designer."
-            };
         }
 
         /// <summary>Docking is not built yet, so every station answers that it cannot be done, in the docking comms file's words.</summary>

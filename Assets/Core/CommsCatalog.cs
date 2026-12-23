@@ -17,6 +17,8 @@ namespace RelativisticTrader.Core
         Trade,
         /// <summary>The landing permission request.</summary>
         Docking,
+        /// <summary>Ask for the station's designer, which opens over the flight when the answer arrives.</summary>
+        Designer,
         /// <summary>Open a menu that other comms lines put themselves in.</summary>
         Submenu
     }
@@ -67,7 +69,7 @@ namespace RelativisticTrader.Core
         };
 
         public static readonly string[] Placeholders = { "from", "star", "faction", "you" };
-        private static readonly string[] ActionNames = { "reply", "station-info", "prices", "trade", "docking", "submenu" };
+        private static readonly string[] ActionNames = { "reply", "station-info", "prices", "trade", "docking", "designer", "submenu" };
 
         private static readonly string[] KnownKeys =
         {
@@ -138,6 +140,10 @@ namespace RelativisticTrader.Core
             cat._all.Add(trade);
             cat._all.Add(new CommsDef { Id = "people-and-services", Name = "People and services", Order = 4, Action = CommsAction.Submenu });
             cat._all.Add(new CommsDef { Id = "station-info", Name = "Station info", Menu = "people-and-services", Order = 1, Action = CommsAction.StationInfo });
+            var designer = new CommsDef { Id = "shipyard-designer", Name = "Shipyard designer", Menu = "people-and-services", Order = 2, Action = CommsAction.Designer, NeedsRange = true };
+            designer.From.Add(new SenderFilter { Economy = "shipyard" });
+            designer.Reply.Add("The designer is open to you.");
+            cat._all.Add(designer);
             return cat;
         }
 
