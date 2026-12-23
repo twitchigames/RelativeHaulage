@@ -1,6 +1,6 @@
 # Contact files: news, missions, comms and hails
 
-**Status: draft.** Nothing in the game reads these files yet. Everything that can be data is a file: the vanilla files are both the game's content and the examples modders work from. Fields marked **(proposal)** touch open design and need a decision before code reads them.
+**Status: draft.** The game reads Goods, Economies, Broadcasters, News, Hails and Comms files, and `Factions/default.txt`. Missions have files and a design, but their loader is not built yet. Everything that can be data is a file: the vanilla files are both the game's content and the examples modders work from. Fields marked **(proposal)** touch open design and need a decision before code reads them.
 
 ## Folders
 
@@ -91,7 +91,7 @@ Broadcasters are the source of all news, and news is always true. Full worked ex
 | `importance` | no | `big` or `normal`. Big news lands in every player's news box, subscribed or not, with one of the broadcaster's `promo` lines under it. Normal news reaches subscribers only. What counts as big is open. Default `normal`. |
 | `headline` | no | Required. |
 | `body` | yes | Paragraphs. |
-| `effect` | yes | **(proposal)** A shock this news causes: `price <good> x<factor> fade-years <n>`. |
+| `effect` | yes | **(proposal, not read yet)** A shock this news causes: `price <good> x<factor> fade-years <n>`. News can cause a shock this way, but the better way round is to write news that reports a shock the game already made (the `price-shock` trigger), not a shock that exists only because the news says so. |
 
 ### How news is read and sent
 
@@ -232,8 +232,7 @@ Hail placeholders, as well as the common ones: `{speed}` (the ship's closing spe
 ## Open decisions
 
 1. What counts as big news.
-2. Does news cause price shocks, or only report them?
-3. Can the player learn of new stations from news (`station-founded`), or only by radar on arrival?
-4. The default wait before a news ping when a news file gives no `delay-days`.
-5. Which broadcasters exist at the start besides The Solar Herald.
-6. The standing band edges and the terms of address in `Factions/default.txt` are a first draft.
+2. Can the player learn of new stations from news (`station-founded`), or only by radar on arrival?
+3. The default wait before a news ping when a news file gives no `delay-days`.
+4. Which broadcasters exist at the start besides The Solar Herald.
+5. The standing band edges and the terms of address in `Factions/default.txt` are a first draft.
