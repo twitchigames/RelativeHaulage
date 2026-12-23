@@ -36,7 +36,7 @@ public class CommsView : MonoBehaviour
     /// <summary>How many letters fit on a line of the panel: 15 pixel letters in the right column at its default width (HudMetrics).</summary>
     public const int LineChars = 38;
 
-    private struct ReplyEntry { public int Station; public string StationName; public string Title; public List<string> Lines; public bool Failed; }
+    private struct ReplyEntry { public int Station; public string StationName; public string Title; public List<string> TitleLines, Lines; public bool Failed; }
 
     private ShipController _ship;
     private readonly List<ReplyEntry> _log = new List<ReplyEntry>();   // newest first
@@ -328,6 +328,7 @@ public class CommsView : MonoBehaviour
             }
         }
 
+        entry.TitleLines = TextWrap.Lines(entry.Title, LineChars);   // a long question puts its date on a second line
         entry.Lines = Wrapped(entry.Lines);
         _log.Insert(0, entry);
         while (_log.Count > Mathf.Max(1, repliesShown)) _log.RemoveAt(_log.Count - 1);
@@ -445,7 +446,7 @@ public class CommsView : MonoBehaviour
         for (int i = 0; i < _log.Count; i++)
         {
             if (_log[i].Station != TalkingTo) o.Add(new Line(_log[i].StationName, LineStyle.Dim));
-            o.Add(new Line(_log[i].Title, LineStyle.Bright));
+            foreach (string title in _log[i].TitleLines) o.Add(new Line(title, LineStyle.Bright));
             foreach (string text in _log[i].Lines) o.Add(new Line(text, _log[i].Failed ? LineStyle.Warn : LineStyle.Normal));
         }
     }
