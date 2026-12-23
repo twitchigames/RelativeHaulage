@@ -1,0 +1,47 @@
+# A hail: a message sent to the player unasked. DRAFT: nothing reads hail files yet. See Docs/ContactFiles.md.
+#
+# A station's traffic control tells a ship that is coming in too fast to slow down.
+# This example uses every optional key, so each line has a note above it saying what it does.
+
+# --- Who it is and who sends it ---
+
+# The id must match the file name.
+id: traffic-control
+
+# A short name for lists and debug output. The player sees the text, not this.
+name: Approach speed warning
+
+# What sort of hail it is, which the message log uses to group and mark it. The base game has warning, traffic,
+# advert and beacon. Any other word works too, and the game treats one it does not know as a general message.
+kind: traffic
+
+# Sent by any station of a Trade economy. Leave the filters out for every station.
+from: station economy trade
+
+# Copies the keys of another hail and changes only what this file states. Leave out to start from nothing.
+parent: traffic-base
+
+# How likely this is picked when several hails fit at once. 1 is normal.
+weight: 1
+
+# --- When it is sent ---
+
+# in-range: when the sender sees the ship come within range. It sees the ship by its light, so it notices late, and
+# the hail then takes the light lag to come back. Close to a station both delays are tiny.
+trigger: in-range
+
+# How close the ship has to be.
+range: 1 au
+
+# Only if the ship is closing on the station faster than this.
+match: speed above 1000 km/s
+
+# Only if the player is not at war with the station's faction. (At 10% and below, warnings take over.)
+match: standing above 10%
+
+# Not sent again to the same ship for this many days of the sender's clock.
+cooldown-days: 1
+
+# --- What the player reads ---
+
+text: {from} traffic control to approaching ship. You are closing at {speed}. Reduce speed and hold at {standoff}, {you}.

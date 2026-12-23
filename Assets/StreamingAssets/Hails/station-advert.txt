@@ -1,0 +1,11 @@
+# A hail. DRAFT: see traffic-control.txt for every key explained, and Docs/ContactFiles.md for the standard.
+# A farm station advertises to ships passing through the system.
+
+id: station-advert
+name: Farm advert
+kind: advert
+from: station economy farm
+trigger: in-range
+range: 50 au
+cooldown-days: 90
+text: Fresh from {from}: the best {good} in {star}. Call us on comms for today's prices.

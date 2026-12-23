@@ -1,0 +1,12 @@
+# A hail. DRAFT: see traffic-control.txt for every key explained, and Docs/ContactFiles.md for the standard.
+# A station whose faction will attack on sight warns the player off.
+
+id: hostile-warning
+name: Hostile warning
+kind: warning
+from: station
+trigger: in-range
+range: 0.01 ly
+match: standing below 10%
+cooldown-days: 30
+text: This is {from}. You are not welcome in {star}, {you}. Turn back or be fired on.

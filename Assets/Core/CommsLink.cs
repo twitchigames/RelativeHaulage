@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace RelativisticTrader.Core
 {
     /// <summary>What the player asks a station for.</summary>
-    public enum CommsKind { StationInfo, Prices, DockingPermission, Trade, Designer }
+    public enum CommsKind { StationInfo, Prices, DockingPermission, Trade, Reply, Designer }
 
     /// <summary>
     /// The light-speed timing of a message to a station and its reply. No Unity types, in galaxy time and light-years,
@@ -84,6 +84,9 @@ namespace RelativisticTrader.Core
 
         /// <summary>The order, for a trade request. Null for any other kind.</summary>
         public readonly TradeOrder Order;
+
+        /// <summary>The id of the comms line the request was sent from, so its reply can use that line's words. Empty if none.</summary>
+        public string OptionId = "";
 
         public bool Answered { get; internal set; }
 
@@ -181,14 +184,21 @@ namespace RelativisticTrader.Core
         public bool TrySend(CommsKind kind, int station, Star stationBody, ShipState ship, CargoHold hold,
                             out CommsRequest request, out string reason)
         {
+            return TrySend(kind, station, stationBody, ship, hold, ChargeFor(kind), "", out request, out reason);
+        }
+
+        /// <summary>Send a request from a comms line, with that line's charge. Refused, with nothing taken, if the ship cannot pay it.</summary>
+        public bool TrySend(CommsKind kind, int station, Star stationBody, ShipState ship, CargoHold hold, double charge, string optionId,
+                            out CommsRequest request, out string reason)
+        {
             request = null;
             Observe(ship);
-            double charge = ChargeFor(kind);
             if (!hold.TryCharge(charge, out reason)) return false;
 
             Vec3 origin;
             double heard = CommsTiming.ArrivalAtBody(ship.Position, ship.Time, stationBody, out origin);
             request = new CommsRequest(_nextId++, kind, station, ship.Time, heard, origin, charge);
+            request.OptionId = optionId ?? "";
             _requests.Add(request);
             return true;
         }

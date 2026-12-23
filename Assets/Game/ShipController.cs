@@ -68,11 +68,11 @@ public class ShipController : MonoBehaviour
     [Range(0f, 1f)] public float factionDeathChance = 0.25f;
     [Tooltip("Contested Margin: A station is on a contested border (a war zone) when the leading faction's pull beats the runner-up's by less than this fraction.")]
     [Range(0.01f, 0.5f)] public float contestedMargin = 0.12f;
-    [Tooltip("Max Price Effect: The most a faction's standing can move prices, as a fraction. 0.03 is three per cent.")]
+    [Tooltip("Max Price Effect: The most a faction's standing can move prices, as a fraction, reached at 0% and at 150% standing. 0.03 is three per cent.")]
     [Range(0f, 0.2f)] public float maxPriceEffect = 0.03f;
-    [Tooltip("Relation Scale: How much standing it takes to get most of the price effect.")]
-    public float relationScale = 10f;
-    [Tooltip("Test Relation: A temporary test aid, added to the standing with every faction until missions exist. Try -20 and +20 to see the price effect.")]
+    [Tooltip("Test Subscribe All: A temporary test aid until subscriptions can be bought. When on, the player is subscribed to every news broadcaster and hears all news, not only big news.")]
+    public bool testSubscribeAll = false;
+    [Tooltip("Test Relation: A temporary test aid, in percentage points, added to the standing with every faction until missions exist. Standing starts at 50% (neutral) and is kept between 0% and 150%. Try -45 (hostile) and +100 (the top) to see the price effect.")]
     public float testRelation = 0f;
 
     [Header("Power")]
@@ -223,6 +223,23 @@ public class ShipController : MonoBehaviour
         }
         foreach (string problem in GoodsCatalog.Problems) Debug.LogWarning("Goods data: " + problem);
 
+        // Hails and the terms factions call the player by are text files too. A bad value is reported and filled in, never dropped.
+        HailFiles = HailCatalog.LoadFolder(Application.streamingAssetsPath);
+        foreach (string problem in HailFiles.Problems) Debug.LogWarning("Hail data: " + problem);
+        var termProblems = new System.Collections.Generic.List<string>();
+        _addressTerms = AddressTerms.LoadFolder(Application.streamingAssetsPath, termProblems);
+        foreach (string problem in termProblems) Debug.LogWarning("Faction data: " + problem);
+
+        // News comes from broadcasters, so they are read first and the news files are checked against them.
+        Broadcasters = BroadcasterCatalog.LoadFolder(Application.streamingAssetsPath);
+        foreach (string problem in Broadcasters.Problems) Debug.LogWarning("Broadcaster data: " + problem);
+        NewsFiles = NewsCatalog.LoadFolder(Application.streamingAssetsPath, Broadcasters);
+        foreach (string problem in NewsFiles.Problems) Debug.LogWarning("News data: " + problem);
+
+        // The comms menu's lines. If none can be read, the built-in menu is used, so comms always works.
+        CommsFiles = CommsCatalog.LoadFolder(Application.streamingAssetsPath);
+        foreach (string problem in CommsFiles.Problems) Debug.LogWarning("Comms data: " + problem);
+
         Market.WorldSeed = universeSeed;
         Stations = StationCatalogue.CreateWithProceduralStations(Stars, settlementSpeedC, shipyardChance);
         _known.Clear();
@@ -252,11 +269,96 @@ public class ShipController : MonoBehaviour
     public StationOwnership Ownership { get; private set; }
     public FactionRelations Relations { get; private set; }
 
+    /// <summary>Every hail in the game, read from the Hails folders.</summary>
+    public HailCatalog HailFiles { get; private set; }
+    /// <summary>Every message that has reached the ship, newest first. Hails for now.</summary>
+    public MessageLog Messages { get; private set; }
+    private HailWatcher _hails;
+    private AddressTerms _addressTerms;
+    private PingNotices _pingNotices;
+
+    /// <summary>The lines of the comms menu, read from the Comms folders.</summary>
+    public CommsCatalog CommsFiles { get; private set; }
+
+    /// <summary>The faction that owns a station at a galaxy time, or -1.</summary>
+    public int OwnerOf(int station, double galaxyYears) { return OwnerAt(station, galaxyYears); }
+
+    /// <summary>What a station's faction calls the player at a galaxy time: the {you} placeholder.</summary>
+    public string AddressTermFor(int station, double galaxyYears)
+    {
+        int owner = OwnerAt(station, galaxyYears);
+        uint seed = Market.Hash((uint)(station * 2654435761u) ^ (uint)(long)System.Math.Floor(galaxyYears * 365.25));
+        return _addressTerms != null ? _addressTerms.For(StandingWith(owner), seed, FactionNameAt(station, galaxyYears)) : AddressTerms.FallbackTerm;
+    }
+
+    /// <summary>The name of the faction that owns a station at a galaxy time, or empty.</summary>
+    public string FactionNameOf(int station, double galaxyYears) { return FactionNameAt(station, galaxyYears); }
+
+    /// <summary>Every news broadcaster and every news item, read from their folders.</summary>
+    public BroadcasterCatalog Broadcasters { get; private set; }
+    public NewsCatalog NewsFiles { get; private set; }
+    private NewsWatcher _news;
+
+    // What the news watcher needs to know about the world. All the news logic is in Core; this only answers its questions.
+    private NewsContext MakeNewsContext()
+    {
+        return new NewsContext
+        {
+            StationName = st => Stations[st].Name,
+            StarName = st => this.StarName(Stations[st].HostIndex),
+            EconomyId = st => Market.EconomyDefOf(st).Id,
+            FactionName = FactionNameAt,
+            IsFoundingOwner = (st, t) => Ownership == null || Ownership.OwnerOf(st, t) == Ownership.FoundingFaction(st),
+            IsSubscribed = id => testSubscribeAll,
+            FormatDate = years =>
+            {
+                CalendarDate d = GameCalendar.FromYears(years, startYear);
+                return d.Year.ToString("D4") + ":" + d.Month.ToString("D2") + ":" + d.Day.ToString("D2");
+            }
+        };
+    }
+
+    private int OwnerAt(int station, double galaxyYears) { return Ownership != null ? Ownership.OwnerOf(station, galaxyYears) : -1; }
+
+    private string FactionNameAt(int station, double galaxyYears)
+    {
+        int owner = OwnerAt(station, galaxyYears);
+        return owner >= 0 && Factions != null ? Factions[owner].Name : "";
+    }
+
+    // What the hail watcher needs to know about the world. All the hail logic is in Core; this only answers its questions.
+    private HailContext MakeHailContext()
+    {
+        return new HailContext
+        {
+            StationName = st => Stations[st].Name,
+            StarName = st => this.StarName(Stations[st].HostIndex),
+            EconomyId = st => Market.EconomyDefOf(st).Id,
+            FactionName = FactionNameAt,
+            Standing = (st, t) => StandingWith(OwnerAt(st, t)),
+            IsWarZone = (st, t) => Ownership != null && Ownership.IsWarZone(st, t),
+            AddressTerm = (st, t, seed) => _addressTerms != null
+                ? _addressTerms.For(StandingWith(OwnerAt(st, t)), seed, FactionNameAt(st, t))
+                : AddressTerms.FallbackTerm,
+            AdvertGood = (st, seed) =>
+            {
+                Good[] goods = Market.TradedGoods(st);
+                return goods.Length > 0 ? goods[(int)(seed % (uint)goods.Length)].Name.ToLowerInvariant() : "goods";
+            },
+            StandoffKm = tradeRangeKm * autopilotStandoffFraction
+        };
+    }
+
     /// <summary>
-    /// The player's standing with a faction, including the temporary test value. A placeholder until missions exist: standing
-    /// already moves prices (see FactionRelations), but nothing in play changes it yet, so only Test Relation moves it.
+    /// The player's standing with a faction in per cent, including the temporary test value, kept between 0% and 150%. A
+    /// placeholder until missions exist: standing already moves prices (see FactionRelations), but nothing in play changes it
+    /// yet, so only Test Relation moves it.
     /// </summary>
-    public double StandingWith(int faction) { return Relations == null || faction < 0 ? 0.0 : Relations.Get(faction) + testRelation; }
+    public double StandingWith(int faction)
+    {
+        if (Relations == null || faction < 0) return FactionRelations.Neutral;
+        return FactionRelations.Clamp(Relations.Get(faction) + testRelation);
+    }
     private PowerState _lastPowerState;
 
     private PowerSettings PowerSettingsFromInspector()
@@ -297,11 +399,15 @@ public class ShipController : MonoBehaviour
     public void ResetShip()
     {
         Power = new PowerSystem(PowerSettingsFromInspector());
-        Relations = new FactionRelations(maxPriceEffect, relationScale);
+        Relations = new FactionRelations(maxPriceEffect);
         _lastPowerState = PowerState.Normal;
         Hold = new CargoHold(startingCredits, holdCapacity);
         Inventory = new StationInventory(holdCapacity, stationStockPerHold, stockHalfLifeYears, priceImpact);
         _known.Clear();
+        Messages = new MessageLog();
+        _hails = HailFiles != null ? new HailWatcher(HailFiles, Messages, MakeHailContext()) : null;
+        _news = NewsFiles != null && Broadcasters != null ? new NewsWatcher(NewsFiles, Broadcasters, Messages, MakeNewsContext()) : null;
+        _pingNotices = new PingNotices(Messages) { StationName = st => Stations[st].Name };
         Ship = new ShipState(new Vec3(startDistanceAu * Units.AuInLightYears, 0.0, 0.0), 0.0, Vec3.Zero);
         FaceEarthStation();
         Throttle = 0f;
@@ -613,6 +719,15 @@ public class ShipController : MonoBehaviour
         if (sec < 7200.0) return NumberFormat.Plain(sec / 60.0, 3) + " min";
         if (sec < 172800.0) return NumberFormat.Plain(sec / 3600.0, 3) + " hours";
         return NumberFormat.Plain(sec / 86400.0, 3) + " days";
+    }
+
+    // Hails and news are checked after the ship has moved this frame, so the watchers see the whole path it took.
+    private void LateUpdate()
+    {
+        if (Ship == null || Stations == null) return;
+        if (_hails != null) _hails.Update(Ship, Stations);
+        if (_news != null) _news.Update(Ship, Stations);
+        if (_pingNotices != null) _pingNotices.Update(Ship, Stations, KnownStations);
     }
 
     private void Update()

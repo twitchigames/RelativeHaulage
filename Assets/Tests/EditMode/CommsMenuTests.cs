@@ -27,7 +27,8 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(m.Page, Is.EqualTo(MenuPage.Goods));
             m = Opened();
             m.Press(4, Goods, Asks);
-            Assert.That(m.Page, Is.EqualTo(MenuPage.People));
+            Assert.That(m.Page, Is.EqualTo(MenuPage.Submenu));
+            Assert.That(m.MenuId, Is.EqualTo("people-and-services"));
             Assert.That(m.Press(1, Goods, Asks), Is.EqualTo(MenuAction.SendStationInfo));
         }
 
@@ -39,7 +40,7 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(m.Press(2, Goods, Asks), Is.EqualTo(MenuAction.None));
             m.DesignerEnabled = true;
             Assert.That(m.Press(2, Goods, Asks), Is.EqualTo(MenuAction.SendDesigner));
-            Assert.That(m.Page, Is.EqualTo(MenuPage.People));
+            Assert.That(m.Page, Is.EqualTo(MenuPage.Submenu));
         }
 
         [Test]

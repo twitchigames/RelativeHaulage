@@ -52,7 +52,32 @@ public class CommsView : MonoBehaviour
         _ship = GetComponent<ShipController>();
         _designer = GetComponent<FlightDesigner>();
         if (_designer == null) _designer = gameObject.AddComponent<FlightDesigner>();
+        // The menu's lines come from the comms files. Each shows only at stations its from lines allow, and only with enough standing.
+        if (_ship != null) Menu.Catalog = _ship.CommsFiles;
+        Menu.IsShown = Shown;
     }
+
+    private bool Shown(CommsDef d)
+    {
+        int st = TalkingTo;
+        if (st < 0 || _ship.Ship == null) return true;
+        double t = _ship.Ship.Time;
+        if (!SenderFilter.AnyMatches(d.From, st, t, s => _ship.StarName(_ship.Stations[s].HostIndex),
+                                     s => Market.EconomyDefOf(s).Id, _ship.FactionNameOf)) return false;
+        return d.NeedsStanding <= 0.0 || _ship.StandingWith(_ship.OwnerOf(st, t)) >= d.NeedsStanding;
+    }
+
+    // A comms line's reply text with its placeholders filled, as the station stood when it heard the request.
+    private string FillReply(string text, int st, double heardAt)
+    {
+        return (text ?? "")
+            .Replace("{from}", _ship.Stations[st].Name)
+            .Replace("{star}", _ship.StarName(_ship.Stations[st].HostIndex))
+            .Replace("{faction}", _ship.FactionNameOf(st, heardAt))
+            .Replace("{you}", _ship.AddressTermFor(st, heardAt));
+    }
+
+    private CommsDef LineOf(CommsRequest r) { return Menu.Catalog.Find(r.OptionId); }
 
     /// <summary>The station being talked to: the targeted one, or -1 when none is.</summary>
     private int TalkingTo { get { return _ship != null && _ship.TargetIsStation ? _ship.TargetStationIndex : -1; } }
@@ -136,6 +161,7 @@ public class CommsView : MonoBehaviour
             case MenuAction.SendDocking: Send(CommsKind.DockingPermission, st); break;
             case MenuAction.SendPrices: Send(CommsKind.Prices, st); break;
             case MenuAction.SendStationInfo: Send(CommsKind.StationInfo, st); break;
+            case MenuAction.SendReply: Send(CommsKind.Reply, st); break;
             case MenuAction.SendDesigner: Send(CommsKind.Designer, st); break;
         }
     }
@@ -144,8 +170,11 @@ public class CommsView : MonoBehaviour
     {
         CommsRequest r;
         string why;
-        if (Link.TrySend(kind, st, _ship.Stations.Body(st), _ship.Ship, _ship.Hold, out r, out why))
-            Note(kind == CommsKind.Prices ? "REQUEST SENT   " + CommsLink.PricesCharge.ToString("F0") + " CR TAKEN" : "REQUEST SENT");
+        CommsDef line = Menu.Chosen;
+        double charge = line != null ? line.Charge : CommsLink.ChargeFor(kind);
+        string id = line != null ? line.Id : "";
+        if (Link.TrySend(kind, st, _ship.Stations.Body(st), _ship.Ship, _ship.Hold, charge, id, out r, out why))
+            Note(charge > 0.0 ? "REQUEST SENT   " + charge.ToString("F0") + " CR TAKEN" : "REQUEST SENT");
         else Note(why);
     }
 
@@ -249,6 +278,8 @@ public class CommsView : MonoBehaviour
                 int owner = _ship.Ownership != null ? _ship.Ownership.OwnerOf(st, Math.Max(r.ReceivedAt, station.FoundedYears)) : -1;
                 CommsReply info = CommsReplies.StationInfo(r, stationYears, station.Name, _ship.StarName(station.HostIndex), station.Shipyard, owner);
                 entry.Title = "STATION INFO   " + date;
+                CommsDef infoLine = LineOf(r);
+                if (infoLine != null) foreach (string text in infoLine.Reply) entry.Lines.Add(FillReply(text, st, r.ReceivedAt).ToUpperInvariant());
                 entry.Lines.Add(info.StationName.ToUpperInvariant());
                 entry.Lines.Add("STAR     " + info.HostName.ToUpperInvariant());
                 entry.Lines.Add("ECONOMY  " + GoodsCatalog.Economies[info.Economy].Name.ToUpperInvariant() + (info.Shipyard ? "   SHIPYARD" : ""));
@@ -266,7 +297,9 @@ public class CommsView : MonoBehaviour
             }
             case CommsKind.DockingPermission:
             {
-                CommsReply dock = CommsReplies.DockingPermission(r, stationYears);
+                CommsDef dockLine = LineOf(r);
+                string note = dockLine != null && dockLine.Reply.Count > 0 ? FillReply(string.Join(" ", dockLine.Reply.ToArray()), st, r.ReceivedAt) : null;
+                CommsReply dock = CommsReplies.DockingPermission(r, stationYears, note);
                 entry.Title = "DOCKING   " + date;
                 entry.Lines.Add((dock.Granted ? "GRANTED" : "REFUSED") + "   " + dock.Note.ToUpperInvariant());
                 break;
@@ -279,9 +312,17 @@ public class CommsView : MonoBehaviour
                 if (designer.Granted) _designer.Open();
                 break;
             }
+            case CommsKind.Reply:
+            {
+                CommsDef line = LineOf(r);
+                entry.Title = (line != null ? line.Name.ToUpperInvariant() : "REPLY") + "   " + date;
+                if (line != null) foreach (string text in line.Reply) entry.Lines.Add(FillReply(text, st, r.ReceivedAt).ToUpperInvariant());
+                break;
+            }
             default:
             {
-                CommsReply trade = CommsReplies.Trade(r, stationYears, _ship.Inventory, _ship.Hold, Link.ShipYearsAt(r.ReceivedAt), buyFactor, sellFactor);
+                CommsReply trade = CommsReplies.Trade(r, stationYears, _ship.Inventory, _ship.Hold, Link.ShipYearsAt(r.ReceivedAt), buyFactor, sellFactor,
+                                                      (reason, good) => Menu.Catalog.RefuseText(reason, good));
                 entry.Title = "TRADE   " + date;
                 entry.Failed = !trade.Success;
                 string good = trade.TradedGood.ToString().ToUpperInvariant();
@@ -335,25 +376,32 @@ public class CommsView : MonoBehaviour
         switch (Menu.Page)
         {
             case MenuPage.Root:
-                o.Add(new Line("1  DOCKING PERMISSION", LineStyle.Normal, 1));
-                o.Add(new Line("2  CURRENT PRICES   " + CommsLink.PricesCharge.ToString("F0") + " CR", LineStyle.Normal, 2));
-                if (Menu.TradeEnabled) o.Add(new Line("3  TRADE", LineStyle.Normal, 3));
-                else o.Add(new Line("3  TRADE", LineStyle.Disabled));
-                o.Add(new Line("4  PEOPLE AND SERVICES", LineStyle.Normal, 4));
-                o.Add(new Line("C OR ESC TO CLOSE", LineStyle.Dim, 0));
-                if (!Menu.TradeEnabled) AddRange(o, st);
-                break;
-
-            case MenuPage.People:
-                o.Add(new Line("PEOPLE AND SERVICES", LineStyle.Bright));
-                o.Add(new Line("1  STATION INFO", LineStyle.Normal, 1));
-                if (_ship.Stations[st].Shipyard)
+            case MenuPage.Submenu:
+            {
+                // The lines come from the comms files. A line that needs range is greyed out while the ship is too far away.
+                CommsDef sub = Menu.CurrentSubmenu;
+                if (sub != null) o.Add(new Line(sub.Name.ToUpperInvariant(), LineStyle.Bright));
+                bool someOutOfRange = false;
+                foreach (CommsDef line in Menu.VisibleLines())
                 {
-                    o.Add(Menu.DesignerEnabled ? new Line("2  SHIPYARD DESIGNER", LineStyle.Normal, 2) : new Line("2  SHIPYARD DESIGNER", LineStyle.Disabled));
-                    if (!Menu.DesignerEnabled) AddRange(o, st);
+                    if (line.Order > CommsCatalog.MaxPerMenu) continue;
+                    string text = line.Order + "  " + line.Name.ToUpperInvariant();
+                    if (line.Charge > 0.0) text += "   " + line.Charge.ToString("F0") + " CR";
+                    bool usable = !line.NeedsRange || Menu.TradeEnabled;
+                    if (!usable) someOutOfRange = true;
+                    o.Add(usable ? new Line(text, LineStyle.Normal, line.Order) : new Line(text, LineStyle.Disabled));
                 }
-                o.Add(new Line("0 OR ESC  BACK", LineStyle.Dim, 0));
+                if (Menu.MenuId == CommsMenu.DesignerMenu && _ship.Stations[st].Shipyard)
+                {
+                    string text = CommsMenu.DesignerDigit + "  SHIPYARD DESIGNER";
+                    o.Add(Menu.DesignerEnabled ? new Line(text, LineStyle.Normal, CommsMenu.DesignerDigit) : new Line(text, LineStyle.Disabled));
+                    if (!Menu.DesignerEnabled) someOutOfRange = true;
+                }
+                o.Add(sub != null ? new Line("0 OR ESC  BACK", LineStyle.Dim, 0) : new Line("C OR ESC TO CLOSE", LineStyle.Dim, 0));
+                if (someOutOfRange)
+                    o.Add(new Line("RANGE " + _ship.tradeRangeKm.ToString("N0") + " KM   NOW " + DistanceText(DistanceKm(st)), LineStyle.Warn));
                 break;
+            }
 
             case MenuPage.Goods:
             {
@@ -394,11 +442,6 @@ public class CommsView : MonoBehaviour
 
         if (Time.unscaledTime < _noteUntil) o.Add(new Line(_note, LineStyle.Warn));
         AddReplies(o);
-    }
-
-    private void AddRange(List<Line> o, int st)
-    {
-        o.Add(new Line("TRADE RANGE " + _ship.tradeRangeKm.ToString("N0") + " KM   NOW " + DistanceText(DistanceKm(st)), LineStyle.Warn));
     }
 
     private void AddReplies(List<Line> o)

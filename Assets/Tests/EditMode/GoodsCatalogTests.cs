@@ -84,13 +84,17 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
-        public void ABadBuysOrSellsLineSkipsTheGood()
+        public void ABadBuysOrSellsLineIsReportedAndIgnored_TheGoodStays()
         {
             var problems = new List<string>();
-            Assert.That(GoodsCatalog.ParseGood("id: a\nprice: 1\naffinity: farm buys", "a", "a.txt", problems), Is.Null);
-            Assert.That(GoodsCatalog.ParseGood("id: b\nprice: 1\naffinity: farm sells 1 buys", "b", "b.txt", problems), Is.Null);
-            Assert.That(GoodsCatalog.ParseGood("id: c\nprice: 1\naffinity: farm swaps 1.0", "c", "c.txt", problems), Is.Null);
-            Assert.That(GoodsCatalog.ParseGood("id: d\nprice: 1\naffinity: farm buys -1 sells 1", "d", "d.txt", problems), Is.Null);
+            foreach (string text in new[] { "id: a\nprice: 1\naffinity: farm buys", "id: b\nprice: 1\naffinity: farm sells 1 buys",
+                                            "id: c\nprice: 1\naffinity: farm swaps 1.0", "id: d\nprice: 1\naffinity: farm buys -1 sells 1" })
+            {
+                GoodDef g = GoodsCatalog.ParseGood(text, "x", "x.txt", problems);
+                Assert.That(g, Is.Not.Null);
+                Assert.That(g.Affinity.ContainsKey("farm"), Is.False);
+            }
+            Assert.That(problems.Count, Is.EqualTo(4));
         }
 
         [Test]
@@ -117,8 +121,9 @@ namespace RelativisticTrader.Core.Tests
             GoodDef sink = GoodsCatalog.ParseGood("id: b\nprice: 1\naffinity: mining sells 0 buys 1.4", "b", "b.txt", problems);
             Assert.That(sink.SellsFactor("mining"), Is.EqualTo(0.0));
             Assert.That(sink.BuysFactor("mining"), Is.EqualTo(1.4));
-            Assert.That(GoodsCatalog.ParseGood("id: c\nprice: 1\naffinity: mining sells 0 buys 0", "c", "c.txt", problems), Is.Null);
-            Assert.That(GoodsCatalog.ParseGood("id: d\nprice: 1\naffinity: mining 0", "d", "d.txt", problems), Is.Null);
+            // Zero on both sides would mean the station never deals in it, so the line is ignored and the good stays.
+            Assert.That(GoodsCatalog.ParseGood("id: c\nprice: 1\naffinity: mining sells 0 buys 0", "c", "c.txt", problems).Affinity.ContainsKey("mining"), Is.False);
+            Assert.That(GoodsCatalog.ParseGood("id: d\nprice: 1\naffinity: mining 0", "d", "d.txt", problems).Affinity.ContainsKey("mining"), Is.False);
         }
 
         [Test]
@@ -221,22 +226,37 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
-        public void AGoodWithABadOrMissingPriceIsSkippedWithAReason()
+        public void AGoodWithABadOrMissingPriceGetsAFittingOneWithAReason()
         {
             var problems = new List<string>();
-            Assert.That(GoodsCatalog.ParseGood("id: a\nprice: -3", "a", "a.txt", problems), Is.Null);
-            Assert.That(GoodsCatalog.ParseGood("id: b\nprice: lots", "b", "b.txt", problems), Is.Null);
-            Assert.That(GoodsCatalog.ParseGood("id: c", "c", "c.txt", problems), Is.Null);
-            Assert.That(problems.Count, Is.GreaterThanOrEqualTo(3));
+            foreach (string text in new[] { "id: a\nprice: -3", "id: b\nprice: lots", "id: c" })
+            {
+                GoodDef g = GoodsCatalog.ParseGood(text, "x", "x.txt", problems);
+                Assert.That(g, Is.Not.Null);
+                Assert.That(g.Price, Is.InRange(10.0, 1000.0));
+                Assert.That(GoodsCatalog.ParseGood(text, "x", "x.txt", new List<string>()).Price, Is.EqualTo(g.Price));   // the same every time
+            }
+            Assert.That(problems.Count, Is.EqualTo(3));
         }
 
         [Test]
-        public void ABadAffinityOrSpoilageSkipsTheGood()
+        public void ABadAffinityOrSpoilageIsReported_AndTheGoodStays()
         {
             var problems = new List<string>();
-            Assert.That(GoodsCatalog.ParseGood("id: a\nprice: 1\naffinity: farm 0", "a", "a.txt", problems), Is.Null);
-            Assert.That(GoodsCatalog.ParseGood("id: b\nprice: 1\naffinity: farm", "b", "b.txt", problems), Is.Null);
-            Assert.That(GoodsCatalog.ParseGood("id: c\nprice: 1\nspoils-in-days: -1", "c", "c.txt", problems), Is.Null);
+            Assert.That(GoodsCatalog.ParseGood("id: a\nprice: 1\naffinity: farm 0", "a", "a.txt", problems).Affinity.ContainsKey("farm"), Is.False);
+            Assert.That(GoodsCatalog.ParseGood("id: b\nprice: 1\naffinity: farm", "b", "b.txt", problems).Affinity.ContainsKey("farm"), Is.False);
+            Assert.That(GoodsCatalog.ParseGood("id: c\nprice: 1\nspoils-in-days: -1", "c", "c.txt", problems).ShelfLifeDays, Is.InRange(100.0, 1000.0));
+            Assert.That(problems.Count, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void ABadIdIsCleanedOrMade_NeverDropped()
+        {
+            var problems = new List<string>();
+            Assert.That(GoodsCatalog.ParseGood("id: Sea Salt!\nprice: 1", "x", "x.txt", problems).Id, Is.EqualTo("sea-salt"));
+            Assert.That(GoodsCatalog.ParseGood("id: ???\nprice: 1", "???", "???.txt", problems).Id.StartsWith("unnamed-"), Is.True);
+            Assert.That(GoodsCatalog.ParseEconomy("id: Moon Base\nname: Moon", "x", "x.txt", problems).Id, Is.EqualTo("moon-base"));
+            Assert.That(problems.Count, Is.EqualTo(3));
         }
 
         [Test]
@@ -567,7 +587,8 @@ namespace RelativisticTrader.Core.Tests
                 Assert.That(GoodsCatalog.EconomyIndex("c"), Is.GreaterThanOrEqualTo(0));
                 Good g;
                 Assert.That(GoodsCatalog.TryFind("orphan", out g), Is.True);
-                Assert.That(GoodsCatalog.TryFind("noprice", out g), Is.False);
+                Assert.That(GoodsCatalog.TryFind("noprice", out g), Is.True);   // nothing to inherit, so it gets a fitting price
+                Assert.That(g.Def.Price, Is.InRange(10.0, 1000.0));
                 Assert.That(GoodsCatalog.Problems.Count, Is.GreaterThanOrEqualTo(4));
             });
         }

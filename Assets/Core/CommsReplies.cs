@@ -104,12 +104,16 @@ namespace RelativisticTrader.Core
         /// station heard the order: its clock (stationYears), its price and stock, and the ship's own clock then (shipYearsAtHearing, from
         /// CommsLink.ShipYearsAt). Goods go on ageing on the ship's clock whether or not they have been collected, so a purchase starts ageing
         /// at that moment and a sale is paid at the quality the goods had then. All or nothing: if the station cannot fill it, or a buy's price
-        /// is over the limit, nothing is traded and what was held comes back.
+        /// is over the limit, nothing is traded and what was held comes back. The words for a refusal come from refuse (a reason such as
+        /// "no-stock" and the good's name), which the game takes from the trade comms file; without it the standard words are used.
         /// </summary>
         public static CommsReply Trade(CommsRequest request, double stationYears, StationInventory inventory, CargoHold hold,
-                                       double shipYearsAtHearing, double buyFactor = 1.0, double sellFactor = 1.0)
+                                       double shipYearsAtHearing, double buyFactor = 1.0, double sellFactor = 1.0,
+                                       Func<string, string, string> refuse = null)
         {
             TradeOrder o = request.Order;
+            Func<string, string> Refuse = key => refuse != null ? refuse(key, o.Good.ToString())
+                                                                : CommsCatalog.DefaultRefuse[key].Replace("{good}", o.Good.ToString());
             var reply = new CommsReply
             {
                 Kind = CommsKind.Trade, Station = request.Station, StationYears = stationYears,
@@ -121,13 +125,13 @@ namespace RelativisticTrader.Core
             if (o.Buying)
             {
                 hold.Refund(o.HeldCredits);   // the hold is given back first, and the purchase pays for itself
-                if (!Market.Sells(st, o.Good)) reason = "The station does not sell " + o.Good + ".";
-                else if (o.Quantity > inventory.MaxBuy(st, o.Good, stationYears)) reason = "The station does not have that much " + o.Good + ".";
+                if (!Market.Sells(st, o.Good)) reason = Refuse("not-sold");
+                else if (o.Quantity > inventory.MaxBuy(st, o.Good, stationYears)) reason = Refuse("no-stock");
                 else
                 {
                     double price = inventory.UnitPrice(st, o.Good, stationYears, o.Quantity, true) * buyFactor;
                     reply.UnitPrice = price;
-                    if (price > o.LimitPerUnit) reason = "The price rose above your limit.";
+                    if (price > o.LimitPerUnit) reason = Refuse("over-limit");
                     else if (hold.TryBuy(o.Good, o.Quantity, price, shipYearsAtHearing, out reason)) reason = null;
                 }
                 if (reason == null) inventory.Record(st, o.Good, stationYears, o.Quantity, true);
@@ -135,8 +139,8 @@ namespace RelativisticTrader.Core
             else
             {
                 hold.Release(o.Good, o.Quantity);
-                if (!Market.Buys(st, o.Good)) reason = "The station does not buy " + o.Good + ".";
-                else if (o.Quantity > inventory.MaxSell(st, o.Good, stationYears)) reason = "The station has no room for that much " + o.Good + ".";
+                if (!Market.Buys(st, o.Good)) reason = Refuse("not-bought");
+                else if (o.Quantity > inventory.MaxSell(st, o.Good, stationYears)) reason = Refuse("no-room");
                 else
                 {
                     double price = inventory.UnitPrice(st, o.Good, stationYears, o.Quantity, false) * sellFactor;
@@ -162,13 +166,13 @@ namespace RelativisticTrader.Core
             };
         }
 
-        /// <summary>Docking is not built yet, so every station answers that it cannot be done.</summary>
-        public static CommsReply DockingPermission(CommsRequest request, double stationYears)
+        /// <summary>Docking is not built yet, so every station answers that it cannot be done, in the docking comms file's words.</summary>
+        public static CommsReply DockingPermission(CommsRequest request, double stationYears, string note = null)
         {
             return new CommsReply
             {
                 Kind = CommsKind.DockingPermission, Station = request.Station, StationYears = stationYears,
-                Granted = false, Note = "Docking is not available yet."
+                Granted = false, Note = string.IsNullOrEmpty(note) ? "Docking is not available yet." : note
             };
         }
     }

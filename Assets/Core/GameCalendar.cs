@@ -57,6 +57,35 @@ namespace RelativisticTrader.Core
             return FromSeconds(seconds, epochYear);
         }
 
+        /// <summary>
+        /// The reverse of <see cref="FromYears"/> for a date counted from the start: years (whole years since the start), month
+        /// and day as the calendar writes them. Month 0 day 0 is the Year Day and month 0 day 1 the Leap Day (every fourth year).
+        /// False if the date does not exist.
+        /// </summary>
+        public static bool ToYears(long year, int month, int day, out double years)
+        {
+            years = 0.0;
+            if (year < 0 || month < 0 || month > MonthsPerYear) return false;
+            long cycle = year / 4;
+            int yearInCycle = (int)(year % 4);
+            bool leapYear = yearInCycle == 3;
+            int dayOfYear;
+            if (month == 0)
+            {
+                if (day == 0) dayOfYear = 0;
+                else if (day == 1 && leapYear) dayOfYear = 1;
+                else return false;
+            }
+            else
+            {
+                if (day < 1 || day > DaysPerMonth) return false;
+                dayOfYear = (month - 1) * DaysPerMonth + (day - 1) + (leapYear ? 2 : 1);
+            }
+            long days = cycle * DaysPerFourYears + yearInCycle * 365 + dayOfYear;
+            years = days * (double)SecondsPerDay / SecondsPerYear;
+            return true;
+        }
+
         /// <summary>The date after the given whole number of seconds from the start of epochYear.</summary>
         public static CalendarDate FromSeconds(long seconds, long epochYear)
         {
