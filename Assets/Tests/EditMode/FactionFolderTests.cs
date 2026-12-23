@@ -134,6 +134,14 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void ASavedShipyardIsListedOnce()
+        {
+            FactionFolder folder = Create(Details());
+            Touch(folder.DesignPath("shipyard"));
+            Assert.That(folder.SavedUses(), Is.EqualTo(new[] { "shipyard" }));
+        }
+
+        [Test]
         public void OtherModsArePassedOverAndADamagedFactionIsReported()
         {
             Touch(Path.Combine(_root, "Mods", "only goods", "Goods", "tea.txt"));

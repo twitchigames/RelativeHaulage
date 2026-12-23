@@ -44,7 +44,7 @@ namespace RelativisticTrader.Core
 
         /// <summary>The use of the design that is the faction's ship. Every other use is a kind of station.</summary>
         public const string ShipUse = "ship";
-        /// <summary>A station with a shipyard has this kind whatever its economy, so it has no economy file.</summary>
+        /// <summary>A shipyard has this kind even if no economy file gives it one (see Market.EconomyOf).</summary>
         public const string ShipyardUse = "shipyard";
 
         /// <summary>The version of the design file that this game writes, and the newest one it can read.</summary>
@@ -199,7 +199,7 @@ namespace RelativisticTrader.Core
         {
             var uses = new List<string>();
             foreach (EconomyDef economy in GoodsCatalog.Economies) uses.Add(economy.Id);
-            uses.Add(ShipyardUse);
+            if (!uses.Contains(ShipyardUse)) uses.Add(ShipyardUse);
             uses.Add(ShipUse);
             uses.RemoveAll(use => !IsUse(use) || !File.Exists(DesignPath(use)));
             return uses;
