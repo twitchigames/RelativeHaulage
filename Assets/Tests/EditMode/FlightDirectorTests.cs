@@ -229,16 +229,20 @@ namespace RelativisticTrader.Core.Tests
             Assert.That(Targeting.Distance(ship, target), Is.GreaterThan(1.0));
         }
 
-        [Test]
-        public void ALongTripBrakesToTheMarkOnTheFirstLeg()
+        // The game's settings for a trip to a star: stop 1 AU away, and aim to miss by no more than 500 km.
+        private static DirectorSettings LongTripToAStar()
         {
-            // The brake was sized from the speed, which at a gamma of about 900 is wrong by 4e-5 in rapidity: a 300 light-year
-            // trip ended its first leg 0.008 ly past the mark and needed a whole second trip to correct. It should land on the mark.
             DirectorSettings s = Settings();
             s.StandoffLy = Units.AuInLightYears;
             s.AimMissLy = 500.0 * 1000.0 / Units.MetersPerLightYear;
+            return s;
+        }
+
+        /// <summary>Flies from rest until the first brake burn is over, and returns where that left the ship, measured from the target.</summary>
+        private static Vec3 OffsetAfterFirstLeg(DirectorSettings s, Vec3 targetPosition)
+        {
             var ship = new ShipState(Vec3.Zero, 0.0);
-            var target = new Star(1, new Vec3(0.0, 0.0, -300.0), Vec3.Zero, 0f, 0.65f, false, false, null);
+            var target = new Star(1, targetPosition, Vec3.Zero, 0f, 0.65f, false, false, null);
             var director = new FlightDirector(s);
             director.Begin(ship, target);
             double frame = 1.0 / 60.0 / Units.SecondsPerYear;
@@ -251,7 +255,26 @@ namespace RelativisticTrader.Core.Tests
                 director.Advance(ship, target, dTau);
             }
             Assert.That(braked, Is.True);
-            Assert.That(Targeting.Distance(ship, target), Is.LessThan(0.001));
+            return ship.Position - targetPosition;
+        }
+
+        [Test]
+        public void ALongTripBrakesToTheMarkOnTheFirstLeg()
+        {
+            // The brake was sized from the speed, which at a gamma of about 900 is wrong by 4e-5 in rapidity: a 300 light-year
+            // trip ended its first leg 0.008 ly past the mark and needed a whole second trip to correct. It should land on the mark.
+            Assert.That(OffsetAfterFirstLeg(LongTripToAStar(), new Vec3(0.0, 0.0, -300.0)).Length, Is.LessThan(0.001));
+        }
+
+        [Test]
+        public void AVeryLongTripStaysOnLineWithTheTarget()
+        {
+            // The aim used to stop at 1e-7 radians, which is about 6 AU off line after 1,000 light-years: outside the arrival
+            // distance of a star, so the ship needed a second trip. Only the sideways part is checked, because that is what the aim decides.
+            Vec3 line = new Vec3(0.3, 0.2, -1.0).Normalized();
+            Vec3 offset = OffsetAfterFirstLeg(LongTripToAStar(), line * 1000.0);
+            Vec3 sideways = offset - line * offset.Dot(line);
+            Assert.That(sideways.Length, Is.LessThan(0.2 * Units.AuInLightYears));
         }
 
         [Test]

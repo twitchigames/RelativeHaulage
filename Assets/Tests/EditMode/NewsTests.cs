@@ -138,6 +138,41 @@ namespace RelativisticTrader.Core.Tests
         }
 
         [Test]
+        public void AFileWithNoDelayGetsItsTriggersOwnWait()
+        {
+            NewsCatalog cat = Load(
+                "id: shock\ntrigger: price-shock\nnetwork: herald\nheadline: hi\n",
+                "id: border\ntrigger: border-change\nnetwork: herald\nheadline: hi\n",
+                "id: birth\ntrigger: faction-born\nnetwork: herald\nheadline: hi\n",
+                "id: story\ntrigger: scheduled\nat: 5\nnetwork: herald\nheadline: hi\n");
+            Assert.That(cat.Find("shock").DelayMaxDays, Is.EqualTo(3.0));
+            Assert.That(cat.Find("border").DelayMaxDays, Is.EqualTo(14.0));
+            Assert.That(cat.Find("birth").DelayMinDays, Is.EqualTo(7.0));
+            Assert.That(cat.Find("story").DelayMinDays, Is.EqualTo(NewsCatalog.DefaultDelayMinDays));
+            Assert.That(cat.Find("story").DelayMaxDays, Is.EqualTo(NewsCatalog.DefaultDelayMaxDays));
+        }
+
+        [Test]
+        public void AFilesOwnDelayBeatsItsTriggersWait()
+        {
+            NewsCatalog cat = Load("id: shock\ntrigger: price-shock\ndelay-days: 5-6\nnetwork: herald\nheadline: hi\n");
+            Assert.That(cat.Find("shock").DelayMinDays, Is.EqualTo(5.0));
+            Assert.That(cat.Find("shock").DelayMaxDays, Is.EqualTo(6.0));
+        }
+
+        [Test]
+        public void EveryTriggerHasAWaitThatIsAValidRange()
+        {
+            foreach (NewsTrigger t in System.Enum.GetValues(typeof(NewsTrigger)))
+            {
+                double lo, hi;
+                NewsCatalog.DefaultDelayDays(t, out lo, out hi);
+                Assert.That(lo, Is.GreaterThanOrEqualTo(0.0), t.ToString());
+                Assert.That(hi, Is.GreaterThan(lo), t.ToString());
+            }
+        }
+
+        [Test]
         public void NewsFilesDoNotUseParent_AndOtherSlipsAreFilledIn()
         {
             NewsCatalog cat = Load("id: x\nparent: lattice\ntrigger: scheduled\nat: 5\nnetwork: herald\nreach: planet\nimportance: huge\ndelay-days: soon\nbody: {weather} today\n");

@@ -32,7 +32,7 @@ namespace RelativisticTrader.Core
         /// Zero means AlignRadians alone.
         /// </summary>
         public double AimMissLy;
-        /// <summary>The finest aim asked for, in radians, so a very long trip does not chase an angle beyond what the numbers can hold. Zero means 1e-7.</summary>
+        /// <summary>The finest aim asked for, in radians, so a very long trip does not chase an angle beyond what the numbers can hold. Zero means FlightDirector.DefaultMinAlignRadians.</summary>
         public double MinAlignRadians;
         /// <summary>The speed limit as a Lorentz factor.</summary>
         public double MaxGamma;
@@ -64,6 +64,12 @@ namespace RelativisticTrader.Core
     /// </summary>
     public sealed class FlightDirector
     {
+        /// <summary>
+        /// The finest aim when the settings name none. The sideways miss is this times the distance, so at 1,000 light-years it is
+        /// about 0.06 AU. At 1e-7 it was about 6 AU, outside the arrival distance of a star, and every long trip needed a second one.
+        /// </summary>
+        public const double DefaultMinAlignRadians = 1e-9;
+
         private const int MaxEvaluations = 30;
 
         private readonly DirectorSettings _s;
@@ -195,7 +201,7 @@ namespace RelativisticTrader.Core
         private double AimTolerance(double distanceLy)
         {
             if (_s.AimMissLy <= 0.0) return _s.AlignRadians;
-            double floor = _s.MinAlignRadians > 0.0 ? _s.MinAlignRadians : 1e-7;
+            double floor = _s.MinAlignRadians > 0.0 ? _s.MinAlignRadians : DefaultMinAlignRadians;
             double wanted = _s.AimMissLy / Math.Max(distanceLy, 1e-30);
             return Math.Max(Math.Min(_s.AlignRadians, wanted), Math.Min(floor, _s.AlignRadians));
         }
