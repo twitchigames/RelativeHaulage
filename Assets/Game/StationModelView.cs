@@ -14,7 +14,7 @@ using RelativisticTrader.Core;
 /// size are both multiplied by RenderScale, which looks the same from the ship but keeps the camera's depth range small.
 /// The model is not given any relativistic effects, which is why it only shows when the ship is slow.
 /// </summary>
-public sealed class StationModelView
+public sealed class StationModelView : IPadSource
 {
     private sealed class Entry
     {
@@ -169,6 +169,30 @@ public sealed class StationModelView
                 if (_entries[key].Loaded != null) _entries[key].Loaded.Dispose();
                 _entries.Remove(key);
             }
+    }
+
+    /// <summary>
+    /// The landing pads of a station whose model is loaded, as the galaxy's axes see them, in metres from the station's middle.
+    /// A pad is a node called SOCKET_pad_N in the model. Its up is the node's own z axis, turned if need be to point the same
+    /// way as the model's up, because the file's handedness may have flipped it. A station that keeps one orientation in the
+    /// galaxy, so the pads do not move with the ship. False if the model is not loaded or has no pads.
+    /// </summary>
+    public bool TryGetPads(int station, List<LandingPad> pads)
+    {
+        pads.Clear();
+        Entry e;
+        if (!_entries.TryGetValue(station, out e) || e.Loaded == null || e.Loaded.Root == null) return false;
+        Transform root = e.Loaded.Root.transform;
+        foreach (Transform node in root.GetComponentsInChildren<Transform>(true))
+        {
+            if (!node.name.StartsWith("SOCKET_pad")) continue;
+            Vector3 local = (root.InverseTransformPoint(node.position) - e.LocalCentre) * e.FitScale;
+            Vector3 up = root.InverseTransformDirection(node.forward).normalized;
+            if (up.y < 0f) up = -up;
+            // Model axes to the galaxy's: x is x, the model's y is the galaxy's z, and the model's z is the galaxy's minus y.
+            pads.Add(new LandingPad(new Vec3(local.x, -local.z, local.y), new Vec3(up.x, -up.z, up.y)));
+        }
+        return pads.Count > 0;
     }
 
     /// <summary>

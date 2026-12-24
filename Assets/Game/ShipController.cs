@@ -29,6 +29,20 @@ public class ShipController : MonoBehaviour
     public bool allowReverseThrust = false;
     [Tooltip("Reaction Drive G: Acceleration of the reaction drives at full push, in g. They are the local engines: forward, back, sideways, up and down (H N J L I K). They work at any speed.")]
     public float reactionDriveG = 1f;
+    [Tooltip("Landing Assist: A station's landing pads gently pull a slow ship toward the middle of the pad, sideways only. You still fly the landing; the pull is weaker than the reaction drives and costs no power. Always on.")]
+    public bool landingAssist = true;
+    [Tooltip("Assist Height Km: How high above a pad the pull reaches, in km. Stations are drawn about 100 km across, so a pad is big.")]
+    public float assistHeightKm = 10f;
+    [Tooltip("Assist Radius Km: The radius of the pull at the pad itself, in km.")]
+    public float assistRadiusKm = 3f;
+    [Tooltip("Assist Flare: How much wider the pull gets for each unit of height. 0.5 means the radius grows by 0.5 km for each km up.")]
+    public float assistFlare = 0.5f;
+    [Tooltip("Assist Max Speed: Above this speed relative to the station the pad gives no help, in metres per second. Full help at half of it or less.")]
+    public float assistMaxSpeed = 200f;
+    [Tooltip("Assist Max G: The strongest the pull gets, in g. Keep it well under the reaction drive's push so the player can always overrule it.")]
+    public float assistMaxG = 0.1f;
+    [Tooltip("Assist Settle Seconds: About how long the pull takes to settle a sideways error. Shorter is stiffer.")]
+    public float assistSettleSeconds = 60f;
     [Tooltip("Turn Rate Degrees Per Second")]
     public float turnRateDegreesPerSecond = 40f;
     [Tooltip("Invert Pitch")]
@@ -886,9 +900,59 @@ public class ShipController : MonoBehaviour
         }
         ReactionLevel = (float)reactionLevel;
 
+        Vec3 assist = LandingAssistThrust();
         AccelerationG = shownThrottle * maxAccelerationG;
-        Ship.Step(thrust + push, omega, dTau);
+        Ship.Step(thrust + push + assist, omega, dTau);
         StepPower(dTau, reactionLevel);
+    }
+
+    // ---------------- the landing assist ----------------
+
+    private readonly LandingAssistSettings _assistSettings = new LandingAssistSettings();
+    private readonly List<LandingPad> _pads = new List<LandingPad>();
+    private SkyView _sky;
+
+    /// <summary>How much of the landing assist's full pull is working now, 0 to 1. 0 when no pad is helping.</summary>
+    public float AssistStrength { get; private set; }
+
+    /// <summary>
+    /// The pull of the nearest station's landing pads, as an acceleration in the ship's axes in the units the drive uses. Zero when
+    /// the assist is off, no model is loaded, or the ship is too far, too fast or outside every pad's column. The pads come from
+    /// the station models that are on show, and a station is a place the ship is slow beside, so Newtonian sums are enough here.
+    /// </summary>
+    private Vec3 LandingAssistThrust()
+    {
+        AssistStrength = 0f;
+        if (!landingAssist || Stations == null) return Vec3.Zero;
+        if (_sky == null) _sky = GetComponent<SkyView>();
+        IPadSource source = _sky != null ? _sky.PadSource : null;
+        if (source == null) return Vec3.Zero;
+
+        int station; double distance;
+        if (!Stations.Nearest(Ship, out station, out distance)) return Vec3.Zero;
+        double metres = distance * Units.MetersPerLightYear;
+        if (metres > 2000.0 * assistHeightKm + 100000.0) return Vec3.Zero;   // well outside any pad's reach
+        if (!source.TryGetPads(station, _pads)) return Vec3.Zero;
+
+        _assistSettings.ColumnHeightMetres = assistHeightKm * 1000.0;
+        _assistSettings.BaseRadiusMetres = assistRadiusKm * 1000.0;
+        _assistSettings.FlarePerMetre = assistFlare;
+        _assistSettings.MaxSpeed = assistMaxSpeed;
+        _assistSettings.MaxAccelerationG = assistMaxG;
+        _assistSettings.SettleSeconds = assistSettleSeconds;
+
+        Star body = Stations.Body(station);
+        Vec3 shipFromStation = -Ship.VectorTo(body.Position, body.Velocity, Ship.Time) * Units.MetersPerLightYear;
+        Vec3 velocity = (Ship.Velocity - body.Velocity) * Units.MetersPerSecondPerC;
+
+        double strength;
+        Vec3 pull = LandingAssist.PullFromPads(_pads, shipFromStation, velocity, _assistSettings, out strength);
+        AssistStrength = (float)strength;
+        if (strength <= 0.0) return Vec3.Zero;
+
+        // Metres per second squared in the galaxy's axes to the drive's units in the ship's axes: g, then ly/yr^2.
+        double toDrive = Units.OneG / Units.StandardGravity;
+        return new Vec3(pull.Dot(Ship.Axis(0).Space), pull.Dot(Ship.Axis(1).Space), pull.Dot(Ship.Axis(2).Space)) * toDrive;
     }
 
     // ---------------- the autopilot, started from the Autopilot page of the comms window ----------------

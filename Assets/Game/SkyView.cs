@@ -112,6 +112,9 @@ public class SkyView : MonoBehaviour
     [Tooltip("Station Model Switch Heights: The screen height, as a fraction of the screen, below which each level of detail gives way to the next, most detailed first.")]
     public float[] stationModelSwitchHeights = { 0.35f, 0.12f };
     private StationModelView _models;
+
+    /// <summary>The landing pads of the station models on show. Null until the first model is asked for.</summary>
+    public IPadSource PadSource { get { return _models; } }
     private readonly StationIcons _stationIcons = new StationIcons();
     private readonly List<int> _iconCandidates = new List<int>();
     private float _iconRefreshAt;
