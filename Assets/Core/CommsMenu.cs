@@ -4,10 +4,10 @@ using System.Collections.Generic;
 namespace RelativisticTrader.Core
 {
     /// <summary>The screens of the comms menu.</summary>
-    public enum MenuPage { Root, Submenu, Goods, Side, Order }
+    public enum MenuPage { Root, Submenu, Goods, Side, Order, Autopilot }
 
     /// <summary>What a menu press asks the game to do. Sending a request is the game's job, because it needs the ship and the station.</summary>
-    public enum MenuAction { None, SendStationInfo, SendPrices, SendDocking, SendReply }
+    public enum MenuAction { None, SendStationInfo, SendPrices, SendDocking, SendReply, AutopilotFly, AutopilotStop, AutopilotOff }
 
     /// <summary>
     /// The comms menu as a plain state machine: which screen is showing and what the player has typed. The game reads the number keys
@@ -20,6 +20,8 @@ namespace RelativisticTrader.Core
     /// People and services: 1 station info.
     /// Everything here is about the station being talked to. Hails have their own screen in the target panel.
     /// Trade: a numbered list of the station's goods, then 1 buy or 2 sell, then the order: a quantity and, for a buy, a price limit.
+    /// Autopilot, opened by its own key and not from the root: 1 fly to the target, 2 stop relative to the target, 3 switch the autopilot
+    /// off. It is about the ship and not a station, so it needs no station, and a choice closes the menu.
     /// </summary>
     public sealed class CommsMenu
     {
@@ -112,7 +114,27 @@ namespace RelativisticTrader.Core
 
         public void Close() { IsOpen = false; }
 
-        public void Toggle() { if (IsOpen) Close(); else Open(); }
+        /// <summary>The comms key. It opens the menu, closes it, or from the Autopilot page goes to the comms screens.</summary>
+        public void Toggle()
+        {
+            if (!IsOpen) Open();
+            else if (Page == MenuPage.Autopilot) Open();
+            else Close();
+        }
+
+        /// <summary>Open on the Autopilot page.</summary>
+        public void OpenAutopilot()
+        {
+            IsOpen = true;
+            Page = MenuPage.Autopilot;
+            ClearOrder();
+        }
+
+        /// <summary>The autopilot key. It opens the Autopilot page, or closes the menu if that page is already showing.</summary>
+        public void ToggleAutopilot()
+        {
+            if (IsOpen && Page == MenuPage.Autopilot) Close(); else OpenAutopilot();
+        }
 
         /// <summary>One screen back. From the first screen it closes the menu.</summary>
         public void Back()
@@ -143,6 +165,11 @@ namespace RelativisticTrader.Core
 
             switch (Page)
             {
+                case MenuPage.Autopilot:
+                    if (digit < 1 || digit > 3) return MenuAction.None;
+                    Close();
+                    return digit == 1 ? MenuAction.AutopilotFly : (digit == 2 ? MenuAction.AutopilotStop : MenuAction.AutopilotOff);
+
                 case MenuPage.Root:
                 case MenuPage.Submenu:
                     return PressLine(digit);

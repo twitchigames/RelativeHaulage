@@ -34,6 +34,8 @@ namespace RelativisticTrader.Core
         public double ShieldAreaSquareMetres = 10.0;
         /// <summary>The fraction of the impact power the shield draws from the ship. A placeholder to tune.</summary>
         public double ShieldDrawFraction = 0.002;
+        /// <summary>What the reaction drives draw at full push, in watts. They draw only while firing, in proportion to the push. A placeholder to tune.</summary>
+        public double ReactionDriveWatts = 2e8;
         /// <summary>Gas density of interstellar space in hydrogen atoms per cubic centimetre.</summary>
         public double AtomsPerCm3 = 1.0;
     }
@@ -59,6 +61,8 @@ namespace RelativisticTrader.Core
         public double LoadWatts { get; private set; }
         /// <summary>The shield's share of the load, in watts.</summary>
         public double ShieldWatts { get; private set; }
+        /// <summary>The reaction drives' share of the load, in watts. Zero when they are not firing.</summary>
+        public double ReactionWatts { get; private set; }
 
         public PowerSystem(PowerSettings settings = null)
         {
@@ -125,8 +129,11 @@ namespace RelativisticTrader.Core
             return lo;
         }
 
-        /// <summary>Advance by dTauYears of ship time at the given gamma.</summary>
-        public void Step(double dTauYears, double gamma)
+        /// <summary>
+        /// Advance by dTauYears of ship time at the given gamma. reactionLevel is how hard the reaction drives are firing over the
+        /// step, 0 to 1, and they draw that fraction of their full power.
+        /// </summary>
+        public void Step(double dTauYears, double gamma, double reactionLevel = 0.0)
         {
             if (State == PowerState.Dead) return;
 
@@ -135,7 +142,8 @@ namespace RelativisticTrader.Core
             AgeYears += dTauYears;
             OutputWatts = OutputAt(AgeYears);
             ShieldWatts = ShieldDrawAt(gamma);
-            LoadWatts = Settings.LifeSupportWatts + Settings.SystemsWatts + ShieldWatts;
+            ReactionWatts = Settings.ReactionDriveWatts * Math.Max(0.0, Math.Min(1.0, reactionLevel));
+            LoadWatts = Settings.LifeSupportWatts + Settings.SystemsWatts + ShieldWatts + ReactionWatts;
 
             if (OutputWatts < Settings.LifeSupportWatts)
             {

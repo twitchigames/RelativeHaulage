@@ -27,6 +27,8 @@ public class ShipController : MonoBehaviour
     public float maxAccelerationG = 10f;
     [Tooltip("Allow Reverse Thrust: Off: the main drive only pushes forward, so you brake by flipping the ship round.")]
     public bool allowReverseThrust = false;
+    [Tooltip("Reaction Drive G: Acceleration of the reaction drives at full push, in g. They are the local engines: forward, back, sideways, up and down (H N J L I K). They work at any speed.")]
+    public float reactionDriveG = 1f;
     [Tooltip("Turn Rate Degrees Per Second")]
     public float turnRateDegreesPerSecond = 40f;
     [Tooltip("Invert Pitch")]
@@ -92,6 +94,8 @@ public class ShipController : MonoBehaviour
     public double shieldAreaSquareMetres = 10.0;
     [Tooltip("Shield Draw Fraction: The fraction of the impact power the shield draws from the ship. A placeholder to tune: higher means power limits speed sooner.")]
     public double shieldDrawFraction = 0.002;
+    [Tooltip("Reaction Drive Watts: What the reaction drives draw at full push, in watts. They draw only while firing, in proportion to the push. A placeholder to tune.")]
+    public double reactionDriveWatts = 2e8;
     [Tooltip("Autopilot Power Margin: The autopilot plans its top speed at this fraction of what the reactor can sustain, so it never plans an overdraw.")]
     [Range(0.1f, 1f)] public float autopilotPowerMargin = 0.9f;
 
@@ -150,6 +154,10 @@ public class ShipController : MonoBehaviour
     public StationCatalogue Stations { get; private set; }
     public float Throttle { get; private set; }
     public double AccelerationG { get; private set; }
+    /// <summary>How hard the reaction drives are firing now, 0 to 1.</summary>
+    public float ReactionLevel { get; private set; }
+    /// <summary>The reaction drives' acceleration now, in g.</summary>
+    public double ReactionAccelerationG { get { return ReactionLevel * reactionDriveG; } }
     public PointAssist Assist { get; private set; }
     /// <summary>Angle between the nose and the assist target in degrees, or -1 when no assist is active.</summary>
     public double AssistAngleDegrees { get; private set; }
@@ -373,15 +381,16 @@ public class ShipController : MonoBehaviour
             CapacitorSecondsAtRating = capacitorSecondsAtRating,
             ShieldAreaSquareMetres = shieldAreaSquareMetres,
             ShieldDrawFraction = shieldDrawFraction,
+            ReactionDriveWatts = reactionDriveWatts,
             AtomsPerCm3 = GetComponent<ShieldEffect>() != null ? GetComponent<ShieldEffect>().atomsPerCm3 : 1.0
         };
     }
 
     // Step the power system and raise an alarm when its state gets worse.
-    private void StepPower(double dTau)
+    private void StepPower(double dTau, double reactionLevel = 0.0)
     {
         if (Power == null) return;
-        Power.Step(dTau, Ship.Gamma);
+        Power.Step(dTau, Ship.Gamma, reactionLevel);
         if (Power.State != _lastPowerState)
         {
             if (Power.State == PowerState.CapacitorDraw)
@@ -763,6 +772,10 @@ public class ShipController : MonoBehaviour
                        || ShipInput.Held(Ctl.RollLeft) || ShipInput.Held(Ctl.RollRight);
         bool manualThrottle = ShipInput.Held(Ctl.ThrottleUp) || ShipInput.Held(Ctl.ThrottleDown)
                            || ShipInput.Pressed(Ctl.ThrottleZero);
+        bool manualReaction = ShipInput.Held(Ctl.ReactionForward) || ShipInput.Held(Ctl.ReactionBack)
+                           || ShipInput.Held(Ctl.ReactionLeft) || ShipInput.Held(Ctl.ReactionRight)
+                           || ShipInput.Held(Ctl.ReactionUp) || ShipInput.Held(Ctl.ReactionDown);
+        ReactionLevel = 0f;
 
         if (ShipInput.Pressed(Ctl.PointPrograde))
         {
@@ -773,58 +786,6 @@ public class ShipController : MonoBehaviour
         {
             StopAutopilot();
             Assist = Assist == PointAssist.Retrograde ? PointAssist.Off : PointAssist.Retrograde;
-        }
-        if (ShipInput.Pressed(Ctl.Autopilot))
-        {
-            if (AutopilotOn)
-            {
-                StopAutopilot(); Throttle = 0f;
-                SetStatus("Autopilot cancelled.");
-            }
-            else if (!HasTarget) SetStatus("No target. Click a star or press T first.");
-            else
-            {
-                var director = new FlightDirector(AutopilotSettings());
-                director.Begin(Ship, Target);
-                if (director.Phase == DirectorPhase.Done) SetStatus("Already at rest next to " + TargetName + ".");
-                else if (director.Phase == DirectorPhase.Failed) SetStatus(director.FailureReason ?? "The autopilot could not plan this flight.");
-                else
-                {
-                    _director = director;
-                    _autoRateCap = Mathf.Clamp(autopilotTopRate, 0, TimeRates.All.Length - 1);
-                    AutopilotOn = true;
-                    AutopilotPhase = PhaseText(director.Phase);
-                    Assist = PointAssist.Off;
-                    SetStatus("Target acquired, starting transfer.", 4f);
-                }
-            }
-        }
-        if (ShipInput.Pressed(Ctl.BrakeToTarget))
-        {
-            if (AutopilotOn && AutopilotStopOnly)
-            {
-                StopAutopilot(); Throttle = 0f;
-                SetStatus("Brake to target cancelled.");
-            }
-            else if (!HasTarget) SetStatus("No target. Click a star or press T first.");
-            else
-            {
-                StopAutopilot();
-                var director = new FlightDirector(AutopilotSettings());
-                director.Begin(Ship, Target, true);
-                if (director.Phase == DirectorPhase.Done) SetStatus("Already at rest relative to " + TargetName + ".");
-                else if (director.Phase == DirectorPhase.Failed) SetStatus(director.FailureReason ?? "The brake could not plan this stop.");
-                else
-                {
-                    _director = director;
-                    _autoRateCap = Mathf.Clamp(autopilotTopRate, 0, TimeRates.All.Length - 1);
-                    AutopilotOn = true;
-                    AutopilotStopOnly = true;
-                    AutopilotPhase = PhaseText(director.Phase);
-                    Assist = PointAssist.Off;
-                    SetStatus("Braking to rest relative to " + TargetName + ".", 4f);
-                }
-            }
         }
         if (AutopilotOn && !HasTarget)
         {
@@ -841,6 +802,11 @@ public class ShipController : MonoBehaviour
         if (manualThrottle && AutopilotOn)
         {
             SetStatus("Autopilot cancelled: you used the throttle.");
+            StopAutopilot();
+        }
+        if (manualReaction && AutopilotOn)
+        {
+            SetStatus("Autopilot cancelled: you used the reaction drives.");
             StopAutopilot();
         }
         if (Assist == PointAssist.Target && !AutopilotOn) Assist = PointAssist.Off;
@@ -906,9 +872,75 @@ public class ShipController : MonoBehaviour
         }
         Vec3 thrust = new Vec3(0.0, 0.0, -accel);   // forward is -z
 
+        // The reaction drives add their own push, in any direction. They are held-key engines: full push while a key is down.
+        double reactionLevel;
+        Vec3 push = ReactionDrive.Push(ShipInput.Axis(Ctl.ReactionBack, Ctl.ReactionForward),
+                                       ShipInput.Axis(Ctl.ReactionLeft, Ctl.ReactionRight),
+                                       ShipInput.Axis(Ctl.ReactionDown, Ctl.ReactionUp),
+                                       reactionDriveG, out reactionLevel);
+        if (reactionLevel > 0.0 && Ship.Gamma >= maxGamma)
+        {
+            // The same numeric ceiling as the main drive: nothing may push the ship faster along its way. Slowing it is still allowed.
+            Vec3 along = Ship.ToShipFrame(GalaxyFrame).Space;
+            if (push.Dot(along) < 0.0) { push = Vec3.Zero; reactionLevel = 0.0; }
+        }
+        ReactionLevel = (float)reactionLevel;
+
         AccelerationG = shownThrottle * maxAccelerationG;
-        Ship.Step(thrust, omega, dTau);
-        StepPower(dTau);
+        Ship.Step(thrust + push, omega, dTau);
+        StepPower(dTau, reactionLevel);
+    }
+
+    // ---------------- the autopilot, started from the Autopilot page of the comms window ----------------
+
+    /// <summary>Fly the whole transfer to the target and stop beside it.</summary>
+    public void StartAutopilot()
+    {
+        if (!HasTarget) { SetStatus("No target. Click a star or press T first."); return; }
+        StopAutopilot();
+        var director = new FlightDirector(AutopilotSettings());
+        director.Begin(Ship, Target);
+        if (director.Phase == DirectorPhase.Done) SetStatus("Already at rest next to " + TargetName + ".");
+        else if (director.Phase == DirectorPhase.Failed) SetStatus(director.FailureReason ?? "The autopilot could not plan this flight.");
+        else
+        {
+            _director = director;
+            _autoRateCap = Mathf.Clamp(autopilotTopRate, 0, TimeRates.All.Length - 1);
+            AutopilotOn = true;
+            AutopilotPhase = PhaseText(director.Phase);
+            Assist = PointAssist.Off;
+            SetStatus("Target acquired, starting transfer.", 4f);
+        }
+    }
+
+    /// <summary>Brake to rest relative to the target, without flying to it.</summary>
+    public void StartBrakeToTarget()
+    {
+        if (!HasTarget) { SetStatus("No target. Click a star or press T first."); return; }
+        StopAutopilot();
+        var director = new FlightDirector(AutopilotSettings());
+        director.Begin(Ship, Target, true);
+        if (director.Phase == DirectorPhase.Done) SetStatus("Already at rest relative to " + TargetName + ".");
+        else if (director.Phase == DirectorPhase.Failed) SetStatus(director.FailureReason ?? "The brake could not plan this stop.");
+        else
+        {
+            _director = director;
+            _autoRateCap = Mathf.Clamp(autopilotTopRate, 0, TimeRates.All.Length - 1);
+            AutopilotOn = true;
+            AutopilotStopOnly = true;
+            AutopilotPhase = PhaseText(director.Phase);
+            Assist = PointAssist.Off;
+            SetStatus("Braking to rest relative to " + TargetName + ".", 4f);
+        }
+    }
+
+    /// <summary>Switch the autopilot off, whichever it is doing.</summary>
+    public void CancelAutopilot()
+    {
+        if (!AutopilotOn) { SetStatus("The autopilot is not running."); return; }
+        StopAutopilot();
+        Throttle = 0f;
+        SetStatus("Autopilot cancelled.");
     }
 
     // The direction the assist wants, in ship axes, and how far the nose is from it.
